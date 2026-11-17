@@ -48,6 +48,8 @@ __mocks__/
 
 # local artifacts
 *.bundle
+*.tar
+TreeStructureofProject.txt
 
 # tests 
 .tmp-test/

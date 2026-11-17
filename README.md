@@ -55,6 +55,18 @@ If you are new to the project, follow the first-week contributor plan:
 
 This guide provides a day-by-day learning path, low-risk starter tickets, and a definition of done for your first week.
 
+### Node version
+
+Use Node 22 or 24 LTS. On Node 26 the Expo CLI of SDK 54 cannot download
+Expo Go (`TypeError: fetch failed`: its bundled undici 6 is incompatible with
+Node's newer built-in fetch). If you stay on a newer Node, install Expo Go on
+the emulator once by hand and the CLI will reuse it:
+
+```bash
+curl -fLO https://github.com/expo/expo-go-releases/releases/download/Expo-Go-54.0.8/Expo-Go-54.0.8.apk
+adb install -r Expo-Go-54.0.8.apk
+```
+
 ## ✅ Checks
 
 ```bash
@@ -65,7 +77,7 @@ npm run test:ui     # component tests (Jest, files in __tests__/)
 ```
 
 `npm test` runs the repositories and migrations against a real SQLite engine
-(Node's built-in `node:sqlite`, Node 22.5 or newer); see `tests/helpers/sqlite.js`.
+(Node's built-in `node:sqlite`, Node 22.16 or newer); see `tests/helpers/sqlite.js`.
 
 ## 📂 Project Structure
 

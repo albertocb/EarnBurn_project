@@ -3,26 +3,32 @@ import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { VolumeStat } from '../../services/analyticsService';
 import { borderRadius, colors, spacing, typography } from '../../theme/theme';
+import { formatDayMonth } from '../../utils/date';
+import { Units, weightUnit } from '../../utils/units';
 import { Card } from '../common/Card';
+
+const WEEKS_SHOWN = 5;
 
 interface Props {
     data: VolumeStat[];
+    units?: Units;
 }
 
-export const VolumeWidget = ({ data }: Props) => {
-    // Simple bar chart Logic
-    const maxVol = Math.max(...data.map(d => d.volume), 1);
+export const VolumeWidget = ({ data, units = 'metric' }: Props) => {
+    // Scale to the tallest bar on screen; an old record week must not flatten the rest.
+    const visible = data.slice(-WEEKS_SHOWN);
+    const maxVol = Math.max(...visible.map(d => d.volume), 1);
 
     return (
         <Card style={styles.container}>
             <View style={styles.header}>
                 <Ionicons name="bar-chart" size={20} color={colors.primary} />
-                <Text style={styles.title}>Weekly Volume (kg)</Text>
+                <Text style={styles.title}>{`Weekly Volume (${weightUnit(units)})`}</Text>
             </View>
 
             <View style={styles.chartContainer}>
-                {data.slice(-5).map((stat, index) => (
-                    <View key={index} style={styles.barGroup}>
+                {visible.map((stat) => (
+                    <View key={stat.date} style={styles.barGroup}>
                         <View style={styles.barTrack}>
                             <View
                                 style={[
@@ -31,7 +37,7 @@ export const VolumeWidget = ({ data }: Props) => {
                                 ]}
                             />
                         </View>
-                        <Text style={styles.label}>{new Date(stat.date).getDate()}/{new Date(stat.date).getMonth() + 1}</Text>
+                        <Text style={styles.label}>{formatDayMonth(stat.date)}</Text>
                     </View>
                 ))}
                 {data.length === 0 && <Text style={styles.emptyText}>No volume data available.</Text>}

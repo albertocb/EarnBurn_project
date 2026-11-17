@@ -13,31 +13,23 @@ import {
     workoutSessions
 } from './schema';
 
+/** Empties every table. Throws if anything fails; nothing is deleted in that case. */
 export const resetDatabase = async () => {
-    try {
-        await db.transaction(async (tx) => {
-            // Delete in order of dependencies (child first)
-            await tx.delete(setEntries);
-            await tx.delete(workoutSessions);
-            // Clear workout_day_status instead of dropping it
-            await tx.delete(workoutDayStatus);
+    db.transaction((tx) => {
+        // Children before parents, so the order holds with foreign keys on.
+        tx.delete(setEntries).run();
+        tx.delete(workoutSessions).run();
+        tx.delete(workoutDayStatus).run();
 
-            await tx.delete(plannedSetSchemes);
-            await tx.delete(plannedExercises);
-            await tx.delete(plannedSessions);
+        tx.delete(plannedSetSchemes).run();
+        tx.delete(plannedExercises).run();
+        tx.delete(plannedSessions).run();
 
-            await tx.delete(microcycles);
-            await tx.delete(mesocycles);
-            await tx.delete(macrocycles);
+        tx.delete(microcycles).run();
+        tx.delete(mesocycles).run();
+        tx.delete(macrocycles).run();
 
-            await tx.delete(bodyMetrics);
-            await tx.delete(athleteProfile);
-        });
-        console.log('Database reset complete');
-    } catch (e) {
-        console.error('Failed to reset database', e);
-        throw e;
-    }
+        tx.delete(bodyMetrics).run();
+        tx.delete(athleteProfile).run();
+    });
 };
-
-

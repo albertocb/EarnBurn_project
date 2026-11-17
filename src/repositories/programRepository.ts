@@ -1,8 +1,17 @@
-import { and, eq } from 'drizzle-orm';
+import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import { db } from '../db/client';
 import { macrocycles, mesocycles, microcycles, plannedExercises, plannedSessions, plannedSetSchemes } from '../db/schema';
-import { PlannedMicrocycleDraft } from '../services/planningService';
+import { DEFAULT_TARGET_RIR, PlannedMicrocycleDraft } from '../services/planningService';
 import { Focus, Macrocycle, Mesocycle, ProgressionModel, SplitStrategy, VolumePreset } from '../store/types';
+
+/** Rows per INSERT; keeps every statement far below SQLite's bound-variable limit. */
+const INSERT_CHUNK = 100;
+
+function chunked<T>(rows: T[], size = INSERT_CHUNK): T[][] {
+    const chunks: T[][] = [];
+    for (let i = 0; i < rows.length; i += size) chunks.push(rows.slice(i, i + size));
+    return chunks;
+}
 
 function asFocus(value: string): Focus {
     if (value === 'Strength' || value === 'Peaking') return value;
@@ -45,6 +54,7 @@ function mapMesocycle(meso: typeof mesocycles.$inferSelect): Mesocycle {
         sessionsPerWeek: meso.sessionsPerWeek ?? 4,
         volumePreset: asVolume(meso.volumePreset ?? 'Hypertrophy'),
         volumeRamp: meso.volumeRamp ?? false,
+        targetRir: meso.targetRir ?? DEFAULT_TARGET_RIR,
         exercises: parseExerciseIds(meso.exerciseIds),
     };
 }
@@ -77,69 +87,17 @@ export interface WeekPlan {
     sessions: WeekPlanSession[];
 }
 
-async function insertPlan(
-    tx: Parameters<Parameters<typeof db.transaction>[0]>[0],
-    meso: Mesocycle,
-    plan: PlannedMicrocycleDraft[]
-) {
-    for (const micro of plan) {
-        const microId = `${meso.id}-week-${micro.order}`;
-        await tx.insert(microcycles).values({
-            id: microId,
-            mesocycleId: meso.id,
-            order: micro.order,
-            isDeload: micro.isDeload,
-        });
-
-        for (const session of micro.sessions) {
-            const sessionId = `${microId}-d${session.dayOfWeek}`;
-            await tx.insert(plannedSessions).values({
-                id: sessionId,
-                microcycleId: microId,
-                dayOfWeek: session.dayOfWeek,
-                name: session.name,
-                focus: session.focus,
-            });
-
-            for (const exercise of session.exercises) {
-                const plannedExerciseId = `${sessionId}-e${exercise.order}`;
-                await tx.insert(plannedExercises).values({
-                    id: plannedExerciseId,
-                    sessionId,
-                    order: exercise.order,
-                    exerciseId: exercise.exerciseId,
-                    originalExerciseId: exercise.originalExerciseId,
-                    name: exercise.name,
-                    targetRpe: exercise.targetRpe,
-                    prescription: exercise.prescription,
-                });
-
-                await tx.insert(plannedSetSchemes).values({
-                    id: `${plannedExerciseId}-scheme`,
-                    exerciseId: plannedExerciseId,
-                    numSets: exercise.numSets,
-                    targetReps: exercise.targetReps,
-                });
-            }
-        }
-    }
-}
-
 export const programRepository = {
     getAllMacrocycles: async (): Promise<Macrocycle[]> => {
-        const macros = await db.select().from(macrocycles);
-        const result: Macrocycle[] = [];
+        const macros = await db.select().from(macrocycles).orderBy(asc(macrocycles.startDate));
+        const mesos = await db.select().from(mesocycles).orderBy(asc(mesocycles.order));
 
-        for (const m of macros) {
-            const mesos = await db.select().from(mesocycles).where(eq(mesocycles.macrocycleId, m.id));
-            result.push({
-                id: m.id,
-                name: m.name,
-                startDate: m.startDate,
-                mesocycles: mesos.map(mapMesocycle),
-            });
-        }
-        return result;
+        return macros.map((macro) => ({
+            id: macro.id,
+            name: macro.name,
+            startDate: macro.startDate,
+            mesocycles: mesos.filter((meso) => meso.macrocycleId === macro.id).map(mapMesocycle),
+        }));
     },
 
     createMacrocycle: async (macro: Macrocycle) => {
@@ -151,16 +109,71 @@ export const programRepository = {
         });
     },
 
+    /** Cascades to the plan's mesocycles, weeks, sessions and day statuses. */
     deleteMacrocycle: async (id: string) => {
         await db.delete(macrocycles).where(eq(macrocycles.id, id));
     },
 
-    addMesocycle: async (macroId: string, meso: Mesocycle, order: number, plan: PlannedMicrocycleDraft[]) => {
-        await db.transaction(async (tx) => {
-            await tx.insert(mesocycles).values({
+    /** Cascades to the block's weeks, sessions and day statuses. */
+    deleteMesocycle: async (id: string) => {
+        await db.delete(mesocycles).where(eq(mesocycles.id, id));
+    },
+
+    /** Writes the mesocycle and its whole plan, or nothing at all. */
+    addMesocycle: async (macroId: string, meso: Mesocycle, plan: PlannedMicrocycleDraft[]) => {
+        const microRows: (typeof microcycles.$inferInsert)[] = [];
+        const sessionRows: (typeof plannedSessions.$inferInsert)[] = [];
+        const exerciseRows: (typeof plannedExercises.$inferInsert)[] = [];
+        const schemeRows: (typeof plannedSetSchemes.$inferInsert)[] = [];
+
+        for (const micro of plan) {
+            const microId = `${meso.id}-week-${micro.order}`;
+            microRows.push({ id: microId, mesocycleId: meso.id, order: micro.order, isDeload: micro.isDeload });
+
+            for (const session of micro.sessions) {
+                const sessionId = `${microId}-d${session.dayOfWeek}`;
+                sessionRows.push({
+                    id: sessionId,
+                    microcycleId: microId,
+                    dayOfWeek: session.dayOfWeek,
+                    name: session.name,
+                    focus: session.focus,
+                });
+
+                for (const exercise of session.exercises) {
+                    const plannedExerciseId = `${sessionId}-e${exercise.order}`;
+                    exerciseRows.push({
+                        id: plannedExerciseId,
+                        sessionId,
+                        order: exercise.order,
+                        exerciseId: exercise.exerciseId,
+                        originalExerciseId: exercise.originalExerciseId,
+                        name: exercise.name,
+                        targetRpe: exercise.targetRpe,
+                        prescription: exercise.prescription,
+                    });
+                    schemeRows.push({
+                        id: `${plannedExerciseId}-scheme`,
+                        exerciseId: plannedExerciseId,
+                        numSets: exercise.numSets,
+                        targetReps: exercise.targetReps,
+                    });
+                }
+            }
+        }
+
+        db.transaction((tx) => {
+            // Deleting a block can leave a gap, so count from the highest order in use.
+            const last = tx
+                .select({ value: sql<number | null>`max(${mesocycles.order})` })
+                .from(mesocycles)
+                .where(eq(mesocycles.macrocycleId, macroId))
+                .get();
+
+            tx.insert(mesocycles).values({
                 id: meso.id,
                 macrocycleId: macroId,
-                order,
+                order: (last?.value ?? -1) + 1,
                 name: meso.name,
                 focus: meso.focus,
                 weeks: meso.weeks,
@@ -170,10 +183,14 @@ export const programRepository = {
                 splitStrategy: meso.splitStrategy,
                 sessionsPerWeek: meso.sessionsPerWeek,
                 volumePreset: meso.volumePreset,
+                targetRir: meso.targetRir,
                 exerciseIds: JSON.stringify(meso.exercises ?? []),
-            });
+            }).run();
 
-            await insertPlan(tx, meso, plan);
+            for (const rows of chunked(microRows)) tx.insert(microcycles).values(rows).run();
+            for (const rows of chunked(sessionRows)) tx.insert(plannedSessions).values(rows).run();
+            for (const rows of chunked(exerciseRows)) tx.insert(plannedExercises).values(rows).run();
+            for (const rows of chunked(schemeRows)) tx.insert(plannedSetSchemes).values(rows).run();
         });
     },
 
@@ -186,48 +203,46 @@ export const programRepository = {
 
         const sessions = await db.select().from(plannedSessions)
             .where(eq(plannedSessions.microcycleId, micro.id))
-            .orderBy(plannedSessions.dayOfWeek);
+            .orderBy(asc(plannedSessions.dayOfWeek));
 
-        const resultSessions: WeekPlanSession[] = [];
+        const exerciseRows = sessions.length === 0 ? [] : await db
+            .select({ exercise: plannedExercises, scheme: plannedSetSchemes })
+            .from(plannedExercises)
+            .leftJoin(plannedSetSchemes, eq(plannedSetSchemes.exerciseId, plannedExercises.id))
+            .where(inArray(plannedExercises.sessionId, sessions.map((session) => session.id)))
+            .orderBy(asc(plannedExercises.order));
 
-        for (const session of sessions) {
-            const exercises = await db.select().from(plannedExercises)
-                .where(eq(plannedExercises.sessionId, session.id))
-                .orderBy(plannedExercises.order);
-
-            const mapped: WeekPlanExercise[] = [];
-            for (const exercise of exercises) {
-                const schemes = await db.select().from(plannedSetSchemes)
-                    .where(eq(plannedSetSchemes.exerciseId, exercise.id));
-                const scheme = schemes[0];
-                mapped.push({
-                    plannedExerciseId: exercise.id,
-                    order: exercise.order,
-                    exerciseId: exercise.exerciseId,
-                    originalExerciseId: exercise.originalExerciseId ?? exercise.exerciseId,
-                    name: exercise.name,
-                    prescription: exercise.prescription ?? (scheme ? `${scheme.numSets} sets • ${scheme.targetReps} reps` : ''),
-                    numSets: scheme?.numSets ?? 3,
-                    targetReps: scheme?.targetReps ?? '8-12',
-                    targetRpe: exercise.targetRpe ?? null,
-                });
-            }
-
-            resultSessions.push({
-                id: session.id,
-                dayId: `day-${session.dayOfWeek + 1}`,
-                dayOfWeek: session.dayOfWeek,
-                name: session.name,
-                focus: session.focus ?? 'Training',
-                exercises: mapped,
+        const exercisesBySession = new Map<string, WeekPlanExercise[]>();
+        for (const { exercise, scheme } of exerciseRows) {
+            const list = exercisesBySession.get(exercise.sessionId) ?? [];
+            // One scheme per exercise today; ignore extras rather than list the lift twice.
+            if (list.some((item) => item.plannedExerciseId === exercise.id)) continue;
+            list.push({
+                plannedExerciseId: exercise.id,
+                order: exercise.order,
+                exerciseId: exercise.exerciseId,
+                originalExerciseId: exercise.originalExerciseId ?? exercise.exerciseId,
+                name: exercise.name,
+                prescription: exercise.prescription ?? (scheme ? `${scheme.numSets} sets • ${scheme.targetReps} reps` : ''),
+                numSets: scheme?.numSets ?? 3,
+                targetReps: scheme?.targetReps ?? '8-12',
+                targetRpe: exercise.targetRpe ?? null,
             });
+            exercisesBySession.set(exercise.sessionId, list);
         }
 
         return {
             microcycleId: micro.id,
             order: micro.order,
             isDeload: Boolean(micro.isDeload),
-            sessions: resultSessions,
+            sessions: sessions.map((session) => ({
+                id: session.id,
+                dayId: `day-${session.dayOfWeek + 1}`,
+                dayOfWeek: session.dayOfWeek,
+                name: session.name,
+                focus: session.focus ?? 'Training',
+                exercises: exercisesBySession.get(session.id) ?? [],
+            })),
         };
     },
 
@@ -238,29 +253,5 @@ export const programRepository = {
                 name: next.name,
             })
             .where(eq(plannedExercises.id, plannedExerciseId));
-    },
-
-    getSessionsForMicrocycle: async (microcycleId: string) => {
-        return await db.select().from(plannedSessions)
-            .where(eq(plannedSessions.microcycleId, microcycleId))
-            .orderBy(plannedSessions.dayOfWeek);
-    },
-
-    getSessionDetails: async (sessionId: string) => {
-        const session = await db.select().from(plannedSessions).where(eq(plannedSessions.id, sessionId)).get();
-        if (!session) throw new Error('Session not found');
-
-        const exercises = await db.select().from(plannedExercises)
-            .where(eq(plannedExercises.sessionId, sessionId))
-            .orderBy(plannedExercises.order);
-
-        const resultExercises = [];
-        for (const ex of exercises) {
-            const sets = await db.select().from(plannedSetSchemes)
-                .where(eq(plannedSetSchemes.exerciseId, ex.id));
-            resultExercises.push({ ...ex, sets });
-        }
-
-        return { session, exercises: resultExercises };
     },
 };

@@ -1,6 +1,6 @@
 import { Stack, useRouter } from 'expo-router';
 import React, { useState } from 'react';
-import { KeyboardAvoidingView, Platform, StyleSheet, View } from 'react-native';
+import { Alert, KeyboardAvoidingView, Platform, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button } from '../../src/components/common/Button';
 import { Input } from '../../src/components/common/Input';
@@ -9,12 +9,21 @@ import { colors, spacing } from '../../src/theme/theme';
 
 export default function CreateMacrocycle() {
     const [name, setName] = useState('');
+    const [saving, setSaving] = useState(false);
     const createMacrocycle = useProgramStore((state) => state.createMacrocycle);
     const router = useRouter();
 
     const handleCreate = async () => {
-        if (!name.trim()) return;
-        await createMacrocycle(name);
+        if (!name.trim() || saving) return;
+
+        setSaving(true);
+        try {
+            await createMacrocycle(name);
+        } catch {
+            setSaving(false);
+            Alert.alert('Could not create the plan', 'Nothing was saved. Please try again.');
+            return;
+        }
         router.back();
     };
 
@@ -29,9 +38,12 @@ export default function CreateMacrocycle() {
                         value={name}
                         onChangeText={setName}
                         autoFocus
+                        maxLength={40}
+                        returnKeyType="done"
+                        onSubmitEditing={handleCreate}
                     />
                 </View>
-                <Button title="Create Plan" onPress={handleCreate} disabled={!name.trim()} />
+                <Button title="Create Plan" onPress={handleCreate} loading={saving} disabled={!name.trim() || saving} />
             </KeyboardAvoidingView>
         </SafeAreaView>
     );

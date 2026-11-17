@@ -11,6 +11,8 @@ interface AppScreenProps {
     contentContainerStyle?: StyleProp<ViewStyle>;
     paddingHorizontal?: number;
     paddingBottom?: number;
+    /** Pinned under the content, above the bottom edge; it does not scroll. */
+    footer?: ReactNode;
 }
 
 export const AppScreen = ({
@@ -20,6 +22,7 @@ export const AppScreen = ({
     contentContainerStyle,
     paddingHorizontal = spacing.m,
     paddingBottom = spacing.xl,
+    footer,
 }: AppScreenProps) => {
     const insets = useSafeAreaInsets();
 
@@ -48,9 +51,12 @@ export const AppScreen = ({
                         { paddingHorizontal, paddingBottom }
                     ]}
                     showsVerticalScrollIndicator={false}
+                    // Without this, the first tap on a button only closes the keyboard.
+                    keyboardShouldPersistTaps="handled"
                 >
                     {commonContent}
                 </ScrollView>
+                {footer}
             </View>
         );
     }
@@ -58,6 +64,7 @@ export const AppScreen = ({
     return (
         <View style={[styles.container, style, { paddingHorizontal, paddingBottom }]}>
             {commonContent}
+            {footer}
         </View>
     );
 };

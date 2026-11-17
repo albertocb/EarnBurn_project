@@ -3,13 +3,16 @@ import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { OneRepMax } from '../../services/analyticsService';
 import { colors, spacing, typography } from '../../theme/theme';
+import { parseLocalDay } from '../../utils/date';
+import { formatWeight, Units, weightUnit } from '../../utils/units';
 import { Card } from '../common/Card';
 
 interface Props {
     prs: OneRepMax[];
+    units?: Units;
 }
 
-export const PRWidget = ({ prs }: Props) => {
+export const PRWidget = ({ prs, units = 'metric' }: Props) => {
     if (!prs.length) {
         return (
             <Card style={styles.container}>
@@ -29,12 +32,12 @@ export const PRWidget = ({ prs }: Props) => {
                 <Text style={styles.title}>Estimated 1RM Records</Text>
             </View>
 
-            {prs.map((pr, index) => (
-                <View key={index} style={styles.row}>
-                    <Text style={styles.exerciseName}>{pr.exerciseName}</Text>
+            {prs.map((pr) => (
+                <View key={pr.exerciseName} style={styles.row}>
+                    <Text style={styles.exerciseName} numberOfLines={1}>{pr.exerciseName}</Text>
                     <View style={styles.valueContainer}>
-                        <Text style={styles.weight}>{pr.weight}kg</Text>
-                        <Text style={styles.date}>{new Date(pr.date).toLocaleDateString()}</Text>
+                        <Text style={styles.weight}>{`${formatWeight(pr.weight, units)} ${weightUnit(units)}`}</Text>
+                        <Text style={styles.date}>{parseLocalDay(pr.date).toLocaleDateString()}</Text>
                     </View>
                 </View>
             ))}
@@ -73,6 +76,8 @@ const styles = StyleSheet.create({
         ...typography.body,
         fontWeight: '600',
         color: colors.text,
+        flex: 1,
+        marginRight: spacing.m,
     },
     valueContainer: {
         alignItems: 'flex-end',

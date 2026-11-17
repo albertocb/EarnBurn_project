@@ -6,15 +6,13 @@ import { colors, typography } from '../theme/theme';
 import { WARMUP_MS } from '../constants/timer';
 
 export const TimerBar = () => {
-    const { isRunning, toggle, getElapsedMs } = useTimerStore();
+    const { isRunning, toggle, getElapsedMs, warmupMs, accumulatedMs, startedAtMs } = useTimerStore();
     const [displayTime, setDisplayTime] = useState('00:00:00');
-    // Using simple state to trigger re-renders for elapsed time logic if needed, 
-    // though getElapsedMs is imperative. We can rely on the re-render from isRunning 
-    // or the interval to update styles if elapsed time crosses the threshold.
-    // However, the interval below only updates `displayTime`. 
-    // We should also track the current elapsed time in state or ref to update the UI styles 
-    // when crossing the 10-minute mark.
+    // Mirrors the store's elapsed time so the colours change when the warm-up ends.
     const [elapsedMs, setElapsedMs] = useState(0);
+
+    // The warm-up lasts WARMUP_MS unless it was skipped or ended late.
+    const warmupLimitMs = warmupMs ?? WARMUP_MS;
 
     useEffect(() => {
         let interval: NodeJS.Timeout;
@@ -23,10 +21,8 @@ export const TimerBar = () => {
             const ms = getElapsedMs();
             setElapsedMs(ms);
 
-            // Logic for display:
-            // If in warm-up (ms < WARMUP_MS), display ms.
-            // If warm-up finished (ms >= WARMUP_MS), display (ms - WARMUP_MS).
-            const displayMs = (ms < WARMUP_MS) ? ms : Math.max(0, ms - WARMUP_MS);
+            // During the warm-up show its own clock; afterwards, time spent lifting.
+            const displayMs = (ms < warmupLimitMs) ? ms : Math.max(0, ms - warmupLimitMs);
 
             const totalSeconds = Math.floor(displayMs / 1000);
             const hours = Math.floor(totalSeconds / 3600);
@@ -47,14 +43,15 @@ export const TimerBar = () => {
         return () => {
             if (interval) clearInterval(interval);
         };
-    }, [isRunning, getElapsedMs]);
+        // accumulatedMs and startedAtMs are listed so a reset while paused repaints too.
+    }, [isRunning, getElapsedMs, warmupLimitMs, accumulatedMs, startedAtMs]);
 
     const PAUSED_NEON = '#39FF14';
     const WARMUP_RUNNING = colors.warning ?? '#FFB000'; // Warm orange/amber
     const NORMAL_RUNNING = colors.primary;
 
     const hasStarted = isRunning || elapsedMs > 0;
-    const isWarmup = hasStarted && elapsedMs < WARMUP_MS;
+    const isWarmup = hasStarted && elapsedMs < warmupLimitMs;
     const isIdle = !isRunning && elapsedMs === 0;
 
     let accent: string;

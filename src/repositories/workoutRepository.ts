@@ -1,8 +1,9 @@
-import { desc, eq } from 'drizzle-orm';
+import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 import { db } from '../db/client';
-import { setEntries, workoutSessions } from '../db/schema';
+import { setEntries, workoutDayStatus, workoutSessions } from '../db/schema';
+import { LastPerformance, pickLastPerformance } from '../training/lastPerformance';
+import { WorkoutDayStatusData } from './workoutDayStatusRepository';
 
-// Types for workout logging
 export interface WorkoutSessionData {
     id: string;
     date: string;
@@ -15,7 +16,6 @@ export interface WorkoutSessionData {
 
 export interface SetEntryData {
     id: string;
-    workoutSessionId: string;
     exerciseName: string;
     setOrder: number;
     weight: number;
@@ -24,39 +24,111 @@ export interface SetEntryData {
     isWarmup: boolean;
 }
 
+export interface TrainingLogEntry {
+    exerciseName: string;
+    weight: number;
+    reps: number;
+    /** ISO timestamp of the session the set belongs to. */
+    date: string;
+}
+
+const isWorkingSet = sql`coalesce(${setEntries.isWarmup}, 0) = 0`;
+
 export const workoutRepository = {
-    createSession: async (session: WorkoutSessionData) => {
-        await db.insert(workoutSessions).values({
-            id: session.id,
-            date: session.date,
-            durationSeconds: session.durationSeconds,
-            durationMs: session.durationMs,
-            rpe: session.rpe,
-            notes: session.notes,
-            plannedSessionId: session.plannedSessionId,
+    /**
+     * Stores a finished workout — the session, its sets and the progress of
+     * the planned day — in one transaction, so a failure leaves nothing behind.
+     */
+    saveWorkout: async (workout: {
+        session: WorkoutSessionData;
+        sets: SetEntryData[];
+        dayStatus?: WorkoutDayStatusData;
+    }) => {
+        const { session, sets, dayStatus } = workout;
+
+        db.transaction((tx) => {
+            tx.insert(workoutSessions).values({
+                id: session.id,
+                date: session.date,
+                durationSeconds: session.durationSeconds,
+                durationMs: session.durationMs,
+                rpe: session.rpe,
+                notes: session.notes,
+                plannedSessionId: session.plannedSessionId,
+            }).run();
+
+            if (sets.length > 0) {
+                tx.insert(setEntries).values(sets.map((set) => ({
+                    id: set.id,
+                    workoutSessionId: session.id,
+                    exerciseName: set.exerciseName,
+                    setOrder: set.setOrder,
+                    weight: set.weight,
+                    reps: set.reps,
+                    rpe: set.rpe,
+                    isWarmup: set.isWarmup,
+                }))).run();
+            }
+
+            if (!dayStatus) return;
+
+            const key = and(
+                eq(workoutDayStatus.mesocycleId, dayStatus.mesocycleId),
+                eq(workoutDayStatus.week, dayStatus.week),
+                eq(workoutDayStatus.dayId, dayStatus.dayId)
+            );
+            const existing = tx.select().from(workoutDayStatus).where(key).get();
+
+            // Re-logging a finished day must not lock the days that follow it again.
+            if (existing?.status === 'completed' && dayStatus.status !== 'completed') return;
+
+            tx.insert(workoutDayStatus)
+                .values(dayStatus)
+                .onConflictDoUpdate({
+                    target: [workoutDayStatus.mesocycleId, workoutDayStatus.week, workoutDayStatus.dayId],
+                    set: {
+                        status: dayStatus.status,
+                        totalExercises: dayStatus.totalExercises,
+                        completedExercises: dayStatus.completedExercises,
+                        completedAt: dayStatus.completedAt,
+                    },
+                })
+                .run();
         });
     },
 
-    addSet: async (set: SetEntryData) => {
-        await db.insert(setEntries).values({
-            id: set.id,
-            workoutSessionId: set.workoutSessionId,
-            exerciseName: set.exerciseName,
-            setOrder: set.setOrder,
-            weight: set.weight,
-            reps: set.reps,
-            rpe: set.rpe,
-            isWarmup: set.isWarmup,
-        });
+    /** Every working set ever logged, newest session first. */
+    getTrainingLog: async (): Promise<TrainingLogEntry[]> => {
+        return await db
+            .select({
+                exerciseName: setEntries.exerciseName,
+                weight: setEntries.weight,
+                reps: setEntries.reps,
+                date: workoutSessions.date,
+            })
+            .from(setEntries)
+            .innerJoin(workoutSessions, eq(setEntries.workoutSessionId, workoutSessions.id))
+            .where(isWorkingSet)
+            .orderBy(desc(workoutSessions.date));
     },
 
-    getSessionSets: async (sessionId: string) => {
-        return await db.select().from(setEntries).where(eq(setEntries.workoutSessionId, sessionId)).orderBy(setEntries.setOrder);
-    },
+    /** What was lifted the last time each of these exercises was trained. */
+    getLastPerformance: async (exerciseNames: string[]): Promise<Record<string, LastPerformance>> => {
+        if (exerciseNames.length === 0) return {};
 
-    // For history/analytics
-    getAllSessions: async () => {
-        // return sessions ordered by date
-        return await db.select().from(workoutSessions).orderBy(desc(workoutSessions.date));
-    }
+        const rows = await db
+            .select({
+                exerciseName: setEntries.exerciseName,
+                sessionId: workoutSessions.id,
+                date: workoutSessions.date,
+                setOrder: setEntries.setOrder,
+                weight: setEntries.weight,
+                reps: setEntries.reps,
+            })
+            .from(setEntries)
+            .innerJoin(workoutSessions, eq(setEntries.workoutSessionId, workoutSessions.id))
+            .where(and(inArray(setEntries.exerciseName, exerciseNames), isWorkingSet));
+
+        return pickLastPerformance(rows);
+    },
 };

@@ -30,7 +30,10 @@ export interface Mesocycle {
     splitStrategy: SplitStrategy;
     sessionsPerWeek: number;
     volumePreset: VolumePreset;
+    /** Add sets through the block instead of repeating week 1. */
     volumeRamp: boolean;
+    /** Reps in reserve in the last work week; earlier weeks start easier. */
+    targetRir: number;
     exercises?: string[];
 }
 

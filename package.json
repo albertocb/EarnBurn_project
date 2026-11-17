@@ -10,7 +10,8 @@
     "web": "expo start --web",
     "lint": "expo lint",
     "typecheck": "tsc --noEmit",
-    "test": "rm -rf .tmp-test && tsc --module commonjs --target es2020 --outDir .tmp-test src/services/analyticsService.ts src/services/planningService.ts src/store/types.ts src/training/setValidation.ts && node --test tests/**/*.test.js"
+    "test": "rm -rf .tmp-test && tsc -p tsconfig.test.json && node --test \"tests/**/*.test.js\"",
+    "test:ui": "jest"
   },
   "dependencies": {
     "@expo/vector-icons": "^15.0.3",
@@ -23,6 +24,7 @@
     "expo-font": "~14.0.11",
     "expo-haptics": "~15.0.8",
     "expo-image": "~3.0.11",
+    "expo-keep-awake": "~15.0.8",
     "expo-linear-gradient": "~15.0.8",
     "expo-linking": "~8.0.11",
     "expo-router": "~6.0.23",

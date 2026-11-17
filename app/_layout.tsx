@@ -5,7 +5,9 @@ import { ActivityIndicator, Text, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { useRunMigrations } from '../src/db/migrations';
 import { useProgramStore } from '../src/store/programStore';
+import { useTimerStore } from '../src/store/timerStore';
 import { useUserStore } from '../src/store/userStore';
+import { useWorkoutDraftStore } from '../src/store/workoutDraftStore';
 import { colors } from '../src/theme/theme';
 
 export default function RootLayout() {
@@ -17,6 +19,11 @@ export default function RootLayout() {
             useUserStore.getState().init();
             useProgramStore.getState().init();
 
+            // The session clock is restored with the workout it belongs to.
+            // Without one, a clock left running by a previous launch is stale.
+            if (!useWorkoutDraftStore.getState().draft) {
+                useTimerStore.getState().stop();
+            }
         }
     }, [success]);
 

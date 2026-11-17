@@ -1,71 +1,103 @@
 import { create } from 'zustand';
+import { persist } from 'zustand/middleware';
+import { WARMUP_MS } from '../constants/timer';
+import { persistStorage } from './storage';
 
 interface TimerState {
     isRunning: boolean;
+    /** Wall-clock time the current run began; survives the app being killed. */
     startedAtMs: number | null;
     accumulatedMs: number;
+    /** Elapsed time when lifting began. Null until the warm-up is ended. */
+    warmupMs: number | null;
 
     start: () => void;
     pause: () => void;
+    /** Back to zero, keeping the timer running if it was. */
     reset: () => void;
+    /** Back to zero and stopped. */
+    stop: () => void;
     toggle: () => void;
+    /** Marks the end of the warm-up: workout time counts from here. */
+    endWarmup: () => void;
     getElapsedMs: () => number;
+    /** Length of the warm-up; the standard one until `endWarmup` says otherwise. */
+    getWarmupMs: () => number;
+    /** Elapsed time without the warm-up. */
+    getWorkoutMs: () => number;
 }
 
-export const useTimerStore = create<TimerState>((set, get) => ({
-    isRunning: false,
-    startedAtMs: null,
-    accumulatedMs: 0,
-
-    start: () => {
-        const { isRunning } = get();
-        if (isRunning) return;
-        set({
-            isRunning: true,
-            startedAtMs: Date.now(),
-        });
-    },
-
-    pause: () => {
-        const { isRunning, startedAtMs, accumulatedMs } = get();
-        if (!isRunning || startedAtMs === null) return;
-
-        const now = Date.now();
-        const elapsedSinceStart = now - startedAtMs;
-
-        set({
+export const useTimerStore = create<TimerState>()(
+    persist(
+        (set, get) => ({
             isRunning: false,
             startedAtMs: null,
-            accumulatedMs: accumulatedMs + elapsedSinceStart,
-        });
-    },
-
-    reset: () => {
-        const { isRunning } = get();
-        set({
-            isRunning, // Keep running state or reset? Requirement says reset to 0. Usually reset implies stop.
-            // Requirement A: "reset(): startedAtMs = isRunning ? Date.now() : null; accumulatedMs = 0"
-            // Let's follow requirement A strictly, but usually reset stops the timer too.
-            // Actually, if we reset while running, we want to restart counting from 0 immediately.
-            startedAtMs: isRunning ? Date.now() : null,
             accumulatedMs: 0,
-        });
-    },
+            warmupMs: null,
 
-    toggle: () => {
-        const { isRunning } = get();
-        if (isRunning) {
-            get().pause();
-        } else {
-            get().start();
-        }
-    },
+            start: () => {
+                if (get().isRunning) return;
+                set({ isRunning: true, startedAtMs: Date.now() });
+            },
 
-    getElapsedMs: () => {
-        const { isRunning, startedAtMs, accumulatedMs } = get();
-        if (isRunning && startedAtMs !== null) {
-            return accumulatedMs + (Date.now() - startedAtMs);
+            pause: () => {
+                const { isRunning, startedAtMs, accumulatedMs } = get();
+                if (!isRunning || startedAtMs === null) return;
+
+                set({
+                    isRunning: false,
+                    startedAtMs: null,
+                    accumulatedMs: accumulatedMs + (Date.now() - startedAtMs),
+                });
+            },
+
+            reset: () => {
+                set({
+                    startedAtMs: get().isRunning ? Date.now() : null,
+                    accumulatedMs: 0,
+                    warmupMs: null,
+                });
+            },
+
+            stop: () => {
+                set({ isRunning: false, startedAtMs: null, accumulatedMs: 0, warmupMs: null });
+            },
+
+            toggle: () => {
+                if (get().isRunning) {
+                    get().pause();
+                } else {
+                    get().start();
+                }
+            },
+
+            endWarmup: () => {
+                if (get().warmupMs !== null) return;
+                set({ warmupMs: get().getElapsedMs() });
+            },
+
+            getElapsedMs: () => {
+                const { isRunning, startedAtMs, accumulatedMs } = get();
+                if (isRunning && startedAtMs !== null) {
+                    return accumulatedMs + (Date.now() - startedAtMs);
+                }
+                return accumulatedMs;
+            },
+
+            getWarmupMs: () => get().warmupMs ?? WARMUP_MS,
+
+            getWorkoutMs: () => Math.max(0, get().getElapsedMs() - get().getWarmupMs()),
+        }),
+        {
+            name: 'earnburn.timer',
+            version: 1,
+            storage: persistStorage,
+            partialize: ({ isRunning, startedAtMs, accumulatedMs, warmupMs }) => ({
+                isRunning,
+                startedAtMs,
+                accumulatedMs,
+                warmupMs,
+            }),
         }
-        return accumulatedMs;
-    }
-}));
+    )
+);

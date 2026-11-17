@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
-import React, { useEffect, useState } from 'react';
-import { Alert, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { useFocusEffect, useRouter } from 'expo-router';
+import React, { useCallback, useState } from 'react';
+import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { PRWidget } from '../../src/components/analytics/PRWidget';
 import { VolumeWidget } from '../../src/components/analytics/VolumeWidget';
 import { AppScreen } from '../../src/components/AppScreen';
@@ -12,97 +12,170 @@ import { workoutRepository } from '../../src/repositories/workoutRepository';
 import { AnalyticsService, OneRepMax, VolumeStat } from '../../src/services/analyticsService';
 import { PlanningService } from '../../src/services/planningService';
 import { useProgramStore } from '../../src/store/programStore';
+import { useTimerStore } from '../../src/store/timerStore';
+import { Macrocycle, Mesocycle } from '../../src/store/types';
 import { useUserStore } from '../../src/store/userStore';
+import { useWorkoutDraftStore } from '../../src/store/workoutDraftStore';
 import { borderRadius, colors, spacing, typography } from '../../src/theme/theme';
 
-/**
- * Check whether all days in a given week are completed.
- * `weekKey` is the string used as the `week` column, e.g. "1", "2".
- * `sessionsPerWeek` is how many day-slots exist in that week.
- */
-function isWeekFullyCompleted(
-    weekKey: string,
-    sessionsPerWeek: number,
-    allStatuses: WorkoutDayStatusData[]
-): boolean {
-    const weekStatuses = allStatuses.filter(
-        (s) => s.week === weekKey && s.status === 'completed'
-    );
-    return weekStatuses.length >= sessionsPerWeek;
+function greetingFor(hour: number): string {
+    if (hour < 5) return 'Good Night,';
+    if (hour < 12) return 'Good Morning,';
+    if (hour < 20) return 'Good Afternoon,';
+    return 'Good Evening,';
+}
+
+/** Days of one week of a mesocycle that are fully done. `weekNumber` is 1-based. */
+function countCompletedDays(statuses: WorkoutDayStatusData[], mesocycleId: string, weekNumber: number): number {
+    return statuses.filter(
+        (s) => s.mesocycleId === mesocycleId && s.week === String(weekNumber) && s.status === 'completed'
+    ).length;
 }
 
 export default function PlanScreen() {
-    const { activeMacrocycleId: macroId, macrocycles } = useProgramStore();
     const router = useRouter();
-    const { profile } = useUserStore();
+    const isLoaded = useProgramStore((state) => state.isLoaded);
+    const macroId = useProgramStore((state) => state.activeMacrocycleId);
+    const macrocycles = useProgramStore((state) => state.macrocycles);
+    const deleteMacrocycle = useProgramStore((state) => state.deleteMacrocycle);
+    const deleteMesocycle = useProgramStore((state) => state.deleteMesocycle);
+    const profile = useUserStore((state) => state.profile);
+    const draft = useWorkoutDraftStore((state) => state.draft);
+    const clearDraft = useWorkoutDraftStore((state) => state.clearDraft);
 
-    // Analytics State
+    const [greeting, setGreeting] = useState(() => greetingFor(new Date().getHours()));
     const [prs, setPrs] = useState<OneRepMax[]>([]);
     const [volumeData, setVolumeData] = useState<VolumeStat[]>([]);
-
-    // Week unlock state
     const [allStatuses, setAllStatuses] = useState<WorkoutDayStatusData[]>([]);
 
-    useEffect(() => {
-        loadAnalytics();
-        loadStatuses();
-    }, []);
+    // The tab stays mounted, so load on focus: coming back from a finished
+    // workout has to show the new records and unlock the next day or week.
+    useFocusEffect(
+        useCallback(() => {
+            let cancelled = false;
+            setGreeting(greetingFor(new Date().getHours()));
 
-    const loadStatuses = async () => {
-        try {
-            const statuses = await workoutDayStatusRepository.getAllStatuses();
-            setAllStatuses(statuses);
-        } catch (e) {
-            console.error('Failed to load all day statuses', e);
-            setAllStatuses([]);
+            const load = async () => {
+                try {
+                    const [statuses, log] = await Promise.all([
+                        workoutDayStatusRepository.getAllStatuses(),
+                        workoutRepository.getTrainingLog(),
+                    ]);
+                    if (cancelled) return;
+                    setAllStatuses(statuses);
+                    setPrs(AnalyticsService.getPRs(log).slice(0, 3));
+                    setVolumeData(AnalyticsService.getWeeklyVolume(log));
+                } catch (e) {
+                    console.error('Failed to load plan progress', e);
+                }
+            };
+
+            load();
+            return () => {
+                cancelled = true;
+            };
+        }, [])
+    );
+
+    /** Drops the workout in progress if it belongs to a block that is going away. */
+    const discardDraftOf = (mesocycleIds: string[]) => {
+        if (draft?.mesocycleId && mesocycleIds.includes(draft.mesocycleId)) {
+            useTimerStore.getState().stop();
+            clearDraft();
         }
     };
 
-    const loadAnalytics = async () => {
-        try {
-            const sessions = await workoutRepository.getAllSessions();
-            const allSets: { exerciseName: string; weight: number; reps: number; date: string }[] = [];
-
-            for (const session of sessions) {
-                const sets = await workoutRepository.getSessionSets(session.id);
-                sets.forEach((s) => allSets.push({
-                    exerciseName: s.exerciseName,
-                    weight: s.weight,
-                    reps: s.reps,
-                    date: session.date,
-                }));
-            }
-
-            const recentPrs = AnalyticsService.getPRs(allSets);
-            const volume = AnalyticsService.getWeeklyVolume(allSets);
-
-            setPrs(recentPrs.slice(0, 3));
-            setVolumeData(volume);
-        } catch (e) {
-            console.error('Failed to load analytics', e);
-        }
+    const confirmDeletePlan = (macro: Macrocycle) => {
+        Alert.alert(
+            `Delete "${macro.name}"?`,
+            'Its blocks and their progress are removed. Logged workouts and records are kept.',
+            [
+                { text: 'Cancel', style: 'cancel' },
+                {
+                    text: 'Delete Plan',
+                    style: 'destructive',
+                    onPress: async () => {
+                        try {
+                            await deleteMacrocycle(macro.id);
+                            discardDraftOf(macro.mesocycles.map((meso) => meso.id));
+                        } catch {
+                            Alert.alert('Delete Failed', 'The plan could not be deleted. Please try again.');
+                        }
+                    },
+                },
+            ]
+        );
     };
 
-    const activeMacro = macrocycles.find(m => m.id === macroId);
+    const confirmDeleteBlock = (meso: Mesocycle, label: string) => {
+        Alert.alert(
+            `Delete ${label}?`,
+            `${meso.name} and its progress are removed. Logged workouts and records are kept.`,
+            [
+                { text: 'Cancel', style: 'cancel' },
+                {
+                    text: 'Delete Block',
+                    style: 'destructive',
+                    onPress: async () => {
+                        try {
+                            await deleteMesocycle(meso.id);
+                            discardDraftOf([meso.id]);
+                        } catch {
+                            Alert.alert('Delete Failed', 'The block could not be deleted. Please try again.');
+                        }
+                    },
+                },
+            ]
+        );
+    };
+
+    const displayName = profile.name.trim() || 'Campeón';
+    const activeMacro = macrocycles.find((m) => m.id === macroId);
+
+    const header = (
+        <View style={styles.header}>
+            <View>
+                <Text style={styles.greeting}>{greeting}</Text>
+                <Text style={styles.username}>{displayName}</Text>
+            </View>
+            <TouchableOpacity onPress={() => router.navigate('/profile')} accessibilityLabel="Open profile">
+                <View style={styles.avatar}>
+                    <Text style={styles.avatarText}>{displayName.charAt(0).toUpperCase()}</Text>
+                </View>
+            </TouchableOpacity>
+        </View>
+    );
+
+    const resumeBanner = draft && (
+        <Pressable onPress={() => router.navigate('/(tabs)/workout')} accessibilityRole="button">
+            <Card style={styles.resumeCard}>
+                <Ionicons name="barbell" size={20} color={colors.accent} />
+                <View style={styles.resumeText}>
+                    <Text style={styles.resumeTitle}>Workout in progress</Text>
+                    <Text style={styles.resumeSubtitle}>{`${draft.dayName} • Week ${draft.week}`}</Text>
+                </View>
+                <Text style={styles.resumeAction}>Resume</Text>
+            </Card>
+        </Pressable>
+    );
+
+    if (!isLoaded) {
+        return (
+            <AppScreen contentContainerStyle={styles.scroll}>
+                <ActivityIndicator size="large" color={colors.primary} style={{ marginTop: spacing.xxl }} />
+            </AppScreen>
+        );
+    }
 
     if (!activeMacro) {
         return (
             <AppScreen contentContainerStyle={styles.scroll}>
-                <View style={styles.header}>
-                    <View>
-                        <Text style={styles.greeting}>Good Morning,</Text>
-                        <Text style={styles.username}>{profile.name}</Text>
-                    </View>
-                    <TouchableOpacity onPress={() => router.push('/profile')}>
-                        <View style={styles.avatar}>
-                            <Text style={styles.avatarText}>{profile.name.charAt(0)}</Text>
-                        </View>
-                    </TouchableOpacity>
-                </View>
+                {header}
+                {resumeBanner}
 
                 {/* Analytics Dashboard (Even without active plan) */}
-                <PRWidget prs={prs} />
-                <VolumeWidget data={volumeData} />
+                <PRWidget prs={prs} units={profile.units} />
+                <VolumeWidget data={volumeData} units={profile.units} />
 
                 <View style={styles.emptyState}>
                     <Text style={styles.title}>Your Plan</Text>
@@ -115,112 +188,134 @@ export default function PlanScreen() {
 
     return (
         <AppScreen contentContainerStyle={styles.scroll}>
-            <View style={styles.header}>
-                <View>
-                    <Text style={styles.greeting}>Good Morning,</Text>
-                    <Text style={styles.username}>{profile.name || 'Campeón'}</Text>
-                </View>
-                <TouchableOpacity onPress={() => router.push('/profile')}>
-                    <View style={styles.avatar}>
-                        <Text style={styles.avatarText}>{(profile.name || 'C').charAt(0)}</Text>
-                    </View>
-                </TouchableOpacity>
-            </View>
+            {header}
+            {resumeBanner}
 
             {/* Analytics Dashboard */}
-            <PRWidget prs={prs} />
-            <VolumeWidget data={volumeData} />
+            <PRWidget prs={prs} units={profile.units} />
+            <VolumeWidget data={volumeData} units={profile.units} />
 
             <View style={styles.sectionHeaderContainer}>
                 <Text style={styles.sectionHeader}>{activeMacro.name}</Text>
-                <TouchableOpacity>
-                    <Ionicons name="settings-outline" size={24} color={colors.primary} />
+                <TouchableOpacity
+                    onPress={() => confirmDeletePlan(activeMacro)}
+                    hitSlop={12}
+                    accessibilityLabel="Delete plan"
+                >
+                    <Ionicons name="trash-outline" size={22} color={colors.textSecondary} />
                 </TouchableOpacity>
             </View>
 
-            {activeMacro.mesocycles.map((meso, index) => (
-                <Card key={meso.id} style={styles.mesoCard}>
-                    <View style={styles.mesoHeader}>
-                        <Text style={styles.mesoIndex}>Block {index + 1}</Text>
-                        <Text style={styles.mesoFocus}>{meso.focus}</Text>
-                    </View>
-                    <View style={styles.mesoDetails}>
-                        <Text style={styles.mesoDetailText}>{meso.progressionModel}</Text>
-                    </View>
+            {activeMacro.mesocycles.length === 0 && (
+                <Text style={styles.subtitle}>Add a mesocycle to build the first block of this plan.</Text>
+            )}
 
-                    <View style={styles.weeksContainer}>
-                        {Array.from({ length: PlanningService.getCalendarWeekCount(meso.weeks) }).map((_, wIndex) => {
-                            const isDeload = PlanningService.isDeloadWeekIndex(meso.weeks, wIndex);
-                            const prevWeekKey = String(wIndex);
-                            const sessionsPerWeek = meso.sessionsPerWeek || 5;
+            {activeMacro.mesocycles.map((meso, index) => {
+                const sessionsPerWeek = PlanningService.getSplitTemplate(meso).daysPerWeek;
+                const blockLabel = `Block ${index + 1}`;
 
-                            // Week 1 (wIndex===0) is always unlocked.
-                            // Week N is locked unless all days in Week N-1 are completed.
-                            const isWeekLocked = wIndex > 0
-                                && !isWeekFullyCompleted(prevWeekKey, sessionsPerWeek, allStatuses);
-
-                            const handleWeekPress = () => {
-                                if (isWeekLocked) {
-                                    Alert.alert(
-                                        '🔒 Week Locked',
-                                        `Complete all sessions in Week ${wIndex} before starting Week ${wIndex + 1}.`
-                                    );
-                                    return;
-                                }
-                                router.push({
-                                    pathname: '/microcycle/[week]',
-                                    params: {
-                                        week: String(wIndex + 1),
-                                        type: isDeload ? 'deload' : 'standard',
-                                        title: isDeload ? `W${wIndex + 1} Deload` : `W${wIndex + 1} Standard Microcycle`,
-                                        mesocycleId: meso.id
-                                    }
-                                });
-                            };
-
-                            return (
+                return (
+                    <Card key={meso.id} style={styles.mesoCard}>
+                        <View style={styles.mesoHeader}>
+                            <Text style={styles.mesoIndex}>{blockLabel}</Text>
+                            <View style={styles.mesoHeaderRight}>
+                                <Text style={styles.mesoFocus}>{meso.focus}</Text>
                                 <TouchableOpacity
-                                    key={wIndex}
-                                    onPress={handleWeekPress}
-                                    activeOpacity={isWeekLocked ? 1 : 0.7}
+                                    onPress={() => confirmDeleteBlock(meso, blockLabel)}
+                                    hitSlop={12}
+                                    accessibilityLabel={`Delete ${blockLabel}`}
                                 >
-                                    <View style={[
-                                        styles.weekRow,
-                                        isDeload && styles.deloadRow,
-                                        isWeekLocked && styles.weekRowLocked
-                                    ]}>
-                                        <View style={[
-                                            styles.weekIndicator,
-                                            isWeekLocked && styles.weekIndicatorLocked
-                                        ]}>
-                                            {isWeekLocked
-                                                ? <Ionicons name="lock-closed" size={14} color={colors.textDim} />
-                                                : <Text style={styles.weekText}>W{wIndex + 1}</Text>
-                                            }
-                                        </View>
-                                        <View style={styles.weekContent}>
-                                            <Text style={[
-                                                styles.weekLabel,
-                                                isDeload && styles.deloadText,
-                                                isWeekLocked && styles.weekLabelLocked
-                                            ]}>
-                                                {isDeload ? 'Deload & Recovery' : 'Standard Microcycle'}
-                                            </Text>
-                                        </View>
-                                        {isDeload && !isWeekLocked && <Ionicons name="battery-charging" size={16} color={colors.accent} />}
-                                        <Ionicons
-                                            name={isWeekLocked ? "lock-closed" : "chevron-forward"}
-                                            size={isWeekLocked ? 16 : 20}
-                                            color={isWeekLocked ? colors.textDim : colors.textSecondary}
-                                            style={{ marginLeft: spacing.s }}
-                                        />
-                                    </View>
+                                    <Ionicons name="trash-outline" size={18} color={colors.textDim} />
                                 </TouchableOpacity>
-                            );
-                        })}
-                    </View>
-                </Card>
-            ))}
+                            </View>
+                        </View>
+                        <View style={styles.mesoDetails}>
+                            <Text style={styles.mesoDetailText}>
+                                {`${meso.splitStrategy} • ${sessionsPerWeek} sessions/week • ${meso.progressionModel}`}
+                            </Text>
+                        </View>
+
+                        <View style={styles.weeksContainer}>
+                            {Array.from({ length: PlanningService.getCalendarWeekCount(meso.weeks) }).map((_, wIndex) => {
+                                const weekNumber = wIndex + 1;
+                                const scheme = PlanningService.getWeekScheme(meso, wIndex);
+                                const isDeload = scheme.isDeload;
+                                const doneDays = countCompletedDays(allStatuses, meso.id, weekNumber);
+                                const isWeekDone = doneDays >= sessionsPerWeek;
+
+                                // Week 1 is always open. Week N opens once every day of week N-1 is done.
+                                const isWeekLocked = wIndex > 0
+                                    && countCompletedDays(allStatuses, meso.id, wIndex) < sessionsPerWeek;
+
+                                const handleWeekPress = () => {
+                                    if (isWeekLocked) {
+                                        Alert.alert(
+                                            '🔒 Week Locked',
+                                            `Complete all sessions in Week ${wIndex} before starting Week ${weekNumber}.`
+                                        );
+                                        return;
+                                    }
+                                    router.push({
+                                        pathname: '/microcycle/[week]',
+                                        params: {
+                                            week: String(weekNumber),
+                                            type: isDeload ? 'deload' : 'standard',
+                                            title: isDeload ? `W${weekNumber} Deload` : `W${weekNumber} Standard Microcycle`,
+                                            mesocycleId: meso.id
+                                        }
+                                    });
+                                };
+
+                                return (
+                                    <TouchableOpacity
+                                        key={wIndex}
+                                        onPress={handleWeekPress}
+                                        activeOpacity={isWeekLocked ? 1 : 0.7}
+                                    >
+                                        <View style={[
+                                            styles.weekRow,
+                                            isDeload && styles.deloadRow,
+                                            isWeekLocked && styles.weekRowLocked
+                                        ]}>
+                                            <View style={[
+                                                styles.weekIndicator,
+                                                isWeekLocked && styles.weekIndicatorLocked
+                                            ]}>
+                                                {isWeekLocked
+                                                    ? <Ionicons name="lock-closed" size={14} color={colors.textDim} />
+                                                    : <Text style={styles.weekText}>W{weekNumber}</Text>
+                                                }
+                                            </View>
+                                            <View style={styles.weekContent}>
+                                                <Text style={[
+                                                    styles.weekLabel,
+                                                    isDeload && styles.deloadText,
+                                                    isWeekLocked && styles.weekLabelLocked
+                                                ]}>
+                                                    {isDeload ? 'Deload & Recovery' : 'Standard Microcycle'}
+                                                </Text>
+                                                <Text style={styles.weekMeta}>
+                                                    {`${scheme.rir} RIR • ${Math.min(doneDays, sessionsPerWeek)}/${sessionsPerWeek} sessions`}
+                                                </Text>
+                                            </View>
+                                            {isWeekDone && <Ionicons name="checkmark-circle" size={18} color={colors.accent} />}
+                                            {isDeload && !isWeekLocked && !isWeekDone && (
+                                                <Ionicons name="battery-charging" size={16} color={colors.accent} />
+                                            )}
+                                            <Ionicons
+                                                name={isWeekLocked ? "lock-closed" : "chevron-forward"}
+                                                size={isWeekLocked ? 16 : 20}
+                                                color={isWeekLocked ? colors.textDim : colors.textSecondary}
+                                                style={{ marginLeft: spacing.s }}
+                                            />
+                                        </View>
+                                    </TouchableOpacity>
+                                );
+                            })}
+                        </View>
+                    </Card>
+                );
+            })}
 
             <Button
                 title="Add Mesocycle"
@@ -233,7 +328,6 @@ export default function PlanScreen() {
 }
 
 const styles = StyleSheet.create({
-    container: { flex: 1, backgroundColor: colors.background },
     emptyState: { alignItems: 'center', padding: spacing.l, marginTop: spacing.xl },
     header: {
         flexDirection: 'row',
@@ -252,6 +346,16 @@ const styles = StyleSheet.create({
         alignItems: 'center',
     },
     avatarText: { ...typography.h3, color: colors.primary },
+    resumeCard: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: spacing.m,
+        borderColor: colors.accent,
+    },
+    resumeText: { flex: 1 },
+    resumeTitle: { ...typography.bodyBold, color: colors.text },
+    resumeSubtitle: { ...typography.caption, color: colors.textSecondary },
+    resumeAction: { ...typography.bodyBold, color: colors.accent },
     sectionHeaderContainer: {
         flexDirection: 'row',
         justifyContent: 'space-between',
@@ -262,21 +366,14 @@ const styles = StyleSheet.create({
     title: { ...typography.h1, color: colors.primary, marginBottom: spacing.s },
     subtitle: { ...typography.body, marginBottom: spacing.l, color: colors.textSecondary },
     scroll: { padding: spacing.l },
-    sectionHeader: { ...typography.h3, color: colors.text },
+    sectionHeader: { ...typography.h3, color: colors.text, flex: 1 },
     mesoCard: { padding: spacing.l },
-    mesoHeader: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: spacing.s },
+    mesoHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: spacing.s },
+    mesoHeaderRight: { flexDirection: 'row', alignItems: 'center', gap: spacing.m },
     mesoIndex: { ...typography.h3, color: colors.text },
     mesoFocus: { ...typography.bodyBold, color: colors.secondary },
     mesoDetails: { flexDirection: 'row', gap: spacing.s, marginBottom: spacing.m },
     mesoDetailText: { ...typography.caption, color: colors.textSecondary },
-    badge: {
-        backgroundColor: colors.surfaceHighlight,
-        alignSelf: 'flex-start',
-        paddingHorizontal: spacing.s,
-        paddingVertical: 2,
-        borderRadius: borderRadius.s
-    },
-    badgeText: { ...typography.caption, color: colors.textDim },
     addButton: { marginTop: spacing.m },
     weeksContainer: { marginTop: spacing.m, gap: spacing.s },
     weekRow: {
@@ -315,5 +412,6 @@ const styles = StyleSheet.create({
     weekContent: { flex: 1 },
     weekLabel: { ...typography.body, color: colors.textSecondary },
     weekLabelLocked: { color: colors.textDim },
+    weekMeta: { ...typography.caption, color: colors.textDim, marginTop: 2 },
     deloadText: { color: colors.accent, fontWeight: '700' },
 });

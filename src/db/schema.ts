@@ -41,6 +41,7 @@ export const mesocycles = sqliteTable('mesocycles', {
     sessionsPerWeek: integer('sessions_per_week').notNull().default(4),
     volumePreset: text('volume_preset').notNull().default('Hypertrophy'),
     exerciseIds: text('exercise_ids'), // JSON array of exercise catalog ids
+    targetRir: integer('target_rir').notNull().default(2), // RIR of the last work week
 });
 
 // --- Templates ---
@@ -115,13 +116,16 @@ export const setEntries = sqliteTable('set_entries', {
     isWarmup: integer('is_warmup', { mode: 'boolean' }).default(false),
 });
 
+// Progress of one planned day. Week numbers and day ids repeat in every
+// mesocycle, so the mesocycle is part of the key.
 export const workoutDayStatus = sqliteTable('workout_day_status', {
-    week: text('week').notNull(),
+    mesocycleId: text('mesocycle_id').references(() => mesocycles.id, { onDelete: 'cascade' }).notNull(),
+    week: text('week').notNull(), // 1-based calendar week inside the mesocycle
     dayId: text('day_id').notNull(),
     status: text('status').notNull(), // 'completed' | 'partial'
     totalExercises: integer('total_exercises').notNull(),
     completedExercises: integer('completed_exercises').notNull(),
     completedAt: text('completed_at').notNull(),
 }, (table) => ({
-    pk: primaryKey({ columns: [table.week, table.dayId] }),
+    pk: primaryKey({ columns: [table.mesocycleId, table.week, table.dayId] }),
 }));

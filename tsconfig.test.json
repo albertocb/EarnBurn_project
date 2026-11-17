@@ -1,0 +1,34 @@
+// Compiles the pure logic and the data layer to CommonJS so `npm test` can
+// run them under node:test. The app itself is built from tsconfig.json.
+{
+  "compilerOptions": {
+    "module": "commonjs",
+    "target": "es2022",
+    "outDir": ".tmp-test",
+    "rootDir": "src",
+    "strict": true,
+    "skipLibCheck": true,
+    "esModuleInterop": true
+  },
+  "files": [
+    "src/data/exercises.ts",
+    "src/db/client.ts",
+    "src/db/reset.ts",
+    "src/db/schema.ts",
+    "src/repositories/athleteRepository.ts",
+    "src/repositories/programRepository.ts",
+    "src/repositories/workoutDayStatusRepository.ts",
+    "src/repositories/workoutRepository.ts",
+    "src/services/analyticsService.ts",
+    "src/services/planningService.ts",
+    "src/store/types.ts",
+    "src/training/lastPerformance.ts",
+    "src/training/progression.ts",
+    "src/training/recommendedExercises.ts",
+    "src/training/rest.ts",
+    "src/training/setValidation.ts",
+    "src/utils/date.ts",
+    "src/utils/number.ts",
+    "src/utils/units.ts"
+  ]
+}

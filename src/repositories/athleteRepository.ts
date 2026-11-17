@@ -1,4 +1,4 @@
-import { desc, eq } from 'drizzle-orm';
+import { desc, eq, like, or } from 'drizzle-orm';
 import { db } from '../db/client';
 import { athleteProfile, bodyMetrics } from '../db/schema';
 import { AthleteStats, MetricEntry } from '../store/types';
@@ -8,8 +8,6 @@ export const athleteRepository = {
         const result = await db.select().from(athleteProfile).limit(1);
         if (result.length === 0) return null;
 
-        // Map DB schema to Store type (if needed, but they match mostly)
-        // DB has id, Store doesn't explicitly track ID for singleton
         const p = result[0];
         return {
             name: p.name,
@@ -17,49 +15,55 @@ export const athleteRepository = {
             height: p.height,
             weight: p.weight,
             bodyFat: p.bodyFat ?? 0,
-            units: p.units as 'metric' | 'imperial',
+            units: p.units === 'imperial' ? 'imperial' : 'metric',
         };
     },
 
+    /** The profile is a single row: created on first save, updated afterwards. */
     updateProfile: async (stats: AthleteStats) => {
-        // Check if exists
-        const existing = await db.select().from(athleteProfile).limit(1);
+        const values = {
+            name: stats.name,
+            age: stats.age,
+            height: stats.height,
+            weight: stats.weight,
+            bodyFat: stats.bodyFat,
+            units: stats.units,
+        };
 
-        if (existing.length === 0) {
-            await db.insert(athleteProfile).values({
-                name: stats.name,
-                age: stats.age,
-                height: stats.height,
-                weight: stats.weight,
-                bodyFat: stats.bodyFat,
-                units: stats.units,
-            });
-        } else {
-            await db.update(athleteProfile).set({
-                name: stats.name,
-                age: stats.age,
-                height: stats.height,
-                weight: stats.weight,
-                bodyFat: stats.bodyFat,
-                units: stats.units,
-            }).where(eq(athleteProfile.id, existing[0].id));
-        }
+        db.transaction((tx) => {
+            const existing = tx.select({ id: athleteProfile.id }).from(athleteProfile).limit(1).get();
+            if (existing) {
+                tx.update(athleteProfile).set(values).where(eq(athleteProfile.id, existing.id)).run();
+            } else {
+                tx.insert(athleteProfile).values(values).run();
+            }
+        });
     },
 
+    /** Newest first. */
     getHistory: async (): Promise<MetricEntry[]> => {
         const result = await db.select().from(bodyMetrics).orderBy(desc(bodyMetrics.date));
-        return result.map(r => ({
+        return result.map((r) => ({
             date: r.date,
             weight: r.weight,
             bodyFat: r.bodyFat ?? 0,
         }));
     },
 
-    addMetric: async (entry: MetricEntry) => {
-        await db.insert(bodyMetrics).values({
-            date: entry.date,
-            weight: entry.weight,
-            bodyFat: entry.bodyFat,
+    /**
+     * Keeps one entry per calendar day: `entry.date` is a local `YYYY-MM-DD`
+     * key and replaces whatever was logged earlier that day.
+     */
+    saveMetricForDay: async (entry: MetricEntry) => {
+        db.transaction((tx) => {
+            tx.delete(bodyMetrics)
+                .where(or(eq(bodyMetrics.date, entry.date), like(bodyMetrics.date, `${entry.date}T%`)))
+                .run();
+            tx.insert(bodyMetrics).values({
+                date: entry.date,
+                weight: entry.weight,
+                bodyFat: entry.bodyFat,
+            }).run();
         });
     },
 };

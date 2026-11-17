@@ -1,6 +1,6 @@
 import { Stack, useRouter } from 'expo-router';
 import React, { useEffect, useMemo, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 import { AppScreen } from '../../src/components/AppScreen';
 import { Button } from '../../src/components/common/Button';
 import { SectionHeader } from '../../src/components/common/SectionHeader';
@@ -32,6 +32,8 @@ export default function CreateMesocycle() {
     const [focus, setFocus] = useState<Focus>('Hypertrophy');
     const [progression, setProgression] = useState<ProgressionModel>('Linear');
     const [rir, setRir] = useState(2);
+    const [volumeRamp, setVolumeRamp] = useState(true);
+    const [saving, setSaving] = useState(false);
 
     const recommendationParams = useMemo(() => ({
         splitStrategy,
@@ -65,8 +67,17 @@ export default function CreateMesocycle() {
         sessionsPerWeek,
     ]);
 
+    // Effort of each work week, e.g. "3 · 2 · 2 · 1": the plan eases into the target.
+    const rirByWeek = Array.from({ length: weeks }, (_, weekIndex) =>
+        PlanningService.getWeekScheme({ weeks, volumeRamp, targetRir: rir }, weekIndex).rir
+    ).join(' · ');
+
     const handleSave = async () => {
-        if (!activeMacrocycleId) return;
+        if (saving) return;
+        if (!activeMacrocycleId) {
+            Alert.alert('No plan selected', 'Create a macrocycle first, then add this block to it.');
+            return;
+        }
 
         const newMeso: Mesocycle = {
             id: createId('meso'),
@@ -77,11 +88,19 @@ export default function CreateMesocycle() {
             sessionsPerWeek,
             volumePreset,
             progressionModel: progression,
-            volumeRamp: true,
+            volumeRamp,
+            targetRir: rir,
             exercises: selectedExerciseIds,
         };
 
-        await addMesocycle(activeMacrocycleId, newMeso);
+        setSaving(true);
+        try {
+            await addMesocycle(activeMacrocycleId, newMeso);
+        } catch {
+            setSaving(false);
+            Alert.alert('Could not add the block', 'Nothing was saved. Please try again.');
+            return;
+        }
         router.back();
     };
 
@@ -176,6 +195,18 @@ export default function CreateMesocycle() {
                 A deload week is added automatically ({PlanningService.getCalendarWeekCount(weeks)} weeks on the calendar).
             </Text>
 
+            <View style={styles.row}>
+                <View style={{ flex: 1, marginRight: spacing.m }}>
+                    <Text style={styles.rowTitle}>Volume ramp</Text>
+                    <Text style={styles.rowHint}>Adds sets as the block goes on, instead of repeating week 1.</Text>
+                </View>
+                <Switch
+                    value={volumeRamp}
+                    onValueChange={setVolumeRamp}
+                    trackColor={{ false: colors.surfaceHighlight, true: colors.primary }}
+                />
+            </View>
+
             <SectionHeader title="Progression Model" variant="pillDivider" icon="📈" />
             <Select
                 label=""
@@ -197,6 +228,9 @@ export default function CreateMesocycle() {
                 unit=" RIR"
                 onValueChange={setRir}
             />
+            <Text style={styles.helperText}>
+                Reached in the last work week. Week by week: {rirByWeek} RIR.
+            </Text>
 
 
             <View style={styles.section}>
@@ -221,17 +255,17 @@ export default function CreateMesocycle() {
             </View>
 
             <View style={{ height: 20 }} />
-            <Button title="Add to Plan" onPress={handleSave} />
+            <Button title="Add to Plan" onPress={handleSave} loading={saving} disabled={saving} />
 
         </AppScreen>
     );
 }
 
 const styles = StyleSheet.create({
-    container: { flex: 1, backgroundColor: colors.background },
     content: { padding: spacing.l },
     row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: spacing.m },
-    label: { ...typography.body, color: colors.textSecondary },
+    rowTitle: { ...typography.bodyBold, color: colors.text },
+    rowHint: { ...typography.caption, color: colors.textSecondary, marginTop: 2 },
     helperText: { ...typography.caption, color: colors.textSecondary, marginBottom: spacing.m, fontStyle: 'italic' },
     divider: { height: 1, backgroundColor: colors.border, marginVertical: spacing.m },
     section: { marginBottom: spacing.m },

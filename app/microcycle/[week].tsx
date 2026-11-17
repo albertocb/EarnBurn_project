@@ -1,34 +1,27 @@
 import { Ionicons } from '@expo/vector-icons';
-import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
-import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, ImageSourcePropType, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+import React, { useCallback, useEffect, useState } from 'react';
+import { ActivityIndicator, Alert, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { AppScreen } from '../../src/components/AppScreen';
 import { Button } from '../../src/components/common/Button';
 import { Card } from '../../src/components/common/Card';
 import { ExerciseIllustration } from '../../src/components/ExerciseIllustration';
-import { exercises as allExercises } from '../../src/data/exercises';
+import { Exercise, exercises as allExercises } from '../../src/data/exercises';
 import { programRepository, WeekPlanExercise, WeekPlanSession } from '../../src/repositories/programRepository';
 import { workoutDayStatusRepository, WorkoutDayStatusData } from '../../src/repositories/workoutDayStatusRepository';
 import { PlanningService } from '../../src/services/planningService';
+import { useProgramStore } from '../../src/store/programStore';
 import { useTimerStore } from '../../src/store/timerStore';
 import { useWorkoutDraftStore } from '../../src/store/workoutDraftStore';
 import { borderRadius, colors, spacing, typography } from '../../src/theme/theme';
-
-interface Exercise {
-    id: string;
-    name: string;
-    description: string;
-    image?: ImageSourcePropType;
-    group?: string;
-    pattern?: string;
-}
+import { getRestSeconds } from '../../src/training/rest';
 
 interface ExerciseSlot {
-    id: string;
     plannedExerciseId: string;
     originalExerciseId: string;
     currentExerciseId: string;
-    primary: Exercise;
+    /** Name saved with the plan; shown if the catalog no longer lists the exercise. */
+    plannedName: string;
     alternatives: Exercise[];
     prescription: string;
     numSets: number;
@@ -43,18 +36,7 @@ interface WorkoutDay {
     exercises: ExerciseSlot[];
 }
 
-function catalogExercise(id: string): Exercise | undefined {
-    const found = allExercises.find((exercise) => exercise.id === id);
-    if (!found) return undefined;
-    return {
-        id: found.id,
-        name: found.name,
-        description: found.description,
-        image: found.image,
-        group: found.group,
-        pattern: found.pattern,
-    };
-}
+const catalog = new Map(allExercises.map((exercise) => [exercise.id, exercise]));
 
 function toWorkoutDay(session: WeekPlanSession): WorkoutDay {
     return {
@@ -62,44 +44,48 @@ function toWorkoutDay(session: WeekPlanSession): WorkoutDay {
         plannedSessionId: session.id,
         name: session.name,
         focus: session.focus,
-        exercises: session.exercises.map((exercise) => toSlot(exercise)),
+        exercises: session.exercises.map(toSlot),
     };
 }
 
 function toSlot(exercise: WeekPlanExercise): ExerciseSlot {
-    const current = catalogExercise(exercise.exerciseId);
-    const original = catalogExercise(exercise.originalExerciseId) ?? current;
-    const primary: Exercise = current ?? {
-        id: exercise.exerciseId,
-        name: exercise.name,
-        description: '',
-    };
-    const originalRef = original ?? primary;
-    const alternatives = PlanningService.findAlternatives(allExercises, {
-        id: originalRef.id,
-        name: originalRef.name,
-        description: originalRef.description,
-        group: originalRef.group || 'Upper',
-        pattern: originalRef.pattern || 'Isolation',
-    }).map((alt) => catalogExercise(alt.id)).filter((item): item is Exercise => Boolean(item));
+    // Alternatives are always for the exercise the plan asked for, so a
+    // swapped slot can still be swapped to something else or back.
+    const original = catalog.get(exercise.originalExerciseId);
 
     return {
-        id: exercise.plannedExerciseId,
         plannedExerciseId: exercise.plannedExerciseId,
         originalExerciseId: exercise.originalExerciseId,
         currentExerciseId: exercise.exerciseId,
-        primary: originalRef,
-        alternatives,
+        plannedName: exercise.name,
+        alternatives: original ? PlanningService.findAlternatives(allExercises, original) : [],
         prescription: exercise.prescription,
         numSets: exercise.numSets,
         targetReps: exercise.targetReps,
     };
 }
 
+/** What the slot shows right now: the swapped-in exercise, or the planned one. */
+function activeExercise(slot: ExerciseSlot) {
+    const found = catalog.get(slot.currentExerciseId);
+    return {
+        id: slot.currentExerciseId,
+        name: found?.name ?? slot.plannedName,
+        description: found?.description ?? '',
+        image: found?.image,
+        group: found?.group,
+        pattern: found?.pattern,
+    };
+}
+
 export default function MicrocycleScreen() {
     const { week, title, mesocycleId, type } = useLocalSearchParams();
     const router = useRouter();
-    const { setDraft } = useWorkoutDraftStore();
+    const setDraft = useWorkoutDraftStore((state) => state.setDraft);
+    const activeDraft = useWorkoutDraftStore((state) => state.draft);
+    const mesocycle = useProgramStore((state) =>
+        state.macrocycles.flatMap((macro) => macro.mesocycles).find((meso) => meso.id === mesocycleId)
+    );
 
     const [plan, setPlan] = useState<WorkoutDay[]>([]);
     const [isDeload, setIsDeload] = useState(type === 'deload');
@@ -109,20 +95,26 @@ export default function MicrocycleScreen() {
     const [swapModalVisible, setSwapModalVisible] = useState(false);
     const [activeSwapSlot, setActiveSwapSlot] = useState<ExerciseSlot | null>(null);
 
-    useEffect(() => {
-        const fetchStatuses = async () => {
-            if (typeof week === 'string') {
-                try {
-                    const statuses = await workoutDayStatusRepository.getStatusesForWeek(week);
-                    setDayStatuses(statuses);
-                } catch (e) {
+    // Reloaded on every visit: a workout finished elsewhere changes what is unlocked.
+    useFocusEffect(
+        useCallback(() => {
+            if (typeof mesocycleId !== 'string' || typeof week !== 'string') return;
+
+            let cancelled = false;
+            workoutDayStatusRepository.getStatusesForWeek(mesocycleId, week)
+                .then((statuses) => {
+                    if (!cancelled) setDayStatuses(statuses);
+                })
+                .catch((e) => {
                     console.error('Failed to load day statuses', e);
-                    setDayStatuses({});
-                }
-            }
-        };
-        fetchStatuses();
-    }, [week]);
+                    if (!cancelled) setDayStatuses({});
+                });
+
+            return () => {
+                cancelled = true;
+            };
+        }, [mesocycleId, week])
+    );
 
     useEffect(() => {
         let cancelled = false;
@@ -179,97 +171,103 @@ export default function MicrocycleScreen() {
         setSwapModalVisible(true);
     };
 
-    const confirmSwap = async (exercise: Exercise) => {
-        if (!activeSwapSlot) return;
-        try {
-            await programRepository.swapPlannedExercise(activeSwapSlot.plannedExerciseId, {
-                exerciseId: exercise.id,
-                name: exercise.name,
-            });
-            setPlan((prev) => prev.map((day) => ({
-                ...day,
-                exercises: day.exercises.map((slot) =>
-                    slot.plannedExerciseId === activeSwapSlot.plannedExerciseId
-                        ? { ...slot, currentExerciseId: exercise.id }
-                        : slot
-                ),
-            })));
-        } catch (e) {
-            console.error('Failed to persist swap', e);
-        }
-        setSwapModalVisible(false);
-        setActiveSwapSlot(null);
-    };
-
-    const undoSwap = async (slot: ExerciseSlot) => {
-        const original = catalogExercise(slot.originalExerciseId) ?? slot.primary;
+    /** Points a planned slot at another exercise, in SQLite first and then on screen. */
+    const changeSlotExercise = async (slot: ExerciseSlot, next: { id: string; name: string }) => {
         try {
             await programRepository.swapPlannedExercise(slot.plannedExerciseId, {
-                exerciseId: original.id,
-                name: original.name,
+                exerciseId: next.id,
+                name: next.name,
             });
             setPlan((prev) => prev.map((day) => ({
                 ...day,
                 exercises: day.exercises.map((item) =>
                     item.plannedExerciseId === slot.plannedExerciseId
-                        ? { ...item, currentExerciseId: original.id }
+                        ? { ...item, currentExerciseId: next.id }
                         : item
                 ),
             })));
         } catch (e) {
-            console.error('Failed to undo swap', e);
+            console.error('Failed to save exercise swap', e);
+            Alert.alert('Swap Failed', 'The exercise could not be changed. Please try again.');
         }
     };
 
-    const getActiveExercise = (slot: ExerciseSlot): Exercise => {
-        if (slot.currentExerciseId === slot.originalExerciseId) {
-            return catalogExercise(slot.currentExerciseId) ?? slot.primary;
-        }
-        return slot.alternatives.find((alt) => alt.id === slot.currentExerciseId)
-            ?? catalogExercise(slot.currentExerciseId)
-            ?? slot.primary;
+    const confirmSwap = async (exercise: Exercise) => {
+        if (!activeSwapSlot) return;
+        await changeSlotExercise(activeSwapSlot, exercise);
+        setSwapModalVisible(false);
+        setActiveSwapSlot(null);
+    };
+
+    const undoSwap = (slot: ExerciseSlot) => {
+        const original = catalog.get(slot.originalExerciseId);
+        if (!original) return;
+        return changeSlotExercise(slot, original);
     };
 
     const startWorkoutFlow = (day: WorkoutDay) => {
-        const draftExercises = day.exercises.map((slot) => {
-            const activeEx = getActiveExercise(slot);
-            return {
-                id: activeEx.id,
-                name: activeEx.name,
-                description: activeEx.description,
-                prescription: slot.prescription,
-                numSets: slot.numSets,
-                targetReps: slot.targetReps,
-                plannedExerciseId: slot.plannedExerciseId,
-            };
-        });
-
         setDraft({
             title: day.focus,
             week: typeof week === 'string' ? week : '1',
             dayId: day.id,
             dayName: day.name,
             isDeload: isDeload,
+            mesocycleId: typeof mesocycleId === 'string' ? mesocycleId : undefined,
             plannedSessionId: day.plannedSessionId,
-            exercises: draftExercises,
+            progressionModel: mesocycle?.progressionModel,
+            exercises: day.exercises.map((slot) => {
+                const exercise = activeExercise(slot);
+                return {
+                    key: slot.plannedExerciseId,
+                    id: exercise.id,
+                    name: exercise.name,
+                    description: exercise.description,
+                    prescription: slot.prescription,
+                    numSets: slot.numSets,
+                    targetReps: slot.targetReps,
+                    restSeconds: getRestSeconds(exercise.pattern, slot.targetReps),
+                    plannedExerciseId: slot.plannedExerciseId,
+                };
+            }),
         });
 
-        // Start Timer
-        const { reset, start } = useTimerStore.getState();
-        reset();
-        start();
+        // The session clock starts with the warm-up.
+        const timer = useTimerStore.getState();
+        timer.stop();
+        timer.start();
 
         router.push('/workout/warmup');
     };
 
-    const handleStartPress = (day: WorkoutDay, status: WorkoutDayStatusData | undefined) => {
+    /** Starts the day, asking first when it was already logged. */
+    const startOrConfirmRelog = (day: WorkoutDay, status: WorkoutDayStatusData | undefined) => {
         if (status) {
-            // Already completed or partial
             setPendingOverrideDay(day);
             setOverrideAlertVisible(true);
         } else {
             startWorkoutFlow(day);
         }
+    };
+
+    const handleStartPress = (day: WorkoutDay, status: WorkoutDayStatusData | undefined) => {
+        if (!activeDraft) {
+            startOrConfirmRelog(day, status);
+            return;
+        }
+
+        if (activeDraft.plannedSessionId === day.plannedSessionId) {
+            router.dismissTo('/(tabs)/workout');
+            return;
+        }
+
+        Alert.alert(
+            'Workout in progress',
+            `${activeDraft.dayName} is still open. Starting this workout discards what you logged there.`,
+            [
+                { text: 'Cancel', style: 'cancel' },
+                { text: 'Discard and Start', style: 'destructive', onPress: () => startOrConfirmRelog(day, status) },
+            ]
+        );
     };
 
     const displayTitle = typeof title === 'string' ? title : `Week ${week} Microcycle`;
@@ -299,7 +297,7 @@ export default function MicrocycleScreen() {
 
             {!loading && plan.length === 0 && (
                 <Text style={styles.subtitle}>
-                    This week has no planned sessions. Reset the local database from Profile and create a new mesocycle.
+                    This week has no planned sessions. Delete this block from the Plan tab and add it again.
                 </Text>
             )}
 
@@ -308,6 +306,7 @@ export default function MicrocycleScreen() {
                 const statusData = dayStatuses[day.id];
                 const isCompleted = statusData?.status === 'completed';
                 const isPartial = statusData?.status === 'partial';
+                const isInProgress = activeDraft?.plannedSessionId === day.plannedSessionId;
 
                 // Sequential unlock: Day 1 always unlocked, Day N needs Day N-1 completed
                 const isLocked = dayIndex > 0
@@ -361,11 +360,11 @@ export default function MicrocycleScreen() {
                         {isExpanded && (
                             <View style={[styles.exercisesList, (isCompleted || isPartial) && { opacity: 0.8 }, isLocked && { opacity: 0.45 }]}>
                                 {day.exercises.map((slot) => {
-                                    const activeEx = getActiveExercise(slot);
+                                    const activeEx = activeExercise(slot);
                                     const isSwapped = slot.currentExerciseId !== slot.originalExerciseId;
 
                                     return (
-                                        <Card key={slot.id} style={styles.exerciseCard}>
+                                        <Card key={slot.plannedExerciseId} style={styles.exerciseCard}>
                                             <View style={styles.exerciseRow}>
                                                 <ExerciseIllustration
                                                     image={activeEx.image}
@@ -414,7 +413,7 @@ export default function MicrocycleScreen() {
 
                                 {isLocked ? (
                                     <Button
-                                        title={`🔒  Complete Day ${dayIndex} First`}
+                                        title={`🔒  Complete ${plan[dayIndex - 1].name} First`}
                                         onPress={() => { }}
                                         style={{ marginTop: spacing.m, opacity: 0.4 }}
                                         variant="secondary"
@@ -423,13 +422,14 @@ export default function MicrocycleScreen() {
                                 ) : (
                                     <>
                                         <Button
-                                            title={statusData ? (isCompleted ? "Completed" : "Incomplete") : "Start This Workout"}
+                                            title={isInProgress
+                                                ? "Resume Workout"
+                                                : statusData ? (isCompleted ? "Completed" : "Incomplete") : "Start This Workout"}
                                             onPress={() => handleStartPress(day, statusData)}
-                                            style={{ marginTop: spacing.m, opacity: statusData ? 0.6 : 1 }}
-                                            variant={statusData ? 'secondary' : 'primary'}
-                                            disabled={false}
+                                            style={{ marginTop: spacing.m, opacity: statusData && !isInProgress ? 0.6 : 1 }}
+                                            variant={statusData && !isInProgress ? 'secondary' : 'primary'}
                                         />
-                                        {statusData && (
+                                        {statusData && !isInProgress && (
                                             <Text style={{ textAlign: 'center', marginTop: 8, ...typography.caption, color: colors.textDim }}>
                                                 Tap to re-log (Duplicate)
                                             </Text>
@@ -458,7 +458,7 @@ export default function MicrocycleScreen() {
                             </Pressable>
                         </View>
                         <Text style={styles.modalSubtitle}>
-                            Alternatives for <Text style={{ fontWeight: '700' }}>{activeSwapSlot?.primary.name}</Text>
+                            Alternatives for <Text style={{ fontWeight: '700' }}>{activeSwapSlot ? (catalog.get(activeSwapSlot.originalExerciseId)?.name ?? activeSwapSlot.plannedName) : ''}</Text>
                         </Text>
 
                         {activeSwapSlot?.alternatives.map((alt) => (
@@ -524,7 +524,6 @@ export default function MicrocycleScreen() {
 }
 
 const styles = StyleSheet.create({
-    container: { flex: 1, backgroundColor: colors.background },
     content: { padding: spacing.l },
     headerContainer: { marginBottom: spacing.l },
     title: { ...typography.h2, color: colors.text, marginBottom: spacing.xs },

@@ -43,6 +43,13 @@
       "when": 1793836800000,
       "tag": "0005_planning_fields",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1794787200000,
+      "tag": "0006_status_per_mesocycle",
+      "breakpoints": true
     }
   ]
 }

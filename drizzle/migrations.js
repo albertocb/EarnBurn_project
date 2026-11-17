@@ -7,6 +7,7 @@ import m0002 from './0002_wakeful_hex.sql';
 import m0003 from './0003_parallel_tag.sql';
 import m0004 from './0004_powerful_lionheart.sql';
 import m0005 from './0005_planning_fields.sql';
+import m0006 from './0006_status_per_mesocycle.sql';
 import journal from './meta/_journal.json';
 
 export default {
@@ -17,6 +18,7 @@ export default {
     m0002,
     m0003,
     m0004,
-    m0005
+    m0005,
+    m0006
   }
 }

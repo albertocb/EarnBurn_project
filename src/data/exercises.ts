@@ -1,5 +1,3 @@
-import { ImageSourcePropType } from 'react-native';
-
 export interface Exercise {
     id: string;
     name: string;
@@ -8,8 +6,6 @@ export interface Exercise {
     equipment: 'Barbell' | 'Dumbbell' | 'Machine' | 'Bodyweight' | 'Cable';
     pattern: 'Push' | 'Pull' | 'Squat' | 'Hinge' | 'Lunge' | 'Carry' | 'Isolation' | 'Cardio';
     primaryMuscles: string[];
-    /** Exercise illustration image */
-    image: ImageSourcePropType;
 }
 
 export const exercises: Exercise[] = [
@@ -21,7 +17,6 @@ export const exercises: Exercise[] = [
         equipment: 'Barbell',
         pattern: 'Squat',
         primaryMuscles: ['Quadriceps', 'Glutes'],
-        image: require('../../assets/images/exercises/1-barbell-squat.png'),
     },
     {
         id: '2',
@@ -31,7 +26,6 @@ export const exercises: Exercise[] = [
         equipment: 'Barbell',
         pattern: 'Push',
         primaryMuscles: ['Chest', 'Triceps', 'Front Delts'],
-        image: require('../../assets/images/exercises/2-bench-press.png'),
     },
     {
         id: '3',
@@ -41,7 +35,6 @@ export const exercises: Exercise[] = [
         equipment: 'Barbell',
         pattern: 'Hinge',
         primaryMuscles: ['Hamstrings', 'Glutes', 'Lower Back'],
-        image: require('../../assets/images/exercises/3-deadlift.png'),
     },
     {
         id: '4',
@@ -51,7 +44,6 @@ export const exercises: Exercise[] = [
         equipment: 'Barbell',
         pattern: 'Push',
         primaryMuscles: ['Shoulders', 'Triceps'],
-        image: require('../../assets/images/exercises/4-overhead-press.png'),
     },
     {
         id: '5',
@@ -61,7 +53,6 @@ export const exercises: Exercise[] = [
         equipment: 'Bodyweight',
         pattern: 'Pull',
         primaryMuscles: ['Lats', 'Biceps'],
-        image: require('../../assets/images/exercises/5-pull-up.png'),
     },
     {
         id: '6',
@@ -71,7 +62,6 @@ export const exercises: Exercise[] = [
         equipment: 'Dumbbell',
         pattern: 'Pull',
         primaryMuscles: ['Lats', 'Biceps', 'Rear Delts'],
-        image: require('../../assets/images/exercises/6-dumbbell-row.png'),
     },
     {
         id: '7',
@@ -81,7 +71,6 @@ export const exercises: Exercise[] = [
         equipment: 'Machine',
         pattern: 'Squat',
         primaryMuscles: ['Quadriceps', 'Glutes'],
-        image: require('../../assets/images/exercises/7-leg-press.png'),
     },
     {
         id: '8',
@@ -91,7 +80,6 @@ export const exercises: Exercise[] = [
         equipment: 'Barbell',
         pattern: 'Hinge',
         primaryMuscles: ['Hamstrings', 'Glutes'],
-        image: require('../../assets/images/exercises/8-romanian-deadlift.png'),
     },
     {
         id: '9',
@@ -101,7 +89,6 @@ export const exercises: Exercise[] = [
         equipment: 'Dumbbell',
         pattern: 'Push',
         primaryMuscles: ['Upper Chest', 'Triceps', 'Front Delts'],
-        image: require('../../assets/images/exercises/9-incline-dumbbell-press.png'),
     },
     {
         id: '10',
@@ -111,7 +98,6 @@ export const exercises: Exercise[] = [
         equipment: 'Cable',
         pattern: 'Pull',
         primaryMuscles: ['Lats', 'Biceps'],
-        image: require('../../assets/images/exercises/10-lat-pulldown.png'),
     },
     {
         id: '11',
@@ -121,7 +107,6 @@ export const exercises: Exercise[] = [
         equipment: 'Machine',
         pattern: 'Isolation',
         primaryMuscles: ['Quadriceps'],
-        image: require('../../assets/images/exercises/11-leg-extension.png'),
     },
     {
         id: '12',
@@ -131,7 +116,6 @@ export const exercises: Exercise[] = [
         equipment: 'Machine',
         pattern: 'Isolation',
         primaryMuscles: ['Hamstrings'],
-        image: require('../../assets/images/exercises/12-leg-curl.png'),
     },
     {
         id: '13',
@@ -141,7 +125,6 @@ export const exercises: Exercise[] = [
         equipment: 'Dumbbell',
         pattern: 'Isolation',
         primaryMuscles: ['Side Delts'],
-        image: require('../../assets/images/exercises/13-lateral-raise.png'),
     },
     {
         id: '14',
@@ -151,7 +134,6 @@ export const exercises: Exercise[] = [
         equipment: 'Cable',
         pattern: 'Isolation',
         primaryMuscles: ['Triceps'],
-        image: require('../../assets/images/exercises/14-triceps-pushdown.png'),
     },
     {
         id: '15',
@@ -161,7 +143,6 @@ export const exercises: Exercise[] = [
         equipment: 'Dumbbell',
         pattern: 'Isolation',
         primaryMuscles: ['Biceps'],
-        image: require('../../assets/images/exercises/15-bicep-curl.png'),
     },
     {
         id: '16',
@@ -171,7 +152,6 @@ export const exercises: Exercise[] = [
         equipment: 'Cable',
         pattern: 'Pull',
         primaryMuscles: ['Rear Delts', 'Rotator Cuff'],
-        image: require('../../assets/images/exercises/16-face-pull.png'),
     },
     {
         id: '17',
@@ -181,7 +161,6 @@ export const exercises: Exercise[] = [
         equipment: 'Machine',
         pattern: 'Isolation',
         primaryMuscles: ['Calves'],
-        image: require('../../assets/images/exercises/17-calf-raise.png'),
     },
     {
         id: '18',
@@ -191,7 +170,6 @@ export const exercises: Exercise[] = [
         equipment: 'Dumbbell',
         pattern: 'Squat',
         primaryMuscles: ['Quadriceps', 'Glutes'],
-        image: require('../../assets/images/exercises/18-bulgarian-split-squat.png'),
     },
     {
         id: '19',
@@ -201,7 +179,6 @@ export const exercises: Exercise[] = [
         equipment: 'Barbell',
         pattern: 'Hinge',
         primaryMuscles: ['Glutes'],
-        image: require('../../assets/images/exercises/19-hip-thrust.png'),
     },
     {
         id: '20',
@@ -211,7 +188,6 @@ export const exercises: Exercise[] = [
         equipment: 'Cable',
         pattern: 'Push',
         primaryMuscles: ['Chest'],
-        image: require('../../assets/images/exercises/20-cable-fly.png'),
     },
     {
         id: '21',
@@ -221,7 +197,6 @@ export const exercises: Exercise[] = [
         equipment: 'Cable',
         pattern: 'Isolation',
         primaryMuscles: ['Lats', 'Upper Back'],
-        image: require('../../assets/images/exercises/21-lat-prayer.png'),
     },
     {
         id: '22',
@@ -231,7 +206,6 @@ export const exercises: Exercise[] = [
         equipment: 'Machine',
         pattern: 'Squat',
         primaryMuscles: ['Quadriceps', 'Glutes'],
-        image: require('../../assets/images/exercises/22-pendulum-squat.png'),
     },
     {
         id: '23',
@@ -241,7 +215,6 @@ export const exercises: Exercise[] = [
         equipment: 'Machine',
         pattern: 'Pull',
         primaryMuscles: ['Lats', 'Upper Back', 'Biceps'],
-        image: require('../../assets/images/exercises/23-assisted-pull-up-machine.png'),
     },
     {
         id: '24',
@@ -251,7 +224,6 @@ export const exercises: Exercise[] = [
         equipment: 'Barbell',
         pattern: 'Push',
         primaryMuscles: ['Upper Chest', 'Front Delts', 'Triceps'],
-        image: require('../../assets/images/exercises/24-incline-bench-press.png'),
     },
     {
         id: '25',
@@ -261,7 +233,6 @@ export const exercises: Exercise[] = [
         equipment: 'Barbell',
         pattern: 'Push',
         primaryMuscles: ['Lower Chest', 'Triceps', 'Front Delts'],
-        image: require('../../assets/images/exercises/25-decline-bench-press.png'),
     },
     {
         id: '26',
@@ -271,7 +242,6 @@ export const exercises: Exercise[] = [
         equipment: 'Bodyweight',
         pattern: 'Isolation',
         primaryMuscles: ['Abs', 'Hip Flexors'],
-        image: require('../../assets/images/exercises/26-double-leg-drop.png'),
     },
     // === Gym-based additions (start at 27) ===
     {
@@ -282,7 +252,6 @@ export const exercises: Exercise[] = [
         equipment: 'Barbell',
         pattern: 'Pull',
         primaryMuscles: ['Upper Back', 'Lats', 'Biceps'],
-        image: require('../../assets/images/exercises/27-barbell-row.png'),
     },
     {
         id: '28',
@@ -292,7 +261,6 @@ export const exercises: Exercise[] = [
         equipment: 'Barbell',
         pattern: 'Pull',
         primaryMuscles: ['Upper Back', 'Lats'],
-        image: require('../../assets/images/exercises/28-pendlay-row.png'),
     },
     {
         id: '29',
@@ -302,7 +270,6 @@ export const exercises: Exercise[] = [
         equipment: 'Barbell',
         pattern: 'Squat',
         primaryMuscles: ['Quadriceps', 'Glutes'],
-        image: require('../../assets/images/exercises/29-front-squat.png'),
     },
     {
         id: '30',
@@ -312,7 +279,6 @@ export const exercises: Exercise[] = [
         equipment: 'Barbell',
         pattern: 'Push',
         primaryMuscles: ['Triceps', 'Chest', 'Front Delts'],
-        image: require('../../assets/images/exercises/30-close-grip-bench-press.png'),
     },
     {
         id: '31',
@@ -322,7 +288,6 @@ export const exercises: Exercise[] = [
         equipment: 'Barbell',
         pattern: 'Lunge',
         primaryMuscles: ['Quadriceps', 'Glutes'],
-        image: require('../../assets/images/exercises/31-barbell-lunge.png'),
     },
     {
         id: '32',
@@ -332,7 +297,6 @@ export const exercises: Exercise[] = [
         equipment: 'Barbell',
         pattern: 'Hinge',
         primaryMuscles: ['Hamstrings', 'Glutes', 'Lower Back'],
-        image: require('../../assets/images/exercises/32-good-morning.png'),
     },
     {
         id: '33',
@@ -342,7 +306,6 @@ export const exercises: Exercise[] = [
         equipment: 'Barbell',
         pattern: 'Isolation',
         primaryMuscles: ['Traps'],
-        image: require('../../assets/images/exercises/33-barbell-shrug.png'),
     },
     {
         id: '34',
@@ -352,7 +315,6 @@ export const exercises: Exercise[] = [
         equipment: 'Machine',
         pattern: 'Squat',
         primaryMuscles: ['Quadriceps', 'Glutes'],
-        image: require('../../assets/images/exercises/34-smith-machine-squat.png'),
     },
     {
         id: '35',
@@ -362,7 +324,6 @@ export const exercises: Exercise[] = [
         equipment: 'Machine',
         pattern: 'Lunge',
         primaryMuscles: ['Quadriceps', 'Glutes'],
-        image: require('../../assets/images/exercises/35-smith-machine-split-squat.png'),
     },
     {
         id: '36',
@@ -372,7 +333,6 @@ export const exercises: Exercise[] = [
         equipment: 'Machine',
         pattern: 'Hinge',
         primaryMuscles: ['Glutes'],
-        image: require('../../assets/images/exercises/36-smith-machine-hip-thrust.png'),
     },
     {
         id: '37',
@@ -382,7 +342,6 @@ export const exercises: Exercise[] = [
         equipment: 'Machine',
         pattern: 'Isolation',
         primaryMuscles: ['Calves'],
-        image: require('../../assets/images/exercises/37-smith-machine-calf-raise.png'),
     },
     {
         id: '38',
@@ -392,7 +351,6 @@ export const exercises: Exercise[] = [
         equipment: 'Machine',
         pattern: 'Squat',
         primaryMuscles: ['Quadriceps', 'Glutes'],
-        image: require('../../assets/images/exercises/38-belt-squat.png'),
     },
     {
         id: '39',
@@ -402,7 +360,6 @@ export const exercises: Exercise[] = [
         equipment: 'Bodyweight',
         pattern: 'Isolation',
         primaryMuscles: ['Hamstrings'],
-        image: require('../../assets/images/exercises/39-nordic-hamstring-curl.png'),
     },
     {
         id: '40',
@@ -412,7 +369,6 @@ export const exercises: Exercise[] = [
         equipment: 'Bodyweight',
         pattern: 'Isolation',
         primaryMuscles: ['Quadriceps'],
-        image: require('../../assets/images/exercises/40-reverse-nordic-curl.png'),
     },
     {
         id: '41',
@@ -422,7 +378,6 @@ export const exercises: Exercise[] = [
         equipment: 'Machine',
         pattern: 'Carry',
         primaryMuscles: ['Quadriceps', 'Glutes', 'Calves'],
-        image: require('../../assets/images/exercises/41-sled-push.png'),
     },
     {
         id: '42',
@@ -432,7 +387,6 @@ export const exercises: Exercise[] = [
         equipment: 'Machine',
         pattern: 'Carry',
         primaryMuscles: ['Quadriceps', 'Calves'],
-        image: require('../../assets/images/exercises/42-backward-sled-drag.png'),
     },
     {
         id: '43',
@@ -442,7 +396,6 @@ export const exercises: Exercise[] = [
         equipment: 'Cable',
         pattern: 'Pull',
         primaryMuscles: ['Upper Back', 'Lats', 'Biceps'],
-        image: require('../../assets/images/exercises/43-seated-cable-row.png'),
     },
     {
         id: '44',
@@ -452,7 +405,6 @@ export const exercises: Exercise[] = [
         equipment: 'Cable',
         pattern: 'Pull',
         primaryMuscles: ['Lats', 'Upper Back'],
-        image: require('../../assets/images/exercises/44-one-arm-cable-row.png'),
     },
     {
         id: '45',
@@ -462,7 +414,6 @@ export const exercises: Exercise[] = [
         equipment: 'Cable',
         pattern: 'Isolation',
         primaryMuscles: ['Lats'],
-        image: require('../../assets/images/exercises/45-cable-pullover.png'),
     },
     {
         id: '46',
@@ -472,7 +423,6 @@ export const exercises: Exercise[] = [
         equipment: 'Cable',
         pattern: 'Isolation',
         primaryMuscles: ['Side Delts'],
-        image: require('../../assets/images/exercises/46-cable-lateral-raise.png'),
     },
     {
         id: '47',
@@ -482,7 +432,6 @@ export const exercises: Exercise[] = [
         equipment: 'Cable',
         pattern: 'Isolation',
         primaryMuscles: ['Rear Delts'],
-        image: require('../../assets/images/exercises/47-cable-rear-delt-fly.png'),
     },
     {
         id: '48',
@@ -492,7 +441,6 @@ export const exercises: Exercise[] = [
         equipment: 'Cable',
         pattern: 'Isolation',
         primaryMuscles: ['Triceps'],
-        image: require('../../assets/images/exercises/48-cable-triceps-overhead-extension.png'),
     },
     {
         id: '49',
@@ -502,7 +450,6 @@ export const exercises: Exercise[] = [
         equipment: 'Cable',
         pattern: 'Isolation',
         primaryMuscles: ['Brachialis', 'Forearms', 'Biceps'],
-        image: require('../../assets/images/exercises/49-cable-hammer-curl.png'),
     },
     {
         id: '50',
@@ -512,7 +459,6 @@ export const exercises: Exercise[] = [
         equipment: 'Cable',
         pattern: 'Isolation',
         primaryMuscles: ['Abs'],
-        image: require('../../assets/images/exercises/50-cable-crunch.png'),
     },
     {
         id: '51',
@@ -522,7 +468,6 @@ export const exercises: Exercise[] = [
         equipment: 'Cable',
         pattern: 'Isolation',
         primaryMuscles: ['Obliques', 'Abs'],
-        image: require('../../assets/images/exercises/51-pallof-press.png'),
     },
     {
         id: '52',
@@ -532,7 +477,6 @@ export const exercises: Exercise[] = [
         equipment: 'Cable',
         pattern: 'Hinge',
         primaryMuscles: ['Glutes', 'Hamstrings'],
-        image: require('../../assets/images/exercises/52-cable-pull-through.png'),
     },
     {
         id: '53',
@@ -542,7 +486,6 @@ export const exercises: Exercise[] = [
         equipment: 'Machine',
         pattern: 'Isolation',
         primaryMuscles: ['Biceps'],
-        image: require('../../assets/images/exercises/53-machine-preacher-curl.png'),
     },
     {
         id: '54',
@@ -552,7 +495,6 @@ export const exercises: Exercise[] = [
         equipment: 'Machine',
         pattern: 'Isolation',
         primaryMuscles: ['Triceps'],
-        image: require('../../assets/images/exercises/54-machine-triceps-extension.png'),
     },
     {
         id: '55',
@@ -562,7 +504,6 @@ export const exercises: Exercise[] = [
         equipment: 'Bodyweight',
         pattern: 'Push',
         primaryMuscles: ['Chest', 'Triceps', 'Front Delts'],
-        image: require('../../assets/images/exercises/55-dips.png'),
     },
     {
         id: '56',
@@ -572,7 +513,6 @@ export const exercises: Exercise[] = [
         equipment: 'Bodyweight',
         pattern: 'Pull',
         primaryMuscles: ['Lats', 'Biceps'],
-        image: require('../../assets/images/exercises/56-chin-up.png'),
     },
     {
         id: '57',
@@ -582,7 +522,6 @@ export const exercises: Exercise[] = [
         equipment: 'Bodyweight',
         pattern: 'Isolation',
         primaryMuscles: ['Abs', 'Hip Flexors'],
-        image: require('../../assets/images/exercises/57-hanging-leg-raise.png'),
     },
 
     // Optional cardio entries (only if you add pattern: 'Cardio')
@@ -594,7 +533,6 @@ export const exercises: Exercise[] = [
         equipment: 'Machine',
         pattern: 'Cardio',
         primaryMuscles: ['Upper Back', 'Lats', 'Core'],
-        image: require('../../assets/images/exercises/58-concept2-skierg.png'),
     },
     {
         id: '59',
@@ -604,7 +542,6 @@ export const exercises: Exercise[] = [
         equipment: 'Machine',
         pattern: 'Cardio',
         primaryMuscles: ['Quadriceps', 'Glutes', 'Calves'],
-        image: require('../../assets/images/exercises/59-concept2-bikeerg.png'),
     },
     {
         id: '60',
@@ -614,7 +551,6 @@ export const exercises: Exercise[] = [
         equipment: 'Machine',
         pattern: 'Cardio',
         primaryMuscles: ['Quadriceps', 'Glutes', 'Calves'],
-        image: require('../../assets/images/exercises/60-treadmill-run.png'),
     },
     {
         id: '61',
@@ -624,7 +560,6 @@ export const exercises: Exercise[] = [
         equipment: 'Machine',
         pattern: 'Cardio',
         primaryMuscles: ['Glutes', 'Quadriceps', 'Calves'],
-        image: require('../../assets/images/exercises/61-stair-stepper.png'),
     },
     {
         id: '62',
@@ -634,7 +569,6 @@ export const exercises: Exercise[] = [
         equipment: 'Machine',
         pattern: 'Cardio',
         primaryMuscles: ['Quadriceps', 'Glutes', 'Calves'],
-        image: require('../../assets/images/exercises/62-elliptical.png'),
     },
     {
         id: '63',
@@ -644,7 +578,6 @@ export const exercises: Exercise[] = [
         equipment: 'Machine',
         pattern: 'Cardio',
         primaryMuscles: ['Quadriceps', 'Glutes', 'Upper Back', 'Lats', 'Core'],
-        image: require('../../assets/images/exercises/63-row-machine.png'),
     },
 
 ];

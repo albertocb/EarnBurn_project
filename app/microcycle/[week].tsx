@@ -72,7 +72,6 @@ function activeExercise(slot: ExerciseSlot) {
         id: slot.currentExerciseId,
         name: found?.name ?? slot.plannedName,
         description: found?.description ?? '',
-        image: found?.image,
         group: found?.group,
         pattern: found?.pattern,
     };
@@ -367,7 +366,7 @@ export default function MicrocycleScreen() {
                                         <Card key={slot.plannedExerciseId} style={styles.exerciseCard}>
                                             <View style={styles.exerciseRow}>
                                                 <ExerciseIllustration
-                                                    image={activeEx.image}
+                                                    exerciseId={activeEx.id}
                                                     group={activeEx.group || 'Upper'}
                                                     pattern={activeEx.pattern}
                                                     size={60}
@@ -467,8 +466,11 @@ export default function MicrocycleScreen() {
                                 style={styles.altOption}
                                 onPress={() => confirmSwap(alt)}
                             >
-                                <Text style={styles.altName}>{alt.name}</Text>
-                                <Text style={styles.altDesc}>{alt.description}</Text>
+                                <ExerciseIllustration exerciseId={alt.id} group={alt.group} pattern={alt.pattern} size={44} />
+                                <View style={styles.altInfo}>
+                                    <Text style={styles.altName}>{alt.name}</Text>
+                                    <Text style={styles.altDesc}>{alt.description}</Text>
+                                </View>
                             </Pressable>
                         ))}
                         {activeSwapSlot?.alternatives.length === 0 && (
@@ -637,6 +639,9 @@ const styles = StyleSheet.create({
     modalTitle: { ...typography.h2, color: colors.text },
     modalSubtitle: { ...typography.body, color: colors.textSecondary, marginBottom: spacing.l },
     altOption: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: spacing.m,
         padding: spacing.m,
         backgroundColor: colors.background,
         borderRadius: borderRadius.m,
@@ -644,6 +649,7 @@ const styles = StyleSheet.create({
         borderWidth: 1,
         borderColor: colors.border,
     },
+    altInfo: { flex: 1 },
     altName: { ...typography.bodyBold, color: colors.text },
     altDesc: { ...typography.caption, color: colors.textDim },
 

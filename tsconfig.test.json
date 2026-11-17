@@ -11,6 +11,7 @@
     "esModuleInterop": true
   },
   "files": [
+    "src/data/exerciseIcons.ts",
     "src/data/exercises.ts",
     "src/db/client.ts",
     "src/db/reset.ts",

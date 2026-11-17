@@ -126,7 +126,7 @@ export default function ExerciseSelection() {
                             <Card style={[styles.card, isSelected ? styles.cardSelected : null]}>
                                 <View style={styles.cardRow}>
                                     <ExerciseIllustration
-                                        image={item.image}
+                                        exerciseId={item.id}
                                         group={item.group}
                                         pattern={item.pattern}
                                         size={48}

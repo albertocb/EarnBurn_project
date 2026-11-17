@@ -9,7 +9,8 @@ import { Button } from '../../src/components/common/Button';
 import { Card } from '../../src/components/common/Card';
 import { WorkoutDayStatusData, workoutDayStatusRepository } from '../../src/repositories/workoutDayStatusRepository';
 import { workoutRepository } from '../../src/repositories/workoutRepository';
-import { AnalyticsService } from '../../src/services/analyticsService';
+import { AnalyticsService, OneRepMax, VolumeStat } from '../../src/services/analyticsService';
+import { PlanningService } from '../../src/services/planningService';
 import { useProgramStore } from '../../src/store/programStore';
 import { useUserStore } from '../../src/store/userStore';
 import { borderRadius, colors, spacing, typography } from '../../src/theme/theme';
@@ -31,13 +32,13 @@ function isWeekFullyCompleted(
 }
 
 export default function PlanScreen() {
-    const { activeMacrocycleId, activeMacrocycleId: macroId, macrocycles } = useProgramStore();
+    const { activeMacrocycleId: macroId, macrocycles } = useProgramStore();
     const router = useRouter();
     const { profile } = useUserStore();
 
     // Analytics State
-    const [prs, setPrs] = useState<any[]>([]);
-    const [volumeData, setVolumeData] = useState<any[]>([]);
+    const [prs, setPrs] = useState<OneRepMax[]>([]);
+    const [volumeData, setVolumeData] = useState<VolumeStat[]>([]);
 
     // Week unlock state
     const [allStatuses, setAllStatuses] = useState<WorkoutDayStatusData[]>([]);
@@ -60,11 +61,16 @@ export default function PlanScreen() {
     const loadAnalytics = async () => {
         try {
             const sessions = await workoutRepository.getAllSessions();
-            let allSets: any[] = [];
+            const allSets: { exerciseName: string; weight: number; reps: number; date: string }[] = [];
 
             for (const session of sessions) {
                 const sets = await workoutRepository.getSessionSets(session.id);
-                sets.forEach(s => allSets.push({ ...s, date: session.date }));
+                sets.forEach((s) => allSets.push({
+                    exerciseName: s.exerciseName,
+                    weight: s.weight,
+                    reps: s.reps,
+                    date: session.date,
+                }));
             }
 
             const recentPrs = AnalyticsService.getPRs(allSets);
@@ -143,9 +149,9 @@ export default function PlanScreen() {
                     </View>
 
                     <View style={styles.weeksContainer}>
-                        {Array.from({ length: meso.weeks + 1 }).map((_, wIndex) => {
-                            const isDeload = wIndex === meso.weeks; // Last week (N+1) is Deload
-                            const prevWeekKey = String(wIndex); // previous week number as string
+                        {Array.from({ length: PlanningService.getCalendarWeekCount(meso.weeks) }).map((_, wIndex) => {
+                            const isDeload = PlanningService.isDeloadWeekIndex(meso.weeks, wIndex);
+                            const prevWeekKey = String(wIndex);
                             const sessionsPerWeek = meso.sessionsPerWeek || 5;
 
                             // Week 1 (wIndex===0) is always unlocked.
@@ -162,8 +168,9 @@ export default function PlanScreen() {
                                     return;
                                 }
                                 router.push({
-                                    pathname: `/microcycle/${wIndex + 1}` as any,
+                                    pathname: '/microcycle/[week]',
                                     params: {
+                                        week: String(wIndex + 1),
                                         type: isDeload ? 'deload' : 'standard',
                                         title: isDeload ? `W${wIndex + 1} Deload` : `W${wIndex + 1} Standard Microcycle`,
                                         mesocycleId: meso.id
@@ -277,27 +284,32 @@ const styles = StyleSheet.create({
         alignItems: 'center',
         backgroundColor: colors.surfaceHighlight,
         padding: spacing.s,
-        borderRadius: borderRadius.m
+        borderRadius: borderRadius.l,
+        borderWidth: 1,
+        borderColor: colors.border,
     },
     weekRowLocked: {
         opacity: 0.45,
     },
     deloadRow: {
-        backgroundColor: 'rgba(0, 255, 133, 0.1)',
+        backgroundColor: 'rgba(0, 255, 133, 0.05)',
         borderColor: colors.accent,
         borderWidth: 1,
     },
     weekIndicator: {
-        width: 32,
-        height: 32,
-        borderRadius: 16,
-        backgroundColor: colors.background,
+        width: 40,
+        height: 40,
+        borderRadius: 20,
+        backgroundColor: colors.surface,
         justifyContent: 'center',
         alignItems: 'center',
         marginRight: spacing.m,
+        borderWidth: 1,
+        borderColor: colors.border,
     },
     weekIndicatorLocked: {
         backgroundColor: colors.surfaceHighlight,
+        borderColor: 'transparent',
     },
     weekText: { ...typography.caption, color: colors.text, fontWeight: '700' },
     weekContent: { flex: 1 },

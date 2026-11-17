@@ -1,20 +1,20 @@
 export const colors = {
-  background: '#121212',
-  surface: '#1E1E1E',
-  surfaceHighlight: '#2C2C2C',
-  primary: '#D4FF00', // Neon Volt
+  background: '#000000', // True black for OLED
+  surface: '#0A0A0A', // Very dark grey for cards
+  surfaceHighlight: '#1A1A1A', // Slightly lighter for interactive elements
+  primary: '#E1FF00', // Brighter Neon Volt
   secondary: '#00E5FF', // Electric Blue
   accent: '#00FF85', // Vibrant Green for alerts/active states
   text: '#FFFFFF',
   textSecondary: '#A1A1AA',
   textDim: '#52525B',
-  border: '#3F3F46',
+  border: '#262626', // Softer border
   success: '#00FF99',
   error: '#FF4444',
   warning: '#FFC107', // Amber
   warningBg: 'rgba(255, 193, 7, 0.1)',
   dim: '#3F3F46', // Muted Gray
-  overlay: 'rgba(0,0,0,0.7)',
+  overlay: 'rgba(0,0,0,0.8)',
 };
 
 export const spacing = {

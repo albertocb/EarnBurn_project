@@ -12,11 +12,9 @@ export default function CreateMacrocycle() {
     const createMacrocycle = useProgramStore((state) => state.createMacrocycle);
     const router = useRouter();
 
-    const handleCreate = () => {
+    const handleCreate = async () => {
         if (!name.trim()) return;
-        createMacrocycle(name);
-        // In a real app we'd get the ID back, but here we'll just go back to the list/plan view which should show the active one.
-        // Or we assume the store sets it as active.
+        await createMacrocycle(name);
         router.back();
     };
 

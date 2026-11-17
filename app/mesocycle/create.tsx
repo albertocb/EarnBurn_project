@@ -8,7 +8,9 @@ import { Select } from '../../src/components/common/Select';
 import { Slider } from '../../src/components/common/Slider';
 import { useProgramStore } from '../../src/store/programStore';
 import { useSelectionStore } from '../../src/store/selectionStore';
-import { Focus, Mesocycle } from '../../src/store/types';
+import { Focus, Mesocycle, ProgressionModel, SplitStrategy, VolumePreset } from '../../src/store/types';
+import { createId } from '../../src/utils/id';
+import { PlanningService } from '../../src/services/planningService';
 import { borderRadius, colors, spacing, typography } from '../../src/theme/theme';
 
 export default function CreateMesocycle() {
@@ -24,13 +26,12 @@ export default function CreateMesocycle() {
     } = useSelectionStore();
 
     const [weeks, setWeeks] = useState(4);
-    const [splitStrategy, setSplitStrategy] = useState<'Full Body' | 'Upper/Lower' | 'PPL'>('Full Body');
+    const [splitStrategy, setSplitStrategy] = useState<SplitStrategy>('Full Body');
     const [sessionsPerWeek, setSessionsPerWeek] = useState(5);
-    const [volumePreset, setVolumePreset] = useState<'Hypertrophy' | 'Strength'>('Hypertrophy');
+    const [volumePreset, setVolumePreset] = useState<VolumePreset>('Hypertrophy');
     const [focus, setFocus] = useState<Focus>('Hypertrophy');
-    const [progression, setProgression] = useState('Linear');
-    // autoDeload removed - mandatory
-    const [rir, setRir] = useState(2); // Mock: Target RIR
+    const [progression, setProgression] = useState<ProgressionModel>('Linear');
+    const [rir, setRir] = useState(2);
 
     const recommendationParams = useMemo(() => ({
         splitStrategy,
@@ -64,24 +65,23 @@ export default function CreateMesocycle() {
         sessionsPerWeek,
     ]);
 
-    const handleSave = () => {
+    const handleSave = async () => {
         if (!activeMacrocycleId) return;
 
         const newMeso: Mesocycle = {
-            id: Date.now().toString(),
+            id: createId('meso'),
             name: `${focus} Block (${splitStrategy})`,
             weeks,
             focus,
             splitStrategy,
             sessionsPerWeek,
             volumePreset,
-            progressionModel: progression as any,
-            // autoDeload removed
-            volumeRamp: true, // simplified
+            progressionModel: progression,
+            volumeRamp: true,
             exercises: selectedExerciseIds,
         };
 
-        addMesocycle(activeMacrocycleId, newMeso);
+        await addMesocycle(activeMacrocycleId, newMeso);
         router.back();
     };
 
@@ -100,7 +100,7 @@ export default function CreateMesocycle() {
                     return (
                         <Pressable
                             key={opt.value}
-                            onPress={() => setSplitStrategy(opt.value as any)}
+                            onPress={() => setSplitStrategy(opt.value as SplitStrategy)}
                             style={[
                                 styles.splitCard,
                                 isSelected ? styles.splitCardSelected : styles.splitCardUnselected
@@ -142,7 +142,7 @@ export default function CreateMesocycle() {
             <Select
                 label=""
                 value={volumePreset}
-                onChange={(v) => setVolumePreset(v as any)}
+                onChange={(v) => setVolumePreset(v as VolumePreset)}
                 options={[
                     { label: 'Hypertrophy (Moderate)', value: 'Hypertrophy' },
                     { label: 'Strength-Biased', value: 'Strength' },
@@ -163,21 +163,24 @@ export default function CreateMesocycle() {
                 ]}
             />
 
-            <SectionHeader title="Length" variant="pillDivider" icon="⏱️" />
+            <SectionHeader title="Work Weeks" variant="pillDivider" icon="⏱️" />
             <Slider
                 label=""
                 value={weeks}
                 min={4}
                 max={8}
-                unit=" Weeks"
+                unit=" Work Weeks"
                 onValueChange={setWeeks}
             />
+            <Text style={styles.helperText}>
+                A deload week is added automatically ({PlanningService.getCalendarWeekCount(weeks)} weeks on the calendar).
+            </Text>
 
             <SectionHeader title="Progression Model" variant="pillDivider" icon="📈" />
             <Select
                 label=""
                 value={progression}
-                onChange={setProgression}
+                onChange={(v) => setProgression(v as ProgressionModel)}
                 options={[
                     { label: 'Linear', value: 'Linear' },
                     { label: 'Double', value: 'Double Progression' },

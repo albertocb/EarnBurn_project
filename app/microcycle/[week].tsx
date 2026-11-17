@@ -1,19 +1,19 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
-import React, { useEffect, useMemo, useState } from 'react';
-import { ImageSourcePropType, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { ActivityIndicator, ImageSourcePropType, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { AppScreen } from '../../src/components/AppScreen';
 import { Button } from '../../src/components/common/Button';
 import { Card } from '../../src/components/common/Card';
 import { ExerciseIllustration } from '../../src/components/ExerciseIllustration';
 import { exercises as allExercises } from '../../src/data/exercises';
-import { workoutDayStatusRepository } from '../../src/repositories/workoutDayStatusRepository';
-import { useProgramStore } from '../../src/store/programStore';
+import { programRepository, WeekPlanExercise, WeekPlanSession } from '../../src/repositories/programRepository';
+import { workoutDayStatusRepository, WorkoutDayStatusData } from '../../src/repositories/workoutDayStatusRepository';
+import { PlanningService } from '../../src/services/planningService';
 import { useTimerStore } from '../../src/store/timerStore';
 import { useWorkoutDraftStore } from '../../src/store/workoutDraftStore';
 import { borderRadius, colors, spacing, typography } from '../../src/theme/theme';
 
-// --- Types ---
 interface Exercise {
     id: string;
     name: string;
@@ -25,184 +25,90 @@ interface Exercise {
 
 interface ExerciseSlot {
     id: string;
+    plannedExerciseId: string;
+    originalExerciseId: string;
+    currentExerciseId: string;
     primary: Exercise;
     alternatives: Exercise[];
-    prescription: string; // "3-4 sets • 8-12 reps"
-    currentChoice?: Exercise; // undefined means primary
+    prescription: string;
+    numSets: number;
+    targetReps: string;
 }
 
 interface WorkoutDay {
     id: string;
+    plannedSessionId: string;
     name: string;
     focus: string;
     exercises: ExerciseSlot[];
 }
 
-// --- Dynamic Plan Generator ---
-const generatePlan = (
-    mesoId: string | undefined,
-    macrocycles: any[],
-    isDeload: boolean = false
-): WorkoutDay[] => {
-    // 1. Find Mesocycle
-    let mesocycle = null;
-    for (const macro of macrocycles) {
-        const found = macro.mesocycles.find((m: any) => m.id === mesoId);
-        if (found) {
-            mesocycle = found;
-            break;
-        }
-    }
-
-    // Default Configuration (Fallback)
-    const strategy = mesocycle?.splitStrategy || 'Full Body';
-    const sessions = mesocycle?.sessionsPerWeek || 5;
-    const volumePreset = mesocycle?.volumePreset || 'Hypertrophy';
-
-    // Volume Constants
-    let weeklySets = volumePreset === 'Hypertrophy' ? 12 : 6;
-    if (isDeload) {
-        // Deload: Cut sets by ~50%
-        weeklySets = Math.max(1, Math.ceil(weeklySets * 0.5));
-    }
-
-    const setsPerSession = Math.max(isDeload ? 1 : 2, Math.round(weeklySets / sessions));
-    const repRange = volumePreset === 'Hypertrophy' ? '8-12' : '4-6';
-
-    // Deload RIR: Easiear (3 RIR) vs Normal (2-3 RIR) - Max 3 enforced
-    const rir = isDeload ? '3 RIR' : (volumePreset === 'Hypertrophy' ? '2 RIR' : '3 RIR');
-
-    const prescription = `${setsPerSession} sets • ${repRange} reps @ ${rir}`;
-
-    const days: WorkoutDay[] = [];
-
-    // Helper to find exercises by criteria
-    const findEx = (pattern: string, group?: string, excludeIds: string[] = []) => {
-        return allExercises.find(e =>
-            e.pattern === pattern &&
-            (!group || e.group === group) &&
-            !excludeIds.includes(e.id)
-        );
+function catalogExercise(id: string): Exercise | undefined {
+    const found = allExercises.find((exercise) => exercise.id === id);
+    if (!found) return undefined;
+    return {
+        id: found.id,
+        name: found.name,
+        description: found.description,
+        image: found.image,
+        group: found.group,
+        pattern: found.pattern,
     };
+}
 
-    const findAlts = (primaryId: string, pattern: string, group?: string) => {
-        return allExercises
-            .filter(e => e.pattern === pattern && (!group || e.group === group) && e.id !== primaryId)
-            .slice(0, 2);
+function toWorkoutDay(session: WeekPlanSession): WorkoutDay {
+    return {
+        id: session.dayId,
+        plannedSessionId: session.id,
+        name: session.name,
+        focus: session.focus,
+        exercises: session.exercises.map((exercise) => toSlot(exercise)),
     };
+}
 
-    // 2. Generate Days
-    for (let i = 1; i <= sessions; i++) {
-        // Simple Rotation Logic
-        // Day 1: Squat + Push (Horizontal) + Pull (Vertical)
-        // Day 2: Hinge + Push (Vertical) + Pull (Horizontal)
-        // Day 3: Squat + Push (Incline/Iso) + Pull (Iso/Vertical) ... etc
+function toSlot(exercise: WeekPlanExercise): ExerciseSlot {
+    const current = catalogExercise(exercise.exerciseId);
+    const original = catalogExercise(exercise.originalExerciseId) ?? current;
+    const primary: Exercise = current ?? {
+        id: exercise.exerciseId,
+        name: exercise.name,
+        description: '',
+    };
+    const originalRef = original ?? primary;
+    const alternatives = PlanningService.findAlternatives(allExercises, {
+        id: originalRef.id,
+        name: originalRef.name,
+        description: originalRef.description,
+        group: originalRef.group || 'Upper',
+        pattern: originalRef.pattern || 'Isolation',
+    }).map((alt) => catalogExercise(alt.id)).filter((item): item is Exercise => Boolean(item));
 
-        const dayExercises: ExerciseSlot[] = [];
-        const usedIds: string[] = [];
-
-        // --- Slot 1: Legs (Squat vs Hinge) ---
-        const legPattern = i % 2 !== 0 ? 'Squat' : 'Hinge';
-        const legEx = findEx(legPattern, 'Lower', usedIds);
-
-        if (legEx) {
-            usedIds.push(legEx.id);
-            dayExercises.push({
-                id: `d${i}-s1`,
-                primary: legEx,
-                alternatives: findAlts(legEx.id, legPattern, 'Lower'),
-                prescription // Distribute volume
-            });
-        }
-
-        // --- Slot 2: Push (Horizontal vs Vertical) ---
-        const pushPattern = i % 2 !== 0 ? 'Push' : 'Push'; // Simplify to generic Push for now, or rotate equipment
-        // Let's try to rotate specific exercises by index if possible, 
-        // but for MVP just picking distinct Push exercises is good enough.
-        // We can filter by 'group' to ensure Upper.
-        const pushEx = allExercises.find(e =>
-            e.group === 'Upper' &&
-            e.pattern === 'Push' &&
-            !usedIds.includes(e.id) &&
-            (i % 2 !== 0 ? !e.name.includes('Overhead') : true) // Bias Chest on odd days
-        );
-
-        if (pushEx) {
-            usedIds.push(pushEx.id);
-            dayExercises.push({
-                id: `d${i}-s2`,
-                primary: pushEx,
-                alternatives: findAlts(pushEx.id, 'Push', 'Upper'),
-                prescription
-            });
-        }
-
-        // --- Slot 3: Pull (Vertical vs Horizontal) ---
-        const pullEx = allExercises.find(e =>
-            e.group === 'Upper' &&
-            e.pattern === 'Pull' &&
-            !usedIds.includes(e.id)
-        );
-
-        if (pullEx) {
-            usedIds.push(pullEx.id);
-            dayExercises.push({
-                id: `d${i}-s3`,
-                primary: pullEx,
-                alternatives: findAlts(pullEx.id, 'Pull', 'Upper'),
-                prescription
-            });
-        }
-
-        // --- Slot 4: Accessory / Isolation ---
-        // Rotate: Shoulders, Arms, Abs
-        let isoPattern = 'Isolation';
-        let isoTarget = 'Upper';
-
-        if (i % 3 === 1) isoTarget = 'Upper'; // Arms/Delts
-        else if (i % 3 === 2) isoTarget = 'Lower'; // Calves/Iso legs
-        else isoTarget = 'Core';
-
-        const isoEx = allExercises.find(e =>
-            (e.pattern === 'Isolation' || e.group === isoTarget) &&
-            !usedIds.includes(e.id)
-        );
-
-        if (isoEx) {
-            usedIds.push(isoEx.id);
-            dayExercises.push({
-                id: `d${i}-s4`,
-                primary: isoEx,
-                alternatives: findAlts(isoEx.id, 'Isolation'),
-                prescription: `${Math.max(isDeload ? 1 : 2, setsPerSession)} sets • 10-15 reps @ ${rir}`
-            });
-        }
-
-        days.push({
-            id: `day-${i}`,
-            name: `Day ${i}`,
-            focus: 'Full Body',
-            exercises: dayExercises
-        });
-    }
-
-    return days;
-};
-
+    return {
+        id: exercise.plannedExerciseId,
+        plannedExerciseId: exercise.plannedExerciseId,
+        originalExerciseId: exercise.originalExerciseId,
+        currentExerciseId: exercise.exerciseId,
+        primary: originalRef,
+        alternatives,
+        prescription: exercise.prescription,
+        numSets: exercise.numSets,
+        targetReps: exercise.targetReps,
+    };
+}
 
 export default function MicrocycleScreen() {
     const { week, title, mesocycleId, type } = useLocalSearchParams();
     const router = useRouter();
-    const { macrocycles } = useProgramStore();
     const { setDraft } = useWorkoutDraftStore();
 
-    const isDeload = type === 'deload';
+    const [plan, setPlan] = useState<WorkoutDay[]>([]);
+    const [isDeload, setIsDeload] = useState(type === 'deload');
+    const [loading, setLoading] = useState(true);
+    const [dayStatuses, setDayStatuses] = useState<Record<string, WorkoutDayStatusData>>({});
+    const [expandedDays, setExpandedDays] = useState<Record<string, boolean>>({});
+    const [swapModalVisible, setSwapModalVisible] = useState(false);
+    const [activeSwapSlot, setActiveSwapSlot] = useState<ExerciseSlot | null>(null);
 
-    // Local state for statuses
-    const [dayStatuses, setDayStatuses] = useState<Record<string, any>>({});
-    const [refreshTrigger, setRefreshTrigger] = useState(0);
-
-    // Fetch statuses on focus/mount
     useEffect(() => {
         const fetchStatuses = async () => {
             if (typeof week === 'string') {
@@ -216,52 +122,49 @@ export default function MicrocycleScreen() {
             }
         };
         fetchStatuses();
-    }, [week, refreshTrigger]);
+    }, [week]);
 
-    // Refresh when coming back from workout (simple approach using focus listener or just relying on mount if stack ensures rebuild - but router.push might keep it alive)
-    // For now, let's also stick a simple focus effect if needed, or rely on the user navigating back and forth.
-    // Actually, expo-router Stack keeps screens mounted. Ideally useFocusEffect.
-    // Let's add useFocusEffect from expo-router (it is just re-export of React Navigation's).
-    // "useFocusEffect" is not directly exported from expo-router usually, need to import from 'expo-router' if available or '@react-navigation/native'.
-    // Since we don't have explicit deps check, I'll rely on a simple interval or just force remount if I can't confirm import.
-    // BUT, wait, we can just use the fact that router.push('/workout') pushes on top, and back pops it.
-    // So this screen DOES NOT UNMOUNT. We need a way to refresh. 
-    // Let's assume standard React Native generic refresh for now:
-    // We can add a "pull to refresh" on ScrollView or just rely on `useCallback` with `useFocusEffect` if we had it.
-    // Let's Import `useFocusEffect` from `expo-router`? It is valid in newer versions.
-    // I entered this block to Replace the component content, so let's try to import it at the top level first.
-    // Ah, I need to do multiple edits. I'll stick to a simple "Reload" button or just standard useEffect with a "isFocused" check if I can gets it.
-    // Let's try to be robust: simple onLayout or use a known hook.
-    // Actually, I can use `usePathname`? No.
-    // I'll stick to `useEffect` with a timer for 1s just to be safe OR just add a "Refresh" button if status doesn't update.
-    // BETTER: I'll use `useFocusEffect` if I can confirm imports. I'll try adding the import in a separate step.
-    // For now, I will write the logic assuming `useFocusEffect` is available or I will unimplemented it.
-    // Let's just use a simple `React.useCallback` and pass it to `useFocusEffect` if I can import it.
-    // Since I can't verify the import right now without reading docs or risking error, I'll use a standard `useEffect` on `week` and maybe a manual triggered refresh.
+    useEffect(() => {
+        let cancelled = false;
 
-    // Correction: I can just use a `useEffect` that listens to `navigation` focus events if I had access to navigation.
-    // Let's just keep it simple: fetch on mount. If user comes back, they might need to reload. 
-    // WAIT! `router.push` puts workout on TOP. When they finish and `router.replace('/')` (back to plan), then go back to here, it WILL remount.
-    // The previous flow was: Plan -> Microcycle -> Workout -> (Finish) -> Plan.
-    // So Microcycle is UNMOUNTED in the standard "Finish" flow because we navigate to Root (Plan).
-    // So `useEffect` on mount IS SUFFICIENT!
+        const loadPlan = async () => {
+            if (typeof mesocycleId !== 'string' || typeof week !== 'string') {
+                setPlan([]);
+                setLoading(false);
+                return;
+            }
 
-    // Generate Plan (Memoized)
-    const plan = useMemo(() => {
-        return generatePlan(mesocycleId as string, macrocycles);
-    }, [mesocycleId, macrocycles]);
+            setLoading(true);
+            try {
+                const weekOrder = Number(week) - 1;
+                const result = await programRepository.getMicrocyclePlan(mesocycleId, weekOrder);
+                if (cancelled) return;
+                if (!result) {
+                    setPlan([]);
+                    setIsDeload(type === 'deload');
+                    return;
+                }
+                const days = result.sessions.map(toWorkoutDay);
+                setPlan(days);
+                setIsDeload(result.isDeload);
+                setExpandedDays((prev) => {
+                    if (Object.keys(prev).length > 0) return prev;
+                    const firstId = days[0]?.id;
+                    return firstId ? { [firstId]: true } : {};
+                });
+            } catch (e) {
+                console.error('Failed to load microcycle plan', e);
+                if (!cancelled) setPlan([]);
+            } finally {
+                if (!cancelled) setLoading(false);
+            }
+        };
 
-    // Local state for collapsed days
-    const [expandedDays, setExpandedDays] = useState<Record<string, boolean>>({
-        'day-1': true,
-    });
-
-    // Local state for swapped exercises: Record<slotId, exerciseId>
-    const [swaps, setSwaps] = useState<Record<string, string>>({});
-
-    // Modal state
-    const [swapModalVisible, setSwapModalVisible] = useState(false);
-    const [activeSwapSlot, setActiveSwapSlot] = useState<ExerciseSlot | null>(null);
+        loadPlan();
+        return () => {
+            cancelled = true;
+        };
+    }, [mesocycleId, week, type]);
 
     // Override Confirm
     const [overrideAlertVisible, setOverrideAlertVisible] = useState(false);
@@ -276,38 +179,68 @@ export default function MicrocycleScreen() {
         setSwapModalVisible(true);
     };
 
-    const confirmSwap = (exercise: Exercise) => {
-        if (activeSwapSlot) {
-            setSwaps((prev) => ({ ...prev, [activeSwapSlot.id]: exercise.id }));
-            setSwapModalVisible(false);
-            setActiveSwapSlot(null);
+    const confirmSwap = async (exercise: Exercise) => {
+        if (!activeSwapSlot) return;
+        try {
+            await programRepository.swapPlannedExercise(activeSwapSlot.plannedExerciseId, {
+                exerciseId: exercise.id,
+                name: exercise.name,
+            });
+            setPlan((prev) => prev.map((day) => ({
+                ...day,
+                exercises: day.exercises.map((slot) =>
+                    slot.plannedExerciseId === activeSwapSlot.plannedExerciseId
+                        ? { ...slot, currentExerciseId: exercise.id }
+                        : slot
+                ),
+            })));
+        } catch (e) {
+            console.error('Failed to persist swap', e);
         }
+        setSwapModalVisible(false);
+        setActiveSwapSlot(null);
     };
 
-    const undoSwap = (slotId: string) => {
-        setSwaps((prev) => {
-            const newState = { ...prev };
-            delete newState[slotId];
-            return newState;
-        });
+    const undoSwap = async (slot: ExerciseSlot) => {
+        const original = catalogExercise(slot.originalExerciseId) ?? slot.primary;
+        try {
+            await programRepository.swapPlannedExercise(slot.plannedExerciseId, {
+                exerciseId: original.id,
+                name: original.name,
+            });
+            setPlan((prev) => prev.map((day) => ({
+                ...day,
+                exercises: day.exercises.map((item) =>
+                    item.plannedExerciseId === slot.plannedExerciseId
+                        ? { ...item, currentExerciseId: original.id }
+                        : item
+                ),
+            })));
+        } catch (e) {
+            console.error('Failed to undo swap', e);
+        }
     };
 
     const getActiveExercise = (slot: ExerciseSlot): Exercise => {
-        const swappedId = swaps[slot.id];
-        if (swappedId) {
-            return slot.alternatives.find((a) => a.id === swappedId) || slot.primary;
+        if (slot.currentExerciseId === slot.originalExerciseId) {
+            return catalogExercise(slot.currentExerciseId) ?? slot.primary;
         }
-        return slot.primary;
+        return slot.alternatives.find((alt) => alt.id === slot.currentExerciseId)
+            ?? catalogExercise(slot.currentExerciseId)
+            ?? slot.primary;
     };
 
     const startWorkoutFlow = (day: WorkoutDay) => {
-        const draftExercises = day.exercises.map(slot => {
+        const draftExercises = day.exercises.map((slot) => {
             const activeEx = getActiveExercise(slot);
             return {
                 id: activeEx.id,
                 name: activeEx.name,
                 description: activeEx.description,
                 prescription: slot.prescription,
+                numSets: slot.numSets,
+                targetReps: slot.targetReps,
+                plannedExerciseId: slot.plannedExerciseId,
             };
         });
 
@@ -317,6 +250,7 @@ export default function MicrocycleScreen() {
             dayId: day.id,
             dayName: day.name,
             isDeload: isDeload,
+            plannedSessionId: day.plannedSessionId,
             exercises: draftExercises,
         });
 
@@ -328,7 +262,7 @@ export default function MicrocycleScreen() {
         router.push('/workout/warmup');
     };
 
-    const handleStartPress = (day: WorkoutDay, status: any) => {
+    const handleStartPress = (day: WorkoutDay, status: WorkoutDayStatusData | undefined) => {
         if (status) {
             // Already completed or partial
             setPendingOverrideDay(day);
@@ -357,6 +291,18 @@ export default function MicrocycleScreen() {
                 <Text style={styles.subtitle}>{subtitle}</Text>
             </View>
 
+            {loading && (
+                <View style={{ paddingVertical: spacing.xl, alignItems: 'center' }}>
+                    <ActivityIndicator size="large" color={colors.primary} />
+                </View>
+            )}
+
+            {!loading && plan.length === 0 && (
+                <Text style={styles.subtitle}>
+                    This week has no planned sessions. Reset the local database from Profile and create a new mesocycle.
+                </Text>
+            )}
+
             {plan.map((day, dayIndex) => {
                 const isExpanded = !!expandedDays[day.id];
                 const statusData = dayStatuses[day.id];
@@ -368,11 +314,13 @@ export default function MicrocycleScreen() {
                     && dayStatuses[plan[dayIndex - 1].id]?.status !== 'completed';
 
                 // Dynamic Styles based on status
-                let headerStyle: any = [styles.dayHeader];
-                if (isExpanded) headerStyle.push(styles.dayHeaderActive);
-                if (isCompleted) headerStyle.push(styles.dayHeaderCompleted);
-                if (isPartial) headerStyle.push(styles.dayHeaderPartial);
-                if (isLocked) headerStyle.push(styles.dayHeaderLocked);
+                const headerStyle = [
+                    styles.dayHeader,
+                    isExpanded && styles.dayHeaderActive,
+                    isCompleted && styles.dayHeaderCompleted,
+                    isPartial && styles.dayHeaderPartial,
+                    isLocked && styles.dayHeaderLocked,
+                ];
 
                 return (
                     <View key={day.id} style={styles.dayContainer}>
@@ -414,7 +362,7 @@ export default function MicrocycleScreen() {
                             <View style={[styles.exercisesList, (isCompleted || isPartial) && { opacity: 0.8 }, isLocked && { opacity: 0.45 }]}>
                                 {day.exercises.map((slot) => {
                                     const activeEx = getActiveExercise(slot);
-                                    const isSwapped = !!swaps[slot.id];
+                                    const isSwapped = slot.currentExerciseId !== slot.originalExerciseId;
 
                                     return (
                                         <Card key={slot.id} style={styles.exerciseCard}>
@@ -442,7 +390,7 @@ export default function MicrocycleScreen() {
                                                 <View style={styles.actions}>
                                                     {isSwapped ? (
                                                         <Pressable
-                                                            onPress={() => undoSwap(slot.id)}
+                                                            onPress={() => undoSwap(slot)}
                                                             style={styles.undoButton}
                                                             disabled={isCompleted || isPartial || isLocked}
                                                         >

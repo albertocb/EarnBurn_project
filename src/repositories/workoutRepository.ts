@@ -10,6 +10,7 @@ export interface WorkoutSessionData {
     durationMs?: number;
     rpe?: number;
     notes?: string;
+    plannedSessionId?: string;
 }
 
 export interface SetEntryData {
@@ -32,6 +33,7 @@ export const workoutRepository = {
             durationMs: session.durationMs,
             rpe: session.rpe,
             notes: session.notes,
+            plannedSessionId: session.plannedSessionId,
         });
     },
 

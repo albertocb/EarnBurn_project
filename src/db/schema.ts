@@ -37,6 +37,10 @@ export const mesocycles = sqliteTable('mesocycles', {
     splitId: text('split_id').references(() => splits.id), // Link to the split template
     autoDeload: integer('auto_deload', { mode: 'boolean' }).notNull().default(false),
     volumeRamp: integer('volume_ramp', { mode: 'boolean' }).notNull().default(false),
+    splitStrategy: text('split_strategy').notNull().default('Full Body'),
+    sessionsPerWeek: integer('sessions_per_week').notNull().default(4),
+    volumePreset: text('volume_preset').notNull().default('Hypertrophy'),
+    exerciseIds: text('exercise_ids'), // JSON array of exercise catalog ids
 });
 
 // --- Templates ---
@@ -68,15 +72,18 @@ export const plannedSessions = sqliteTable('planned_sessions', {
     microcycleId: text('microcycle_id').references(() => microcycles.id, { onDelete: 'cascade' }).notNull(),
     dayOfWeek: integer('day_of_week').notNull(), // 0-6 (Sun-Sat) or just order
     name: text('name').notNull(), // "Push A"
+    focus: text('focus'),
 });
 
 export const plannedExercises = sqliteTable('planned_exercises', {
     id: text('id').primaryKey(),
     sessionId: text('session_id').references(() => plannedSessions.id, { onDelete: 'cascade' }).notNull(),
     order: integer('order').notNull(),
-    exerciseId: text('exercise_id').notNull(), // Reference to some exercise DB (future) or just string name
+    exerciseId: text('exercise_id').notNull(),
+    originalExerciseId: text('original_exercise_id'),
     name: text('name').notNull(),
     targetRpe: real('target_rpe'),
+    prescription: text('prescription'),
 });
 
 export const plannedSetSchemes = sqliteTable('planned_set_schemes', {

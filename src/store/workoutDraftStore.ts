@@ -5,6 +5,9 @@ export interface DraftExercise {
     name: string;
     description: string;
     prescription: string;
+    numSets: number;
+    targetReps: string;
+    plannedExerciseId?: string;
 }
 
 interface DraftWorkout {
@@ -13,6 +16,7 @@ interface DraftWorkout {
     dayId: string;
     dayName: string;
     isDeload?: boolean;
+    plannedSessionId?: string;
     exercises: DraftExercise[];
 }
 

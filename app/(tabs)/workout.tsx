@@ -10,6 +10,8 @@ import { workoutRepository } from '../../src/repositories/workoutRepository';
 import { useTimerStore } from '../../src/store/timerStore';
 import { useWorkoutDraftStore } from '../../src/store/workoutDraftStore';
 import { borderRadius, colors, spacing, typography } from '../../src/theme/theme';
+import { isValidLoggedSet } from '../../src/training/setValidation';
+import { createId } from '../../src/utils/id';
 
 interface SetLog {
     id: string;
@@ -31,54 +33,30 @@ interface Exercise {
     prescription?: string;
 }
 
-// Mock Workout Data
-const MOCK_WORKOUT: Exercise[] = [
-    {
-        id: '1',
-        name: 'Barbell Squat',
-        targetReps: '6-8',
-        targetRPE: 8,
-        rest: 180,
-        sets: [
-            { id: 's1', reps: 8, weight: 100, completed: false },
-            { id: 's2', reps: 8, weight: 100, completed: false },
-            { id: 's3', reps: 8, weight: 100, completed: false },
-        ]
-    },
-    {
-        id: '2',
-        name: 'Bench Press',
-        targetReps: '8-10',
-        targetRPE: 8,
-        rest: 120,
-        sets: [
-            { id: 's4', reps: 10, weight: 80, completed: false },
-            { id: 's5', reps: 10, weight: 80, completed: false },
-        ]
-    }
-];
-
 export default function WorkoutScreen() {
     const router = useRouter();
     const { draft, clearDraft } = useWorkoutDraftStore();
-    const [exercises, setExercises] = useState<Exercise[]>(MOCK_WORKOUT);
+    const [exercises, setExercises] = useState<Exercise[]>([]);
 
     useEffect(() => {
         if (draft) {
-            const draftExercises: Exercise[] = draft.exercises.map(ex => ({
-                id: ex.id,
-                name: ex.name,
-                targetReps: '8-12', // Fallback
-                prescription: ex.prescription,
-                sets: [
-                    { id: `s-${ex.id}-1`, reps: 0, weight: 0, completed: false },
-                    { id: `s-${ex.id}-2`, reps: 0, weight: 0, completed: false },
-                    { id: `s-${ex.id}-3`, reps: 0, weight: 0, completed: false },
-                ]
-            }));
+            const draftExercises: Exercise[] = draft.exercises.map((ex) => {
+                const setCount = Math.max(1, ex.numSets || 3);
+                return {
+                    id: ex.id,
+                    name: ex.name,
+                    targetReps: ex.targetReps || '8-12',
+                    prescription: ex.prescription,
+                    sets: Array.from({ length: setCount }, (_, index) => ({
+                        id: `s-${ex.id}-${index + 1}`,
+                        reps: 0,
+                        weight: 0,
+                        completed: false,
+                    })),
+                };
+            });
             setExercises(draftExercises);
         } else {
-            // Reset to empty when draft is cleared or null
             setExercises([]);
         }
     }, [draft]);
@@ -137,23 +115,30 @@ export default function WorkoutScreen() {
     };
 
     const handleFinishWorkout = async () => {
+        const invalidCompleted = exercises.some((ex) =>
+            ex.sets.some((set) => set.completed && !isValidLoggedSet(set.weight, set.reps))
+        );
+        if (invalidCompleted) {
+            Alert.alert('Invalid sets', 'Completed sets need zero or positive weight and whole-number reps.');
+            return;
+        }
+
         let savedOk = false;
         try {
-            // Stop Timer & Get Duration
             const { pause, getElapsedMs } = useTimerStore.getState();
             pause();
 
-            // Exclude warm-up time from the saved duration
             const totalElapsedMs = getElapsedMs();
             const durationMs = Math.max(0, totalElapsedMs - WARMUP_MS);
             const durationSeconds = Math.floor(durationMs / 1000);
 
-            const sessionId = Date.now().toString();
+            const sessionId = createId('session');
             await workoutRepository.createSession({
                 id: sessionId,
                 date: new Date().toISOString(),
                 durationSeconds: durationSeconds,
                 durationMs: durationMs,
+                plannedSessionId: draft?.plannedSessionId,
             });
 
             for (const ex of exercises) {
@@ -239,13 +224,23 @@ export default function WorkoutScreen() {
         }
     };
 
+    if (!draft) {
+        return (
+            <AppScreen contentContainerStyle={styles.scroll}>
+                <Text style={styles.title}>No workout in progress</Text>
+                <Text style={styles.subtitle}>Open a planned day from the calendar to start logging.</Text>
+                <Button title="Go to Plan" onPress={() => router.replace('/')} style={{ marginTop: spacing.l }} />
+            </AppScreen>
+        );
+    }
+
     return (
         <AppScreen contentContainerStyle={styles.scroll}>
             <View style={styles.header}>
                 <View>
-                    <Text style={styles.title}>{draft ? draft.dayName : 'Push Hypertrophy'}</Text>
+                    <Text style={styles.title}>{draft.dayName}</Text>
                     <Text style={styles.subtitle}>
-                        {draft ? `Week ${draft.week} • ${draft.title}${draft.isDeload ? ' • DELOAD' : ''}` : 'Mesocycle 1 • Week 2'}
+                        {`Week ${draft.week} • ${draft.title}${draft.isDeload ? ' • DELOAD' : ''}`}
                     </Text>
                 </View>
             </View>

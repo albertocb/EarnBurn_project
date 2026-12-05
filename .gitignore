@@ -41,7 +41,6 @@ app-example
 # generated native folders
 /ios
 /android
-__mocks__/
 
 # Ignore local agent configurations
 .agent/
@@ -53,4 +52,3 @@ TreeStructureofProject.txt
 
 # tests 
 .tmp-test/
-__tests__/

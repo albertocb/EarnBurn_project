@@ -13,6 +13,8 @@ import { PlanningService } from '../../src/services/planningService';
 import { useProgramStore } from '../../src/store/programStore';
 import { useTimerStore } from '../../src/store/timerStore';
 import { useWorkoutDraftStore } from '../../src/store/workoutDraftStore';
+import { localizeDayName, localizeDescription, localizeExerciseName, localizePrescription, localizeTerm } from '../../src/i18n/content';
+import { useT } from '../../src/i18n/useT';
 import { borderRadius, colors, spacing, typography } from '../../src/theme/theme';
 import { getRestSeconds } from '../../src/training/rest';
 
@@ -78,8 +80,9 @@ function activeExercise(slot: ExerciseSlot) {
 }
 
 export default function MicrocycleScreen() {
-    const { week, title, mesocycleId, type } = useLocalSearchParams();
+    const { week, mesocycleId, type } = useLocalSearchParams();
     const router = useRouter();
+    const { t, language } = useT();
     const setDraft = useWorkoutDraftStore((state) => state.setDraft);
     const activeDraft = useWorkoutDraftStore((state) => state.draft);
     const mesocycle = useProgramStore((state) =>
@@ -187,7 +190,7 @@ export default function MicrocycleScreen() {
             })));
         } catch (e) {
             console.error('Failed to save exercise swap', e);
-            Alert.alert('Swap Failed', 'The exercise could not be changed. Please try again.');
+            Alert.alert(t('week.swap.failedTitle'), t('week.swap.failed'));
         }
     };
 
@@ -260,24 +263,24 @@ export default function MicrocycleScreen() {
         }
 
         Alert.alert(
-            'Workout in progress',
-            `${activeDraft.dayName} is still open. Starting this workout discards what you logged there.`,
+            t('plan.resume.title'),
+            t('week.conflict.message', { day: localizeDayName(activeDraft.dayName, language) }),
             [
-                { text: 'Cancel', style: 'cancel' },
-                { text: 'Discard and Start', style: 'destructive', onPress: () => startOrConfirmRelog(day, status) },
+                { text: t('common.cancel'), style: 'cancel' },
+                { text: t('week.conflict.confirm'), style: 'destructive', onPress: () => startOrConfirmRelog(day, status) },
             ]
         );
     };
 
-    const displayTitle = typeof title === 'string' ? title : `Week ${week} Microcycle`;
-    const subtitle = "Open the planned workout. If equipment is taken, swap to an alternative.";
+    const displayTitle = t(isDeload ? 'week.title.deload' : 'week.title.standard', { n: typeof week === 'string' ? week : '' });
+    const subtitle = t('week.subtitle');
 
     return (
         <AppScreen contentContainerStyle={styles.content}>
             <Stack.Screen
                 options={{
                     title: '',
-                    headerBackTitle: 'Plan',
+                    headerBackTitle: t('tabs.plan'),
                     headerStyle: { backgroundColor: colors.background },
                     headerTintColor: colors.text,
                 }}
@@ -296,7 +299,7 @@ export default function MicrocycleScreen() {
 
             {!loading && plan.length === 0 && (
                 <Text style={styles.subtitle}>
-                    This week has no planned sessions. Delete this block from the Plan tab and add it again.
+                    {t('week.empty')}
                 </Text>
             )}
 
@@ -333,19 +336,19 @@ export default function MicrocycleScreen() {
                                     </View>
                                 )}
                                 <View>
-                                    <Text style={[styles.dayTitle, isCompleted && { color: colors.textSecondary }, isLocked && { color: colors.textDim }]}>{day.name}</Text>
-                                    <Text style={[styles.dayFocus, isLocked && { color: colors.textDim }]}>{day.focus}</Text>
+                                    <Text style={[styles.dayTitle, isCompleted && { color: colors.textSecondary }, isLocked && { color: colors.textDim }]}>{localizeDayName(day.name, language)}</Text>
+                                    <Text style={[styles.dayFocus, isLocked && { color: colors.textDim }]}>{localizeTerm(day.focus, language)}</Text>
                                 </View>
                                 {isCompleted && (
                                     <View style={styles.statusBadgeCompleted}>
                                         <Ionicons name="checkmark-circle" size={14} color={colors.textSecondary} />
-                                        <Text style={styles.statusTextCompleted}>Done</Text>
+                                        <Text style={styles.statusTextCompleted}>{t('week.done')}</Text>
                                     </View>
                                 )}
                                 {isPartial && (
                                     <View style={styles.statusBadgePartial}>
                                         <Ionicons name="alert-circle" size={14} color={colors.warning} />
-                                        <Text style={styles.statusTextPartial}>Partial</Text>
+                                        <Text style={styles.statusTextPartial}>{t('week.partial')}</Text>
                                     </View>
                                 )}
                             </View>
@@ -372,15 +375,15 @@ export default function MicrocycleScreen() {
                                                     size={60}
                                                 />
                                                 <View style={styles.exerciseInfo}>
-                                                    <Text style={styles.exerciseName}>{activeEx.name}</Text>
-                                                    <Text style={styles.exerciseDesc}>{activeEx.description}</Text>
+                                                    <Text style={styles.exerciseName}>{localizeExerciseName(activeEx.name, language)}</Text>
+                                                    <Text style={styles.exerciseDesc}>{localizeDescription(activeEx.description, language)}</Text>
                                                     <View style={styles.prescriptionContainer}>
                                                         <Ionicons name="fitness-outline" size={14} color={colors.primary} />
-                                                        <Text style={styles.prescriptionText}>{slot.prescription}</Text>
+                                                        <Text style={styles.prescriptionText}>{localizePrescription(slot.prescription, language)}</Text>
                                                     </View>
                                                     {isSwapped && (
                                                         <View style={styles.badge}>
-                                                            <Text style={styles.badgeText}>Substituted</Text>
+                                                            <Text style={styles.badgeText}>{t('week.substituted')}</Text>
                                                         </View>
                                                     )}
                                                 </View>
@@ -393,7 +396,7 @@ export default function MicrocycleScreen() {
                                                             disabled={isCompleted || isPartial || isLocked}
                                                         >
                                                             <Ionicons name="refresh" size={18} color={(isCompleted || isLocked) ? colors.textDim : colors.accent} />
-                                                            <Text style={[styles.undoText, (isCompleted || isLocked) && { color: colors.textDim }]}>Undo</Text>
+                                                            <Text style={[styles.undoText, (isCompleted || isLocked) && { color: colors.textDim }]}>{t('common.undo')}</Text>
                                                         </Pressable>
                                                     ) : (
                                                         <Pressable
@@ -412,7 +415,7 @@ export default function MicrocycleScreen() {
 
                                 {isLocked ? (
                                     <Button
-                                        title={`🔒  Complete ${plan[dayIndex - 1].name} First`}
+                                        title={t('week.completeFirst', { day: localizeDayName(plan[dayIndex - 1].name, language) })}
                                         onPress={() => { }}
                                         style={{ marginTop: spacing.m, opacity: 0.4 }}
                                         variant="secondary"
@@ -422,15 +425,15 @@ export default function MicrocycleScreen() {
                                     <>
                                         <Button
                                             title={isInProgress
-                                                ? "Resume Workout"
-                                                : statusData ? (isCompleted ? "Completed" : "Incomplete") : "Start This Workout"}
+                                                ? t('week.resumeWorkout')
+                                                : statusData ? (isCompleted ? t('week.completed') : t('week.incomplete')) : t('week.start')}
                                             onPress={() => handleStartPress(day, statusData)}
                                             style={{ marginTop: spacing.m, opacity: statusData && !isInProgress ? 0.6 : 1 }}
                                             variant={statusData && !isInProgress ? 'secondary' : 'primary'}
                                         />
                                         {statusData && !isInProgress && (
                                             <Text style={{ textAlign: 'center', marginTop: 8, ...typography.caption, color: colors.textDim }}>
-                                                Tap to re-log (Duplicate)
+                                                {t('week.relogHint')}
                                             </Text>
                                         )}
                                     </>
@@ -451,13 +454,18 @@ export default function MicrocycleScreen() {
                 <View style={styles.modalOverlay}>
                     <View style={styles.modalContent}>
                         <View style={styles.modalHeader}>
-                            <Text style={styles.modalTitle}>Swap Exercise</Text>
+                            <Text style={styles.modalTitle}>{t('week.swap.title')}</Text>
                             <Pressable onPress={() => setSwapModalVisible(false)}>
                                 <Ionicons name="close" size={24} color={colors.textSecondary} />
                             </Pressable>
                         </View>
                         <Text style={styles.modalSubtitle}>
-                            Alternatives for <Text style={{ fontWeight: '700' }}>{activeSwapSlot ? (catalog.get(activeSwapSlot.originalExerciseId)?.name ?? activeSwapSlot.plannedName) : ''}</Text>
+                            {t('week.swap.alternativesFor')}
+                            <Text style={{ fontWeight: '700' }}>
+                                {activeSwapSlot
+                                    ? localizeExerciseName(catalog.get(activeSwapSlot.originalExerciseId)?.name ?? activeSwapSlot.plannedName, language)
+                                    : ''}
+                            </Text>
                         </Text>
 
                         {activeSwapSlot?.alternatives.map((alt) => (
@@ -468,20 +476,20 @@ export default function MicrocycleScreen() {
                             >
                                 <ExerciseIllustration exerciseId={alt.id} group={alt.group} pattern={alt.pattern} size={44} />
                                 <View style={styles.altInfo}>
-                                    <Text style={styles.altName}>{alt.name}</Text>
-                                    <Text style={styles.altDesc}>{alt.description}</Text>
+                                    <Text style={styles.altName}>{localizeExerciseName(alt.name, language)}</Text>
+                                    <Text style={styles.altDesc}>{localizeDescription(alt.description, language)}</Text>
                                 </View>
                             </Pressable>
                         ))}
                         {activeSwapSlot?.alternatives.length === 0 && (
                             <Text style={{ color: colors.textDim, fontStyle: 'italic', marginTop: spacing.m }}>
-                                No alternatives available.
+                                {t('week.swap.none')}
                             </Text>
                         )}
 
                         <View style={{ marginTop: spacing.l }}>
                             <Button
-                                title="Cancel"
+                                title={t('common.cancel')}
                                 variant="secondary"
                                 onPress={() => setSwapModalVisible(false)}
                             />
@@ -499,21 +507,22 @@ export default function MicrocycleScreen() {
             >
                 <View style={[styles.modalOverlay, { justifyContent: 'center', padding: spacing.xl }]}>
                     <View style={[styles.modalContent, { minHeight: undefined, borderRadius: borderRadius.l }]}>
-                        <Text style={styles.modalTitle}>Re-log Workout?</Text>
+                        <Text style={styles.modalTitle}>{t('week.relog.title')}</Text>
                         <Text style={{ ...typography.body, color: colors.textSecondary, marginVertical: spacing.m }}>
-                            This workout is already marked as {dayStatuses[pendingOverrideDay?.id || '']?.status}.
-                            Starting it again will create a NEW session log.
+                            {dayStatuses[pendingOverrideDay?.id || '']?.status === 'partial'
+                                ? t('week.relog.partial')
+                                : t('week.relog.completed')}
                         </Text>
                         <View style={{ gap: spacing.m }}>
                             <Button
-                                title="Yes, Start New Session"
+                                title={t('week.relog.confirm')}
                                 onPress={() => {
                                     setOverrideAlertVisible(false);
                                     if (pendingOverrideDay) startWorkoutFlow(pendingOverrideDay);
                                 }}
                             />
                             <Button
-                                title="Cancel"
+                                title={t('common.cancel')}
                                 variant="secondary"
                                 onPress={() => setOverrideAlertVisible(false)}
                             />

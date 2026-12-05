@@ -7,6 +7,8 @@ import Svg, { Circle } from 'react-native-svg';
 import { Button } from '../../src/components/common/Button';
 import { WarmupIcon } from '../../src/components/WarmupIcon';
 import { WARMUP_MS } from '../../src/constants/timer';
+import { localizeDayName } from '../../src/i18n/content';
+import { useT } from '../../src/i18n/useT';
 import { useTimerStore } from '../../src/store/timerStore';
 import { useWorkoutDraftStore } from '../../src/store/workoutDraftStore';
 import { borderRadius, colors, spacing, typography } from '../../src/theme/theme';
@@ -19,6 +21,7 @@ const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
 
 export default function WarmupScreen() {
     const router = useRouter();
+    const { t, language } = useT();
     const draft = useWorkoutDraftStore((state) => state.draft);
     const clearDraft = useWorkoutDraftStore((state) => state.clearDraft);
     const { getElapsedMs, isRunning, toggle } = useTimerStore();
@@ -58,17 +61,17 @@ export default function WarmupScreen() {
     };
 
     const confirmSkip = () => {
-        Alert.alert('Skip the warm-up?', 'Lifting cold raises the risk of injury. Skip only if you are already warm.', [
-            { text: 'Keep Warming Up', style: 'cancel' },
-            { text: 'Skip', onPress: beginWorkout },
+        Alert.alert(t('warmup.skip.title'), t('warmup.skip.message'), [
+            { text: t('warmup.skip.keep'), style: 'cancel' },
+            { text: t('warmup.skip.confirm'), onPress: beginWorkout },
         ]);
     };
 
     const confirmCancel = useCallback(() => {
-        Alert.alert('Cancel this workout?', 'Nothing has been logged yet.', [
-            { text: 'Keep Going', style: 'cancel' },
+        Alert.alert(t('warmup.cancel.title'), t('warmup.cancel.message'), [
+            { text: t('common.keepGoing'), style: 'cancel' },
             {
-                text: 'Cancel Workout',
+                text: t('warmup.cancel.confirm'),
                 style: 'destructive',
                 onPress: () => {
                     useTimerStore.getState().stop();
@@ -81,7 +84,7 @@ export default function WarmupScreen() {
                 },
             },
         ]);
-    }, [clearDraft, router]);
+    }, [clearDraft, router, t]);
 
     // ── Hardware back (Android) asks before abandoning the workout ──
     useEffect(() => {
@@ -124,10 +127,10 @@ export default function WarmupScreen() {
         >
             {/* Header context */}
             <View style={styles.header}>
-                <Text style={styles.label}>WARM UP</Text>
+                <Text style={styles.label}>{t('warmup.label')}</Text>
                 {draft && (
                     <Text style={styles.subtitle}>
-                        {draft.dayName} — Week {draft.week}
+                        {t('warmup.subtitle', { day: localizeDayName(draft.dayName, language), week: draft.week })}
                     </Text>
                 )}
             </View>
@@ -176,10 +179,10 @@ export default function WarmupScreen() {
                         ]}
                         testID="warmup-countdown"
                     >
-                        {isComplete ? 'READY' : timeDisplay}
+                        {isComplete ? t('warmup.ready') : timeDisplay}
                     </Text>
                     {!isComplete && !isPaused && (
-                        <Text style={styles.countdownLabel}>remaining</Text>
+                        <Text style={styles.countdownLabel}>{t('warmup.remaining')}</Text>
                     )}
                 </View>
 
@@ -192,8 +195,8 @@ export default function WarmupScreen() {
                             color={colors.primary}
                             testID="pause-play-icon"
                         />
-                        <Text style={styles.pausedText}>PAUSED</Text>
-                        <Text style={styles.tapHint}>Tap to resume</Text>
+                        <Text style={styles.pausedText}>{t('warmup.paused')}</Text>
+                        <Text style={styles.tapHint}>{t('warmup.tapToResume')}</Text>
                     </View>
                 )}
             </View>
@@ -201,16 +204,16 @@ export default function WarmupScreen() {
             {/* Motivational text */}
             <Text style={styles.motivational}>
                 {isComplete
-                    ? 'Warm-up complete. Let\'s crush it! 💪'
+                    ? t('warmup.done')
                     : isPaused
-                        ? 'Tap anywhere to resume'
-                        : 'Prepare your body. Focus your mind.'}
+                        ? t('warmup.tapAnywhere')
+                        : t('warmup.prepare')}
             </Text>
 
             {/* Start button */}
             <View style={styles.buttonContainer}>
                 <Button
-                    title={isComplete ? '🚀  Start Workout' : `🔒  Warming Up…`}
+                    title={isComplete ? t('warmup.start') : t('warmup.warming')}
                     onPress={handleStart}
                     disabled={!isComplete}
                     style={[
@@ -222,11 +225,11 @@ export default function WarmupScreen() {
 
                 <View style={styles.secondaryActions}>
                     <Pressable onPress={confirmCancel} hitSlop={12} testID="cancel-workout-button">
-                        <Text style={styles.secondaryText}>Cancel workout</Text>
+                        <Text style={styles.secondaryText}>{t('warmup.cancelLink')}</Text>
                     </Pressable>
                     {!isComplete && (
                         <Pressable onPress={confirmSkip} hitSlop={12} testID="skip-warmup-button">
-                            <Text style={[styles.secondaryText, { color: colors.text }]}>Skip warm-up</Text>
+                            <Text style={[styles.secondaryText, { color: colors.text }]}>{t('warmup.skipLink')}</Text>
                         </Pressable>
                     )}
                 </View>

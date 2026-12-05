@@ -1,4 +1,5 @@
 import { ProgressionModel } from '../store/types';
+import { Language, MessageKey, Params, translate } from '../i18n';
 import type { LoadKind } from './bodyweight';
 import { PerformedSet } from './lastPerformance';
 import { parseRepRange } from './rest';
@@ -14,49 +15,25 @@ export function getProgressionHint(
     targetReps: string,
     previous: PerformedSet[],
     isDeload = false,
-    load: LoadKind = 'weight'
+    load: LoadKind = 'weight',
+    language: Language = 'en'
 ): string | null {
     if (previous.length === 0) return null;
-    if (isDeload) {
-        if (load === 'bodyweight') return 'Deload: do fewer reps than last time and stay well short of failure.';
-        if (load === 'assisted') return 'Deload: use more assistance than last time and stay well short of failure.';
-        return 'Deload: go lighter than last time and stay well short of failure.';
-    }
+    const t = (key: MessageKey, params?: Params) => translate(language, key, params);
+    if (isDeload) return t(`hint.deload.${load}`);
 
     const range = parseRepRange(targetReps);
-    if (!range) return 'Match or beat last session.';
+    if (!range) return t('hint.noRange');
 
     if (model === 'Double Progression') {
         const topped = previous.every((set) => set.reps >= range.max);
-        if (load === 'bodyweight') {
-            return topped
-                ? `Every set reached ${range.max} reps last time: keep adding reps.`
-                : `Add reps until every set reaches ${range.max}.`;
-        }
-        if (load === 'assisted') {
-            return topped
-                ? `Every set reached ${range.max} reps last time: take a little assistance off today.`
-                : `Keep last session's assistance and add reps until every set reaches ${range.max}.`;
-        }
-        return topped
-            ? `Every set reached ${range.max} reps last time: add weight today.`
-            : `Keep last session's weight and add reps until every set reaches ${range.max}.`;
+        return t(`hint.double.${load}.${topped ? 'topped' : 'short'}`, { max: range.max });
     }
 
     if (model === 'Linear') {
         const reached = previous.every((set) => set.reps >= range.min);
-        if (load === 'bodyweight') {
-            return reached ? 'Add a rep per set over last session.' : `Get at least ${range.min} reps on every set.`;
-        }
-        if (load === 'assisted') {
-            return reached
-                ? 'Use a little less assistance than last session.'
-                : `Repeat last session's assistance and get at least ${range.min} reps on every set.`;
-        }
-        return reached
-            ? 'Add a small jump in weight over last session.'
-            : `Repeat last session's weight and get at least ${range.min} reps on every set.`;
+        return t(`hint.linear.${load}.${reached ? 'reached' : 'missed'}`, { min: range.min });
     }
 
-    return 'Match last session and stop each set at the target RIR.';
+    return t('hint.rpe');
 }

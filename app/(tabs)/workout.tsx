@@ -11,6 +11,8 @@ import { workoutRepository } from '../../src/repositories/workoutRepository';
 import { useTimerStore } from '../../src/store/timerStore';
 import { useUserStore } from '../../src/store/userStore';
 import { DraftExercise, SetLog, useWorkoutDraftStore } from '../../src/store/workoutDraftStore';
+import { localizeDayName, localizeExerciseName, localizePrescription, localizeTerm } from '../../src/i18n/content';
+import { useT } from '../../src/i18n/useT';
 import { borderRadius, colors, spacing, typography } from '../../src/theme/theme';
 import { formatBodyweightLoad, getLoadKind, isBodyweightExercise } from '../../src/training/bodyweight';
 import { LastPerformance } from '../../src/training/lastPerformance';
@@ -37,6 +39,7 @@ export default function WorkoutScreen() {
     const clearDraft = useWorkoutDraftStore((state) => state.clearDraft);
     const warmupEnded = useTimerStore((state) => state.warmupMs !== null);
     const units = useUserStore((state) => state.profile.units);
+    const { t, language } = useT();
 
     const [previous, setPrevious] = useState<Record<string, LastPerformance>>({});
     /** `exerciseKey:index` of the row that was ticked without valid numbers. */
@@ -130,9 +133,9 @@ export default function WorkoutScreen() {
     };
 
     const confirmDiscard = () => {
-        Alert.alert('Discard workout?', 'The sets logged in this session will be lost.', [
-            { text: 'Keep Going', style: 'cancel' },
-            { text: 'Discard', style: 'destructive', onPress: closeWorkout },
+        Alert.alert(t('workout.discard.title'), t('workout.discard.message'), [
+            { text: t('common.keepGoing'), style: 'cancel' },
+            { text: t('workout.discard.confirm'), style: 'destructive', onPress: closeWorkout },
         ]);
     };
 
@@ -148,8 +151,8 @@ export default function WorkoutScreen() {
                 if (!parsed) {
                     setInvalidSet(`${exercise.key}:${setIndex}`);
                     Alert.alert(
-                        'Check your sets',
-                        `Set ${setIndex + 1} of ${exercise.name} needs a weight and at least one whole rep.`
+                        t('workout.check.title'),
+                        t('workout.check.message', { set: setIndex + 1, exercise: localizeExerciseName(exercise.name, language) })
                     );
                     return;
                 }
@@ -158,9 +161,9 @@ export default function WorkoutScreen() {
         }
 
         if (loggedSets.length === 0) {
-            Alert.alert('Nothing logged yet', 'Tick off at least one set to save this workout.', [
-                { text: 'Keep Going', style: 'cancel' },
-                { text: 'Discard Workout', style: 'destructive', onPress: closeWorkout },
+            Alert.alert(t('workout.nothing.title'), t('workout.nothing.message'), [
+                { text: t('common.keepGoing'), style: 'cancel' },
+                { text: t('workout.nothing.discard'), style: 'destructive', onPress: closeWorkout },
             ]);
             return;
         }
@@ -204,7 +207,7 @@ export default function WorkoutScreen() {
             });
         } catch (e) {
             console.error('Failed to save workout', e);
-            Alert.alert('Save Failed', 'The workout could not be saved. Your sets are still here, so you can try again.');
+            Alert.alert(t('workout.saveFailed.title'), t('workout.saveFailed.message'));
             setSaving(false);
             return;
         }
@@ -213,19 +216,19 @@ export default function WorkoutScreen() {
         setSaving(false);
         router.navigate('/');
         Alert.alert(
-            'Workout Saved',
+            t('workout.saved.title'),
             isCompleted
-                ? 'Session marked as completed.'
-                : `Marked as incomplete (${completedExercises}/${totalExercises} exercises).`
+                ? t('workout.saved.completed')
+                : t('workout.saved.partial', { done: completedExercises, total: totalExercises })
         );
     };
 
     if (!draft) {
         return (
             <AppScreen contentContainerStyle={styles.scroll}>
-                <Text style={styles.title}>No workout in progress</Text>
-                <Text style={styles.subtitle}>Open a planned day from the calendar to start logging.</Text>
-                <Button title="Go to Plan" onPress={() => router.navigate('/')} style={{ marginTop: spacing.l }} />
+                <Text style={styles.title}>{t('workout.none.title')}</Text>
+                <Text style={styles.subtitle}>{t('workout.none.subtitle')}</Text>
+                <Button title={t('workout.none.goToPlan')} onPress={() => router.navigate('/')} style={{ marginTop: spacing.l }} />
             </AppScreen>
         );
     }
@@ -237,29 +240,28 @@ export default function WorkoutScreen() {
         <AppScreen contentContainerStyle={styles.scroll} footer={<RestTimer />} scrollRef={scrollRef}>
             <View style={styles.header}>
                 <View style={styles.headerText}>
-                    <Text style={styles.title}>{draft.dayName}</Text>
+                    <Text style={styles.title}>{localizeDayName(draft.dayName, language)}</Text>
                     <Text style={styles.subtitle}>
-                        {`Week ${draft.week} • ${draft.title}${draft.isDeload ? ' • DELOAD' : ''}`}
+                        {t('workout.subtitle', { week: draft.week, focus: localizeTerm(draft.title, language) })
+                            + (draft.isDeload ? t('workout.deloadTag') : '')}
                     </Text>
-                    <Text style={styles.progress}>{`${doneCount}/${allSets.length} sets done`}</Text>
+                    <Text style={styles.progress}>{t('workout.setsDone', { done: doneCount, total: allSets.length })}</Text>
                 </View>
-                <Pressable onPress={confirmDiscard} hitSlop={12} accessibilityLabel="Discard workout">
+                <Pressable onPress={confirmDiscard} hitSlop={12} accessibilityLabel={t('workout.discard.a11y')}>
                     <Ionicons name="trash-outline" size={22} color={colors.textSecondary} />
                 </Pressable>
             </View>
 
             {!warmupEnded && (
                 <Card style={styles.warmupCard}>
-                    <Text style={styles.warmupTitle}>Warm-up still running</Text>
-                    <Text style={styles.warmupText}>
-                        Workout time starts counting when the warm-up ends.
-                    </Text>
+                    <Text style={styles.warmupTitle}>{t('workout.warmup.title')}</Text>
+                    <Text style={styles.warmupText}>{t('workout.warmup.text')}</Text>
                     <View style={styles.warmupActions}>
                         <Pressable onPress={() => router.push('/workout/warmup')} hitSlop={8}>
-                            <Text style={styles.linkText}>Back to warm-up</Text>
+                            <Text style={styles.linkText}>{t('workout.warmup.back')}</Text>
                         </Pressable>
                         <Pressable onPress={() => useTimerStore.getState().endWarmup()} hitSlop={8}>
-                            <Text style={[styles.linkText, { color: colors.primary }]}>Start lifting now</Text>
+                            <Text style={[styles.linkText, { color: colors.primary }]}>{t('workout.warmup.startNow')}</Text>
                         </Pressable>
                     </View>
                 </Card>
@@ -274,15 +276,19 @@ export default function WorkoutScreen() {
                     exercise.targetReps,
                     last?.sets ?? [],
                     draft.isDeload,
-                    getLoadKind(exercise.id)
+                    getLoadKind(exercise.id),
+                    language
                 );
+                const exerciseName = localizeExerciseName(exercise.name, language);
 
                 return (
                     <View key={exercise.key} style={styles.exerciseContainer}>
                         <View style={styles.exerciseHeader}>
-                            <Text style={styles.exerciseName}>{exercise.name}</Text>
+                            <Text style={styles.exerciseName}>{exerciseName}</Text>
                             <Text style={styles.targetText}>
-                                {exercise.prescription || `${exercise.targetReps} reps`}
+                                {exercise.prescription
+                                    ? localizePrescription(exercise.prescription, language)
+                                    : t('prescription.reps', { reps: exercise.targetReps })}
                             </Text>
                         </View>
                         {hint && <Text style={styles.hint}>{hint}</Text>}
@@ -292,12 +298,12 @@ export default function WorkoutScreen() {
                             const isInvalid = invalidSet === `${exercise.key}:${index}`;
                             const lastLoad = lastSet
                                 ? bodyweight
-                                    ? formatBodyweightLoad(lastSet.weight, units)
+                                    ? formatBodyweightLoad(lastSet.weight, units, language)
                                     : `${formatWeight(lastSet.weight, units)} ${unit}`
                                 : null;
                             // Bodyweight rows take only optional extra load, so "BW" until something is typed.
                             const weightPlaceholder = bodyweight
-                                ? lastSet && lastSet.weight > 0 ? `+${formatWeight(lastSet.weight, units)}` : 'BW'
+                                ? lastSet && lastSet.weight > 0 ? `+${formatWeight(lastSet.weight, units)}` : t('load.bodyweight')
                                 : lastSet ? formatWeight(lastSet.weight, units) : unit;
 
                             return (
@@ -314,7 +320,7 @@ export default function WorkoutScreen() {
                                     </View>
 
                                     <View style={styles.setData}>
-                                        <Text style={styles.label}>Previous</Text>
+                                        <Text style={styles.label}>{t('workout.previous')}</Text>
                                         <Text style={styles.value} numberOfLines={1}>
                                             {lastSet ? `${lastLoad} × ${lastSet.reps}` : '—'}
                                         </Text>
@@ -331,9 +337,11 @@ export default function WorkoutScreen() {
                                             placeholder={weightPlaceholder}
                                             placeholderTextColor={colors.textDim}
                                             accessibilityLabel={
-                                                bodyweight
-                                                    ? `${exercise.name} set ${index + 1} extra weight in ${unit}, optional`
-                                                    : `${exercise.name} set ${index + 1} weight in ${unit}`
+                                                t(bodyweight ? 'workout.a11y.extraWeight' : 'workout.a11y.weight', {
+                                                    exercise: exerciseName,
+                                                    set: index + 1,
+                                                    unit,
+                                                })
                                             }
                                         />
                                     </View>
@@ -344,9 +352,9 @@ export default function WorkoutScreen() {
                                             value={set.reps}
                                             onChangeText={(text) => editSet(exercise, index, { reps: text })}
                                             keyboardType="number-pad"
-                                            placeholder={lastSet ? String(lastSet.reps) : 'reps'}
+                                            placeholder={lastSet ? String(lastSet.reps) : t('workout.repsPlaceholder')}
                                             placeholderTextColor={colors.textDim}
-                                            accessibilityLabel={`${exercise.name} set ${index + 1} reps`}
+                                            accessibilityLabel={t('workout.a11y.reps', { exercise: exerciseName, set: index + 1 })}
                                         />
                                     </View>
 
@@ -356,7 +364,7 @@ export default function WorkoutScreen() {
                                         hitSlop={8}
                                         accessibilityRole="checkbox"
                                         accessibilityState={{ checked: set.completed }}
-                                        accessibilityLabel={`${exercise.name} set ${index + 1} done`}
+                                        accessibilityLabel={t('workout.a11y.done', { exercise: exerciseName, set: index + 1 })}
                                     >
                                         {set.completed && <Ionicons name="checkmark" size={20} color={colors.background} />}
                                     </TouchableOpacity>
@@ -365,17 +373,17 @@ export default function WorkoutScreen() {
                         })}
 
                         {invalidSet?.startsWith(`${exercise.key}:`) && (
-                            <Text style={styles.invalidText}>Enter the reps you did before ticking the set.</Text>
+                            <Text style={styles.invalidText}>{t('workout.invalid')}</Text>
                         )}
 
                         <View style={styles.setActions}>
                             {exerciseSets.length > 1 && !exerciseSets[exerciseSets.length - 1].completed && (
                                 <Pressable onPress={() => removeSet(exercise.key)} hitSlop={8}>
-                                    <Text style={styles.linkText}>− Remove set</Text>
+                                    <Text style={styles.linkText}>{t('workout.removeSet')}</Text>
                                 </Pressable>
                             )}
                             <Pressable onPress={() => addSet(exercise.key)} hitSlop={8}>
-                                <Text style={[styles.linkText, { color: colors.secondary }]}>+ Add set</Text>
+                                <Text style={[styles.linkText, { color: colors.secondary }]}>{t('workout.addSet')}</Text>
                             </Pressable>
                         </View>
                     </View>
@@ -383,7 +391,7 @@ export default function WorkoutScreen() {
             })}
 
             <Button
-                title="Finish Workout"
+                title={t('workout.finish')}
                 onPress={handleFinishWorkout}
                 loading={saving}
                 disabled={saving}

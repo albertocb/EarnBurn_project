@@ -1,4 +1,5 @@
 import { exercises } from '../data/exercises';
+import { Language, translate } from '../i18n';
 import { formatWeight, Units, weightUnit } from '../utils/units';
 
 const bodyweightExercises = exercises.filter((exercise) => exercise.equipment === 'Bodyweight');
@@ -45,7 +46,8 @@ export function getLoadKind(exerciseId: string): LoadKind {
     return 'weight';
 }
 
-/** "BW", or "BW+10 kg" when extra load was used. */
-export function formatBodyweightLoad(extraKg: number, units: Units): string {
-    return extraKg > 0 ? `BW+${formatWeight(extraKg, units)} ${weightUnit(units)}` : 'BW';
+/** "BW", or "BW+10 kg" when extra load was used ("PC" in Spanish). */
+export function formatBodyweightLoad(extraKg: number, units: Units, language: Language = 'en'): string {
+    const bodyweight = translate(language, 'load.bodyweight');
+    return extraKg > 0 ? `${bodyweight}+${formatWeight(extraKg, units)} ${weightUnit(units)}` : bodyweight;
 }

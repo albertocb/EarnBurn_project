@@ -1,12 +1,15 @@
 import React, { useEffect, useState } from 'react';
-import { Alert, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { Alert, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { AppScreen } from '../../src/components/AppScreen';
 import { Card } from '../../src/components/common/Card';
 import { HoldButton } from '../../src/components/common/HoldButton';
 import { Input } from '../../src/components/common/Input';
 import { resetDatabase } from '../../src/db/reset';
+import { LANGUAGES } from '../../src/i18n';
+import { useT } from '../../src/i18n/useT';
 import { AnalyticsService } from '../../src/services/analyticsService';
+import { useSettingsStore } from '../../src/store/settingsStore';
 import { useProgramStore } from '../../src/store/programStore';
 import { useTimerStore } from '../../src/store/timerStore';
 import { AthleteStats } from '../../src/store/types';
@@ -76,6 +79,7 @@ interface TrendCardProps {
 }
 
 const TrendCard = ({ label, unit, color, points }: TrendCardProps) => {
+    const { t } = useT();
     const recent = points.slice(-TREND_POINTS);
     const values = recent.map((point) => point.value);
     const min = Math.min(...values);
@@ -86,7 +90,7 @@ const TrendCard = ({ label, unit, color, points }: TrendCardProps) => {
         <View style={styles.trendCard}>
             <Text style={styles.trendLabel}>{label}</Text>
             {recent.length < 2 ? (
-                <Text style={styles.trendEmpty}>Update it on different days to see a trend.</Text>
+                <Text style={styles.trendEmpty}>{t('profile.trendEmpty')}</Text>
             ) : (
                 <View style={styles.chart}>
                     {recent.map((point) => (
@@ -105,7 +109,7 @@ const TrendCard = ({ label, unit, color, points }: TrendCardProps) => {
                 {recent.length > 0 ? `${formatDecimal(values[values.length - 1])} ${unit}` : '—'}
                 {change && (
                     <Text style={styles.trendChange}>
-                        {`  ${change.delta > 0 ? '+' : ''}${formatDecimal(change.delta)} in 30d`}
+                        {`  ${t('profile.change30d', { delta: `${change.delta > 0 ? '+' : ''}${formatDecimal(change.delta)}` })}`}
                     </Text>
                 )}
             </Text>
@@ -118,6 +122,9 @@ export default function ProfileScreen() {
     const profile = useUserStore((state) => state.profile);
     const history = useUserStore((state) => state.history);
     const updateProfile = useUserStore((state) => state.updateProfile);
+    const language = useSettingsStore((state) => state.language);
+    const setLanguage = useSettingsStore((state) => state.setLanguage);
+    const { t } = useT();
 
     // Text is edited locally and saved when a field loses focus, so partial
     // input such as "72." is never parsed, and never reaches the database.
@@ -165,19 +172,19 @@ export default function ProfileScreen() {
 
     const confirmReset = () => {
         Alert.alert(
-            'Erase all data?',
-            'Your plan, every logged workout, your records and your profile will be deleted. This cannot be undone.',
+            t('profile.reset.title'),
+            t('profile.reset.message'),
             [
-                { text: 'Cancel', style: 'cancel' },
+                { text: t('common.cancel'), style: 'cancel' },
                 {
-                    text: 'Erase Everything',
+                    text: t('profile.reset.confirm'),
                     style: 'destructive',
                     onPress: async () => {
                         try {
                             await resetDatabase();
                         } catch (e) {
                             console.error('Failed to reset database', e);
-                            Alert.alert('Reset Failed', 'Nothing was deleted. Please try again.');
+                            Alert.alert(t('profile.reset.failedTitle'), t('profile.reset.failed'));
                             return;
                         }
 
@@ -200,45 +207,68 @@ export default function ProfileScreen() {
 
     return (
         <AppScreen contentContainerStyle={styles.scroll}>
-            <Text style={styles.title}>Athlete Profile</Text>
+            <Text style={styles.title}>{t('profile.title')}</Text>
 
             <Card>
-                <Text style={styles.sectionTitle}>Stats</Text>
-                <Input label="Name" autoCapitalize="words" maxLength={30} {...fieldProps('name')} />
+                <Text style={styles.sectionTitle}>{t('profile.stats')}</Text>
+                <Input label={t('profile.name')} autoCapitalize="words" maxLength={30} {...fieldProps('name')} />
                 <View style={styles.row}>
                     <View style={{ flex: 1, marginRight: spacing.s }}>
-                        <Input label="Age" keyboardType="number-pad" {...fieldProps('age')} />
+                        <Input label={t('profile.age')} keyboardType="number-pad" {...fieldProps('age')} />
                     </View>
                     <View style={{ flex: 1, marginLeft: spacing.s }}>
-                        <Input label="Height" suffix={heightUnit(units)} keyboardType="decimal-pad" {...fieldProps('height')} />
+                        <Input label={t('profile.height')} suffix={heightUnit(units)} keyboardType="decimal-pad" {...fieldProps('height')} />
                     </View>
                 </View>
                 <View style={styles.row}>
                     <View style={{ flex: 1, marginRight: spacing.s }}>
-                        <Input label="Weight" suffix={weightUnit(units)} keyboardType="decimal-pad" {...fieldProps('weight')} />
+                        <Input label={t('profile.weight')} suffix={weightUnit(units)} keyboardType="decimal-pad" {...fieldProps('weight')} />
                     </View>
                     <View style={{ flex: 1, marginLeft: spacing.s }}>
-                        <Input label="Body Fat" suffix="%" keyboardType="decimal-pad" {...fieldProps('bodyFat')} />
+                        <Input label={t('profile.bodyFat')} suffix="%" keyboardType="decimal-pad" {...fieldProps('bodyFat')} />
                     </View>
                 </View>
                 {invalidField && (
                     <View style={styles.invalidRow}>
-                        <Text style={styles.invalidText}>That value does not look right, so it was not saved.</Text>
-                        <Text style={styles.invalidAction} onPress={() => discardField(invalidField)}>Undo</Text>
+                        <Text style={styles.invalidText}>{t('profile.invalid')}</Text>
+                        <Text style={styles.invalidAction} onPress={() => discardField(invalidField)}>{t('common.undo')}</Text>
                     </View>
                 )}
             </Card>
 
-            <Text style={styles.sectionTitle}>Trends</Text>
+            <Text style={styles.sectionTitle}>{t('profile.trends')}</Text>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.trendScroll}>
-                <TrendCard label="Weight" unit={weightUnit(units)} color={colors.secondary} points={weightPoints} />
-                <TrendCard label="Body Fat" unit="%" color={colors.warning} points={bodyFatPoints} />
-                <TrendCard label="Lean Mass" unit={weightUnit(units)} color={colors.primary} points={leanPoints} />
+                <TrendCard label={t('profile.weight')} unit={weightUnit(units)} color={colors.secondary} points={weightPoints} />
+                <TrendCard label={t('profile.bodyFat')} unit="%" color={colors.warning} points={bodyFatPoints} />
+                <TrendCard label={t('profile.leanMass')} unit={weightUnit(units)} color={colors.primary} points={leanPoints} />
             </ScrollView>
 
             <Card style={{ marginTop: spacing.l }}>
                 <View style={styles.settingRow}>
-                    <Text style={styles.settingText}>Use Metric Units</Text>
+                    <Text style={styles.settingText}>{t('profile.language')}</Text>
+                    <View style={styles.languageOptions} accessibilityRole="radiogroup">
+                        {LANGUAGES.map((option) => {
+                            const selected = option.value === language;
+                            return (
+                                <Pressable
+                                    key={option.value}
+                                    onPress={() => setLanguage(option.value)}
+                                    style={[styles.languageChip, selected && styles.languageChipSelected]}
+                                    accessibilityRole="radio"
+                                    accessibilityState={{ selected }}
+                                    hitSlop={4}
+                                >
+                                    <Text style={[styles.languageText, selected && styles.languageTextSelected]}>
+                                        {option.label}
+                                    </Text>
+                                </Pressable>
+                            );
+                        })}
+                    </View>
+                </View>
+                <View style={styles.settingDivider} />
+                <View style={styles.settingRow}>
+                    <Text style={styles.settingText}>{t('profile.metric')}</Text>
                     <Switch
                         value={units === 'metric'}
                         onValueChange={(metric) => updateProfile({ units: metric ? 'metric' : 'imperial' })}
@@ -246,13 +276,17 @@ export default function ProfileScreen() {
                     />
                 </View>
                 <Text style={styles.settingHint}>
-                    {`Weights are shown in ${weightUnit(units)} and height in ${heightUnit(units)} (${formatDecimal(cmToDisplay(profile.height, units))} ${heightUnit(units)}).`}
+                    {t('profile.unitsHint', {
+                        weightUnit: weightUnit(units),
+                        heightUnit: heightUnit(units),
+                        height: formatDecimal(cmToDisplay(profile.height, units)),
+                    })}
                 </Text>
             </Card>
 
             {/* Held, then confirmed: a stray tap while scrolling cannot reach the dialog. */}
             <HoldButton
-                title="Hold to Reset Database"
+                title={t('profile.reset.hold')}
                 style={{ marginTop: spacing.xl }}
                 onConfirm={confirmReset}
                 testID="reset-database-button"
@@ -291,4 +325,17 @@ const styles = StyleSheet.create({
     settingRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
     settingText: { ...typography.body, color: colors.text },
     settingHint: { ...typography.caption, color: colors.textDim, marginTop: spacing.s },
+    settingDivider: { height: 1, backgroundColor: colors.border, marginVertical: spacing.m },
+    languageOptions: { flexDirection: 'row', gap: spacing.s },
+    languageChip: {
+        paddingHorizontal: spacing.m,
+        paddingVertical: spacing.xs,
+        borderRadius: borderRadius.round,
+        borderWidth: 1,
+        borderColor: colors.border,
+        backgroundColor: colors.surfaceHighlight,
+    },
+    languageChipSelected: { backgroundColor: colors.primary, borderColor: colors.primary },
+    languageText: { ...typography.caption, color: colors.textSecondary, fontWeight: '600' },
+    languageTextSelected: { color: colors.background },
 });

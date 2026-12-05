@@ -8,12 +8,15 @@ import { Input } from '../../src/components/common/Input';
 import { ExerciseIllustration } from '../../src/components/ExerciseIllustration';
 import { exercises } from '../../src/data/exercises';
 import { useSelectionStore } from '../../src/store/selectionStore';
+import { localizeDescription, localizeExerciseName, localizeTerm } from '../../src/i18n/content';
+import { useT } from '../../src/i18n/useT';
 import { borderRadius, colors, spacing, typography } from '../../src/theme/theme';
 
 const FILTERS = ['All', 'Upper', 'Lower', 'Push', 'Pull', 'Legs', 'Full Body', 'Cardio'];
 
 export default function ExerciseSelection() {
     const router = useRouter();
+    const { t, language } = useT();
     const params = useLocalSearchParams<{ splitStrategy?: string; focus?: string; sessionsPerWeek?: string }>();
     const {
         selectedExerciseIds,
@@ -59,8 +62,11 @@ export default function ExerciseSelection() {
         recommendationParams,
     ]);
 
+    const query = search.trim().toLowerCase();
     const filteredExercises = exercises.filter((ex) => {
-        const matchesSearch = ex.name.toLowerCase().includes(search.toLowerCase());
+        // Either name finds it: the one on screen, or the English one.
+        const matchesSearch = ex.name.toLowerCase().includes(query)
+            || localizeExerciseName(ex.name, language).toLowerCase().includes(query);
         const matchesFilter =
             activeFilter === 'All' ||
             ex.group === activeFilter ||
@@ -78,7 +84,7 @@ export default function ExerciseSelection() {
         <AppScreen scroll={false} style={styles.container}>
             <Stack.Screen
                 options={{
-                    title: 'Select Exercises',
+                    title: t('meso.selectExercises'),
                     headerStyle: { backgroundColor: colors.background },
                     headerTintColor: colors.text,
                 }}
@@ -86,8 +92,8 @@ export default function ExerciseSelection() {
 
             <View style={styles.header}>
                 <Input
-                    label="Search"
-                    placeholder="Search exercises..."
+                    label={t('exercises.search')}
+                    placeholder={t('exercises.searchPlaceholder')}
                     value={search}
                     onChangeText={setSearch}
                 />
@@ -107,7 +113,7 @@ export default function ExerciseSelection() {
                                     activeFilter === filter ? styles.chipTextActive : null,
                                 ]}
                             >
-                                {filter}
+                                {filter === 'All' ? t('exercises.all') : localizeTerm(filter, language)}
                             </Text>
                         </Pressable>
                     ))}
@@ -133,14 +139,14 @@ export default function ExerciseSelection() {
                                     />
                                     <View style={styles.cardContent}>
                                         <View style={styles.cardHeader}>
-                                            <Text style={styles.exerciseName}>{item.name}</Text>
+                                            <Text style={styles.exerciseName}>{localizeExerciseName(item.name, language)}</Text>
                                             {isSelected && <View style={styles.checkBadge} />}
                                         </View>
-                                        <Text style={styles.description}>{item.description}</Text>
+                                        <Text style={styles.description}>{localizeDescription(item.description, language)}</Text>
                                         <View style={styles.tags}>
-                                            <Text style={styles.tag}>{item.group}</Text>
+                                            <Text style={styles.tag}>{localizeTerm(item.group, language)}</Text>
                                             <Text style={styles.tagSeparator}>•</Text>
-                                            <Text style={styles.tag}>{item.equipment}</Text>
+                                            <Text style={styles.tag}>{localizeTerm(item.equipment, language)}</Text>
                                         </View>
                                     </View>
                                 </View>
@@ -152,17 +158,17 @@ export default function ExerciseSelection() {
 
             <View style={styles.footer}>
                 <View style={styles.footerInfo}>
-                    <Text style={styles.footerText}>Selected: {selectedExerciseIds.length}</Text>
+                    <Text style={styles.footerText}>{t('exercises.selected', { n: selectedExerciseIds.length })}</Text>
                     <View style={styles.footerActions}>
                         <Pressable onPress={() => applyRecommendedDefaults(recommendationParams)}>
-                            <Text style={styles.resetText}>Reset to recommended</Text>
+                            <Text style={styles.resetText}>{t('exercises.reset')}</Text>
                         </Pressable>
                         <Pressable onPress={clearSelection}>
-                            <Text style={styles.clearText}>Clear</Text>
+                            <Text style={styles.clearText}>{t('exercises.clear')}</Text>
                         </Pressable>
                     </View>
                 </View>
-                <Button title="Save Selection" onPress={handleSave} />
+                <Button title={t('exercises.save')} onPress={handleSave} />
             </View>
         </AppScreen>
     );

@@ -3,6 +3,7 @@ import * as Haptics from 'expo-haptics';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import React, { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { useT } from '../i18n/useT';
 import { useWorkoutDraftStore } from '../store/workoutDraftStore';
 import { borderRadius, colors, spacing, typography } from '../theme/theme';
 
@@ -24,6 +25,7 @@ export const RestTimer = () => {
     const rest = useWorkoutDraftStore((state) => state.rest);
     const adjustRest = useWorkoutDraftStore((state) => state.adjustRest);
     const clearRest = useWorkoutDraftStore((state) => state.clearRest);
+    const { t } = useT();
     const [remainingMs, setRemainingMs] = useState(0);
 
     useEffect(() => {
@@ -68,9 +70,9 @@ export const RestTimer = () => {
             <View style={[styles.fill, { width: `${progress * 100}%` }]} />
 
             <View style={styles.info}>
-                <Text style={styles.label}>{isCounting ? 'REST' : 'REST OVER'}</Text>
+                <Text style={styles.label}>{isCounting ? t('rest.label') : t('rest.over')}</Text>
                 <Text style={[styles.time, !isCounting && styles.timeDone]} testID="rest-timer-time">
-                    {isCounting ? formatClock(remainingMs) : 'Go!'}
+                    {isCounting ? formatClock(remainingMs) : t('rest.go')}
                 </Text>
             </View>
 
@@ -80,7 +82,7 @@ export const RestTimer = () => {
                         <Pressable
                             style={styles.step}
                             onPress={() => adjustRest(-STEP_SECONDS)}
-                            accessibilityLabel={`Shorten rest by ${STEP_SECONDS} seconds`}
+                            accessibilityLabel={t('rest.shorten', { seconds: STEP_SECONDS })}
                             hitSlop={8}
                         >
                             <Text style={styles.stepText}>−{STEP_SECONDS}s</Text>
@@ -88,7 +90,7 @@ export const RestTimer = () => {
                         <Pressable
                             style={styles.step}
                             onPress={() => adjustRest(STEP_SECONDS)}
-                            accessibilityLabel={`Extend rest by ${STEP_SECONDS} seconds`}
+                            accessibilityLabel={t('rest.extend', { seconds: STEP_SECONDS })}
                             hitSlop={8}
                         >
                             <Text style={styles.stepText}>+{STEP_SECONDS}s</Text>
@@ -97,7 +99,7 @@ export const RestTimer = () => {
                 )}
                 <Pressable
                     onPress={clearRest}
-                    accessibilityLabel={isCounting ? 'Skip rest' : 'Dismiss rest timer'}
+                    accessibilityLabel={isCounting ? t('rest.skip') : t('rest.dismiss')}
                     hitSlop={12}
                 >
                     <Ionicons name="close" size={22} color={colors.textSecondary} />

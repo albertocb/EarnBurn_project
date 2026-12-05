@@ -5,6 +5,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button } from '../../src/components/common/Button';
 import { Input } from '../../src/components/common/Input';
 import { useProgramStore } from '../../src/store/programStore';
+import { useT } from '../../src/i18n/useT';
 import { colors, spacing } from '../../src/theme/theme';
 
 export default function CreateMacrocycle() {
@@ -12,6 +13,7 @@ export default function CreateMacrocycle() {
     const [saving, setSaving] = useState(false);
     const createMacrocycle = useProgramStore((state) => state.createMacrocycle);
     const router = useRouter();
+    const { t } = useT();
 
     const handleCreate = async () => {
         if (!name.trim() || saving) return;
@@ -21,7 +23,7 @@ export default function CreateMacrocycle() {
             await createMacrocycle(name);
         } catch {
             setSaving(false);
-            Alert.alert('Could not create the plan', 'Nothing was saved. Please try again.');
+            Alert.alert(t('macro.failed'), t('common.nothingSaved'));
             return;
         }
         router.back();
@@ -29,12 +31,12 @@ export default function CreateMacrocycle() {
 
     return (
         <SafeAreaView style={styles.container}>
-            <Stack.Screen options={{ title: 'New Macrocycle', headerBackTitle: 'Cancel' }} />
+            <Stack.Screen options={{ title: t('macro.title'), headerBackTitle: t('common.cancel') }} />
             <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={styles.content}>
                 <View style={{ flex: 1 }}>
                     <Input
-                        label="Macrocycle Name"
-                        placeholder="e.g. Summer Shred 2026"
+                        label={t('macro.name')}
+                        placeholder={t('macro.placeholder')}
                         value={name}
                         onChangeText={setName}
                         autoFocus
@@ -43,7 +45,7 @@ export default function CreateMacrocycle() {
                         onSubmitEditing={handleCreate}
                     />
                 </View>
-                <Button title="Create Plan" onPress={handleCreate} loading={saving} disabled={!name.trim() || saving} />
+                <Button title={t('macro.create')} onPress={handleCreate} loading={saving} disabled={!name.trim() || saving} />
             </KeyboardAvoidingView>
         </SafeAreaView>
     );

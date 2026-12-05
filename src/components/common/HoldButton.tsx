@@ -1,6 +1,7 @@
 import * as Haptics from 'expo-haptics';
 import React, { useEffect, useRef, useState } from 'react';
 import { Animated, Easing, Pressable, StyleProp, StyleSheet, Text, View, ViewStyle } from 'react-native';
+import { useT } from '../../i18n/useT';
 import { borderRadius, colors, spacing, typography } from '../../theme/theme';
 
 export const DEFAULT_HOLD_MS = 2000;
@@ -23,6 +24,7 @@ export const HoldButton = ({ title, onConfirm, holdMs = DEFAULT_HOLD_MS, style, 
     const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
     const [holding, setHolding] = useState(false);
     const [showHint, setShowHint] = useState(false);
+    const { t } = useT();
 
     const clearTimer = () => {
         if (timer.current) clearTimeout(timer.current);
@@ -66,7 +68,7 @@ export const HoldButton = ({ title, onConfirm, holdMs = DEFAULT_HOLD_MS, style, 
                 testID={testID}
                 accessibilityRole="button"
                 accessibilityLabel={title}
-                accessibilityHint={`Hold for ${seconds} seconds to confirm`}
+                accessibilityHint={t('hold.a11yHint', { seconds })}
                 // Screen readers cannot hold a touch, so their long-press action confirms.
                 accessibilityActions={[{ name: 'longpress', label: title }]}
                 onAccessibilityAction={(event) => {
@@ -78,11 +80,11 @@ export const HoldButton = ({ title, onConfirm, holdMs = DEFAULT_HOLD_MS, style, 
                     style={[styles.fill, { transform: [{ scaleX: fill }] }]}
                     testID={testID ? `${testID}-fill` : undefined}
                 />
-                <Text style={styles.text}>{holding ? 'Keep holding…' : title}</Text>
+                <Text style={styles.text}>{holding ? t('hold.keepHolding') : title}</Text>
             </Pressable>
             {showHint && (
                 <Text style={styles.hint} testID={testID ? `${testID}-hint` : undefined}>
-                    {`Hold the button for ${seconds} seconds.`}
+                    {t('hold.hint', { seconds })}
                 </Text>
             )}
         </View>

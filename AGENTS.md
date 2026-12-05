@@ -89,6 +89,7 @@ npm run test:ui     # component tests (Jest, files in __tests__/)
 -   `src/services/`: Plan generation and analytics (pure logic).
 -   `src/training/`: Rest times, progression hints, set validation.
 -   `src/theme/`: Design tokens (Colors, Typography, Spacing).
+-   `src/i18n/`: Interface texts in English (`en.ts`) and Spanish (`es.ts`); add every new text to both. Plan content stored in English (exercise names, day names, prescriptions) is translated when shown, in `content.ts`. The language is picked in Profile.
 -   `drizzle/`: SQL migrations, applied on startup. Add new ones to `meta/_journal.json` and `migrations.js`.
 -   `docs/planning-consistency.md`: Rules the plan generator follows.
 

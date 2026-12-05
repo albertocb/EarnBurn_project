@@ -16,13 +16,16 @@ import { useTimerStore } from '../../src/store/timerStore';
 import { Macrocycle, Mesocycle } from '../../src/store/types';
 import { useUserStore } from '../../src/store/userStore';
 import { useWorkoutDraftStore } from '../../src/store/workoutDraftStore';
+import { localizeDayName, localizeFocus, localizeProgression, localizeSplit } from '../../src/i18n/content';
+import { MessageKey } from '../../src/i18n';
+import { useT } from '../../src/i18n/useT';
 import { borderRadius, colors, spacing, typography } from '../../src/theme/theme';
 
-function greetingFor(hour: number): string {
-    if (hour < 5) return 'Good Night,';
-    if (hour < 12) return 'Good Morning,';
-    if (hour < 20) return 'Good Afternoon,';
-    return 'Good Evening,';
+function greetingFor(hour: number): MessageKey {
+    if (hour < 5) return 'plan.greeting.night';
+    if (hour < 12) return 'plan.greeting.morning';
+    if (hour < 20) return 'plan.greeting.afternoon';
+    return 'plan.greeting.evening';
 }
 
 /** Days of one week of a mesocycle that are fully done. `weekNumber` is 1-based. */
@@ -42,6 +45,7 @@ export default function PlanScreen() {
     const profile = useUserStore((state) => state.profile);
     const draft = useWorkoutDraftStore((state) => state.draft);
     const clearDraft = useWorkoutDraftStore((state) => state.clearDraft);
+    const { t, language } = useT();
 
     const [greeting, setGreeting] = useState(() => greetingFor(new Date().getHours()));
     const [prs, setPrs] = useState<OneRepMax[]>([]);
@@ -87,19 +91,19 @@ export default function PlanScreen() {
 
     const confirmDeletePlan = (macro: Macrocycle) => {
         Alert.alert(
-            `Delete "${macro.name}"?`,
-            'Its blocks and their progress are removed. Logged workouts and records are kept.',
+            t('plan.deletePlan.title', { name: macro.name }),
+            t('plan.deletePlan.message'),
             [
-                { text: 'Cancel', style: 'cancel' },
+                { text: t('common.cancel'), style: 'cancel' },
                 {
-                    text: 'Delete Plan',
+                    text: t('plan.deletePlan.confirm'),
                     style: 'destructive',
                     onPress: async () => {
                         try {
                             await deleteMacrocycle(macro.id);
                             discardDraftOf(macro.mesocycles.map((meso) => meso.id));
                         } catch {
-                            Alert.alert('Delete Failed', 'The plan could not be deleted. Please try again.');
+                            Alert.alert(t('common.deleteFailed'), t('plan.deletePlan.failed'));
                         }
                     },
                 },
@@ -109,19 +113,19 @@ export default function PlanScreen() {
 
     const confirmDeleteBlock = (meso: Mesocycle, label: string) => {
         Alert.alert(
-            `Delete ${label}?`,
-            `${meso.name} and its progress are removed. Logged workouts and records are kept.`,
+            t('plan.deleteBlock.title', { block: label }),
+            t('plan.deleteBlock.message', { block: label }),
             [
-                { text: 'Cancel', style: 'cancel' },
+                { text: t('common.cancel'), style: 'cancel' },
                 {
-                    text: 'Delete Block',
+                    text: t('plan.deleteBlock.confirm'),
                     style: 'destructive',
                     onPress: async () => {
                         try {
                             await deleteMesocycle(meso.id);
                             discardDraftOf([meso.id]);
                         } catch {
-                            Alert.alert('Delete Failed', 'The block could not be deleted. Please try again.');
+                            Alert.alert(t('common.deleteFailed'), t('plan.deleteBlock.failed'));
                         }
                     },
                 },
@@ -135,10 +139,10 @@ export default function PlanScreen() {
     const header = (
         <View style={styles.header}>
             <View>
-                <Text style={styles.greeting}>{greeting}</Text>
+                <Text style={styles.greeting}>{t(greeting)}</Text>
                 <Text style={styles.username}>{displayName}</Text>
             </View>
-            <TouchableOpacity onPress={() => router.navigate('/profile')} accessibilityLabel="Open profile">
+            <TouchableOpacity onPress={() => router.navigate('/profile')} accessibilityLabel={t('plan.openProfile')}>
                 <View style={styles.avatar}>
                     <Text style={styles.avatarText}>{displayName.charAt(0).toUpperCase()}</Text>
                 </View>
@@ -151,10 +155,12 @@ export default function PlanScreen() {
             <Card style={styles.resumeCard}>
                 <Ionicons name="barbell" size={20} color={colors.accent} />
                 <View style={styles.resumeText}>
-                    <Text style={styles.resumeTitle}>Workout in progress</Text>
-                    <Text style={styles.resumeSubtitle}>{`${draft.dayName} • Week ${draft.week}`}</Text>
+                    <Text style={styles.resumeTitle}>{t('plan.resume.title')}</Text>
+                    <Text style={styles.resumeSubtitle}>
+                        {t('plan.resume.subtitle', { day: localizeDayName(draft.dayName, language), week: draft.week })}
+                    </Text>
                 </View>
-                <Text style={styles.resumeAction}>Resume</Text>
+                <Text style={styles.resumeAction}>{t('plan.resume.action')}</Text>
             </Card>
         </Pressable>
     );
@@ -178,9 +184,9 @@ export default function PlanScreen() {
                 <VolumeWidget data={volumeData} units={profile.units} />
 
                 <View style={styles.emptyState}>
-                    <Text style={styles.title}>Your Plan</Text>
-                    <Text style={styles.subtitle}>No active training plan.</Text>
-                    <Button title="Start New Macrocycle" onPress={() => router.push('/macrocycle/create')} />
+                    <Text style={styles.title}>{t('plan.empty.title')}</Text>
+                    <Text style={styles.subtitle}>{t('plan.empty.subtitle')}</Text>
+                    <Button title={t('plan.empty.start')} onPress={() => router.push('/macrocycle/create')} />
                 </View>
             </AppScreen>
         );
@@ -200,30 +206,30 @@ export default function PlanScreen() {
                 <TouchableOpacity
                     onPress={() => confirmDeletePlan(activeMacro)}
                     hitSlop={12}
-                    accessibilityLabel="Delete plan"
+                    accessibilityLabel={t('plan.deletePlan.a11y')}
                 >
                     <Ionicons name="trash-outline" size={22} color={colors.textSecondary} />
                 </TouchableOpacity>
             </View>
 
             {activeMacro.mesocycles.length === 0 && (
-                <Text style={styles.subtitle}>Add a mesocycle to build the first block of this plan.</Text>
+                <Text style={styles.subtitle}>{t('plan.noBlocks')}</Text>
             )}
 
             {activeMacro.mesocycles.map((meso, index) => {
                 const sessionsPerWeek = PlanningService.getSplitTemplate(meso).daysPerWeek;
-                const blockLabel = `Block ${index + 1}`;
+                const blockLabel = t('plan.block', { n: index + 1 });
 
                 return (
                     <Card key={meso.id} style={styles.mesoCard}>
                         <View style={styles.mesoHeader}>
                             <Text style={styles.mesoIndex}>{blockLabel}</Text>
                             <View style={styles.mesoHeaderRight}>
-                                <Text style={styles.mesoFocus}>{meso.focus}</Text>
+                                <Text style={styles.mesoFocus}>{localizeFocus(meso.focus, language)}</Text>
                                 <TouchableOpacity
                                     onPress={() => confirmDeleteBlock(meso, blockLabel)}
                                     hitSlop={12}
-                                    accessibilityLabel={`Delete ${blockLabel}`}
+                                    accessibilityLabel={t('plan.deleteBlock.a11y', { block: blockLabel })}
                                 >
                                     <Ionicons name="trash-outline" size={18} color={colors.textDim} />
                                 </TouchableOpacity>
@@ -231,7 +237,11 @@ export default function PlanScreen() {
                         </View>
                         <View style={styles.mesoDetails}>
                             <Text style={styles.mesoDetailText}>
-                                {`${meso.splitStrategy} • ${sessionsPerWeek} sessions/week • ${meso.progressionModel}`}
+                                {[
+                                    localizeSplit(meso.splitStrategy, language),
+                                    t('plan.sessionsPerWeek', { n: sessionsPerWeek }),
+                                    localizeProgression(meso.progressionModel, language),
+                                ].join(' • ')}
                             </Text>
                         </View>
 
@@ -250,8 +260,8 @@ export default function PlanScreen() {
                                 const handleWeekPress = () => {
                                     if (isWeekLocked) {
                                         Alert.alert(
-                                            '🔒 Week Locked',
-                                            `Complete all sessions in Week ${wIndex} before starting Week ${weekNumber}.`
+                                            t('plan.weekLocked.title'),
+                                            t('plan.weekLocked.message', { previous: wIndex, week: weekNumber })
                                         );
                                         return;
                                     }
@@ -260,7 +270,6 @@ export default function PlanScreen() {
                                         params: {
                                             week: String(weekNumber),
                                             type: isDeload ? 'deload' : 'standard',
-                                            title: isDeload ? `W${weekNumber} Deload` : `W${weekNumber} Standard Microcycle`,
                                             mesocycleId: meso.id
                                         }
                                     });
@@ -283,7 +292,7 @@ export default function PlanScreen() {
                                             ]}>
                                                 {isWeekLocked
                                                     ? <Ionicons name="lock-closed" size={14} color={colors.textDim} />
-                                                    : <Text style={styles.weekText}>W{weekNumber}</Text>
+                                                    : <Text style={styles.weekText}>{t('week.short', { n: weekNumber })}</Text>
                                                 }
                                             </View>
                                             <View style={styles.weekContent}>
@@ -292,10 +301,10 @@ export default function PlanScreen() {
                                                     isDeload && styles.deloadText,
                                                     isWeekLocked && styles.weekLabelLocked
                                                 ]}>
-                                                    {isDeload ? 'Deload & Recovery' : 'Standard Microcycle'}
+                                                    {isDeload ? t('week.deloadLong') : t('week.standard')}
                                                 </Text>
                                                 <Text style={styles.weekMeta}>
-                                                    {`${scheme.rir} RIR • ${Math.min(doneDays, sessionsPerWeek)}/${sessionsPerWeek} sessions`}
+                                                    {t('week.meta', { rir: scheme.rir, done: Math.min(doneDays, sessionsPerWeek), total: sessionsPerWeek })}
                                                 </Text>
                                             </View>
                                             {isWeekDone && <Ionicons name="checkmark-circle" size={18} color={colors.accent} />}
@@ -318,7 +327,7 @@ export default function PlanScreen() {
             })}
 
             <Button
-                title="Add Mesocycle"
+                title={t('plan.addMesocycle')}
                 variant="secondary"
                 onPress={() => router.push('/mesocycle/create')}
                 style={styles.addButton}

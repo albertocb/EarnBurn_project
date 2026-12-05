@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { useRouter } from 'expo-router';
 import React, { useEffect, useState } from 'react';
-import { Alert, Pressable, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { Alert, Keyboard, Pressable, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { AppScreen } from '../../src/components/AppScreen';
 import { Button } from '../../src/components/common/Button';
 import { Card } from '../../src/components/common/Card';
@@ -95,6 +95,9 @@ export default function WorkoutScreen() {
     const toggleSet = (exercise: DraftExercise, index: number) => {
         const log = sets[exercise.key]?.[index];
         if (!log) return;
+
+        // Ticking a set ends typing: closes the keyboard and drops the cursor from the row.
+        Keyboard.dismiss();
 
         if (log.completed) {
             updateSet(exercise.key, index, { completed: false });

@@ -223,7 +223,7 @@ export default function MicrocycleScreen() {
                 mesocycleId: mesocycle.id,
                 dayOfWeek: rangeTarget.day.dayOfWeek,
                 order: rangeTarget.slot.order,
-                fromWeek: weekOrder,
+                fromWeek: scope === 'next' ? weekOrder + 1 : weekOrder,
                 toWeek: scope === 'week' ? weekOrder : undefined,
                 targetReps,
                 rirForWeek: (weekIndex, deload) =>
@@ -402,10 +402,15 @@ export default function MicrocycleScreen() {
                                 {day.exercises.map((slot) => {
                                     const activeEx = activeExercise(slot);
                                     const isSwapped = slot.currentExerciseId !== slot.originalExerciseId;
-                                    // Planning ahead: any day, done or locked, since "this and following
-                                    // weeks" reaches days not open yet. Not mid-workout, which keeps its own copy.
+                                    // Planning ahead: any day, locked ones included, since the weeks after
+                                    // this one cannot be opened yet. A day already done only changes from next
+                                    // week on, so the last week's done days have nothing left to change. Not
+                                    // mid-workout, which keeps its own copy.
+                                    const hasNextWeeks = mesocycle !== undefined
+                                        && Number(week) < PlanningService.getCalendarWeekCount(mesocycle.weeks);
                                     const canChangeRange = !isInProgress
-                                        && mesocycle !== undefined && getRepRangeOptions(activeEx.id).length > 0;
+                                        && mesocycle !== undefined && getRepRangeOptions(activeEx.id).length > 0
+                                        && (!isCompleted || hasNextWeeks);
 
                                     return (
                                         <Card key={slot.plannedExerciseId} style={styles.exerciseCard}>
@@ -561,6 +566,7 @@ export default function MicrocycleScreen() {
                     isDeload={isDeload}
                     saving={savingRange}
                     onApply={applyRepRange}
+                    onlyNextWeeks={dayStatuses[rangeTarget.day.id]?.status === 'completed'}
                     onClose={() => setRangeTarget(null)}
                 />
             )}

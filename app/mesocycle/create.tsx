@@ -1,6 +1,6 @@
 import { Stack, useRouter } from 'expo-router';
 import React, { useEffect, useMemo, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 import { AppScreen } from '../../src/components/AppScreen';
 import { Button } from '../../src/components/common/Button';
 import { SectionHeader } from '../../src/components/common/SectionHeader';
@@ -8,11 +8,15 @@ import { Select } from '../../src/components/common/Select';
 import { Slider } from '../../src/components/common/Slider';
 import { useProgramStore } from '../../src/store/programStore';
 import { useSelectionStore } from '../../src/store/selectionStore';
-import { Focus, Mesocycle } from '../../src/store/types';
+import { Focus, Mesocycle, ProgressionModel, SplitStrategy, VolumePreset } from '../../src/store/types';
+import { createId } from '../../src/utils/id';
+import { PlanningService } from '../../src/services/planningService';
+import { useT } from '../../src/i18n/useT';
 import { borderRadius, colors, spacing, typography } from '../../src/theme/theme';
 
 export default function CreateMesocycle() {
     const router = useRouter();
+    const { t } = useT();
     const { activeMacrocycleId, addMesocycle } = useProgramStore();
     const {
         selectedExerciseIds,
@@ -24,13 +28,14 @@ export default function CreateMesocycle() {
     } = useSelectionStore();
 
     const [weeks, setWeeks] = useState(4);
-    const [splitStrategy, setSplitStrategy] = useState<'Full Body' | 'Upper/Lower' | 'PPL'>('Full Body');
+    const [splitStrategy, setSplitStrategy] = useState<SplitStrategy>('Full Body');
     const [sessionsPerWeek, setSessionsPerWeek] = useState(5);
-    const [volumePreset, setVolumePreset] = useState<'Hypertrophy' | 'Strength'>('Hypertrophy');
+    const [volumePreset, setVolumePreset] = useState<VolumePreset>('Hypertrophy');
     const [focus, setFocus] = useState<Focus>('Hypertrophy');
-    const [progression, setProgression] = useState('Linear');
-    // autoDeload removed - mandatory
-    const [rir, setRir] = useState(2); // Mock: Target RIR
+    const [progression, setProgression] = useState<ProgressionModel>('Linear');
+    const [rir, setRir] = useState(2);
+    const [volumeRamp, setVolumeRamp] = useState(true);
+    const [saving, setSaving] = useState(false);
 
     const recommendationParams = useMemo(() => ({
         splitStrategy,
@@ -64,43 +69,59 @@ export default function CreateMesocycle() {
         sessionsPerWeek,
     ]);
 
-    const handleSave = () => {
-        if (!activeMacrocycleId) return;
+    // Effort of each work week, e.g. "3 · 2 · 2 · 1": the plan eases into the target.
+    const rirByWeek = Array.from({ length: weeks }, (_, weekIndex) =>
+        PlanningService.getWeekScheme({ weeks, volumeRamp, targetRir: rir }, weekIndex).rir
+    ).join(' · ');
+
+    const handleSave = async () => {
+        if (saving) return;
+        if (!activeMacrocycleId) {
+            Alert.alert(t('meso.noPlan.title'), t('meso.noPlan.message'));
+            return;
+        }
 
         const newMeso: Mesocycle = {
-            id: Date.now().toString(),
+            id: createId('meso'),
             name: `${focus} Block (${splitStrategy})`,
             weeks,
             focus,
             splitStrategy,
             sessionsPerWeek,
             volumePreset,
-            progressionModel: progression as any,
-            // autoDeload removed
-            volumeRamp: true, // simplified
+            progressionModel: progression,
+            volumeRamp,
+            targetRir: rir,
             exercises: selectedExerciseIds,
         };
 
-        addMesocycle(activeMacrocycleId, newMeso);
+        setSaving(true);
+        try {
+            await addMesocycle(activeMacrocycleId, newMeso);
+        } catch {
+            setSaving(false);
+            Alert.alert(t('meso.saveFailed'), t('common.nothingSaved'));
+            return;
+        }
         router.back();
     };
 
     return (
         <AppScreen contentContainerStyle={[styles.content, { paddingBottom: 100, paddingTop: spacing.xl }]}>
-            <Stack.Screen options={{ title: 'Add Mesocycle', headerBackTitle: 'Cancel' }} />
+            <Stack.Screen options={{ title: t('plan.addMesocycle'), headerBackTitle: t('common.cancel') }} />
 
-            <SectionHeader title="Split Strategy" variant="pillDivider" icon="🧩" />
+            <SectionHeader title={t('meso.split')} variant="pillDivider" icon="🧩" />
             <View style={styles.splitOptionsContainer}>
                 {[
-                    { label: 'Full-Body High Frequency', value: 'Full Body', desc: 'Rec. for 3-5 sessions' },
-                    { label: 'Upper / Lower', value: 'Upper/Lower', desc: 'Rec. for 4-6 sessions' },
-                    { label: 'Push / Pull / Legs', value: 'PPL', desc: 'Rec. for 6 sessions' },
+                    { label: t('meso.split.fullBody'), value: 'Full Body', desc: t('meso.split.fullBody.desc') },
+                    { label: t('meso.split.upperLower'), value: 'Upper/Lower', desc: t('meso.split.upperLower.desc') },
+                    { label: t('meso.split.ppl'), value: 'PPL', desc: t('meso.split.ppl.desc') },
                 ].map((opt) => {
                     const isSelected = splitStrategy === opt.value;
                     return (
                         <Pressable
                             key={opt.value}
-                            onPress={() => setSplitStrategy(opt.value as any)}
+                            onPress={() => setSplitStrategy(opt.value as SplitStrategy)}
                             style={[
                                 styles.splitCard,
                                 isSelected ? styles.splitCardSelected : styles.splitCardUnselected
@@ -124,68 +145,81 @@ export default function CreateMesocycle() {
                 })}
             </View>
 
-            <Text style={styles.helperText}>
-                Higher frequency (Full Body) allows for more quality sets per muscle group across the week.
-            </Text>
+            <Text style={styles.helperText}>{t('meso.split.helper')}</Text>
 
-            <SectionHeader title="Sessions per Week" variant="pillDivider" icon="📅" />
+            <SectionHeader title={t('meso.sessions')} variant="pillDivider" icon="📅" />
             <Slider
                 label=""
                 value={sessionsPerWeek}
                 min={3}
                 max={7}
-                unit=" Sessions"
+                unit={t('meso.sessionsUnit')}
                 onValueChange={setSessionsPerWeek}
             />
 
-            <SectionHeader title="Weekly Volume Preset" variant="pillDivider" icon="📊" />
+            <SectionHeader title={t('meso.volume')} variant="pillDivider" icon="📊" />
             <Select
                 label=""
                 value={volumePreset}
-                onChange={(v) => setVolumePreset(v as any)}
+                onChange={(v) => setVolumePreset(v as VolumePreset)}
                 options={[
-                    { label: 'Hypertrophy (Moderate)', value: 'Hypertrophy' },
-                    { label: 'Strength-Biased', value: 'Strength' },
+                    { label: t('meso.volume.hypertrophy'), value: 'Hypertrophy' },
+                    { label: t('meso.volume.strength'), value: 'Strength' },
                 ]}
             />
 
             <View style={styles.divider} />
 
-            <SectionHeader title="Focus" variant="pillDivider" icon="🎯" />
+            <SectionHeader title={t('meso.focus')} variant="pillDivider" icon="🎯" />
             <Select
                 label=""
                 value={focus}
                 onChange={(v) => setFocus(v as Focus)}
                 options={[
-                    { label: 'Hypertrophy', value: 'Hypertrophy' },
-                    { label: 'Strength', value: 'Strength' },
-                    { label: 'Peaking', value: 'Peaking' },
+                    { label: t('focus.Hypertrophy'), value: 'Hypertrophy' },
+                    { label: t('focus.Strength'), value: 'Strength' },
+                    { label: t('focus.Peaking'), value: 'Peaking' },
                 ]}
             />
 
-            <SectionHeader title="Length" variant="pillDivider" icon="⏱️" />
+            <SectionHeader title={t('meso.weeks')} variant="pillDivider" icon="⏱️" />
             <Slider
                 label=""
                 value={weeks}
                 min={4}
                 max={8}
-                unit=" Weeks"
+                unit={t('meso.weeksUnit')}
                 onValueChange={setWeeks}
             />
+            <Text style={styles.helperText}>
+                {t('meso.deloadHelper', { weeks: PlanningService.getCalendarWeekCount(weeks) })}
+            </Text>
 
-            <SectionHeader title="Progression Model" variant="pillDivider" icon="📈" />
+            <View style={styles.row}>
+                <View style={{ flex: 1, marginRight: spacing.m }}>
+                    <Text style={styles.rowTitle}>{t('meso.ramp')}</Text>
+                    <Text style={styles.rowHint}>{t('meso.ramp.hint')}</Text>
+                </View>
+                <Switch
+                    value={volumeRamp}
+                    onValueChange={setVolumeRamp}
+                    trackColor={{ false: colors.surfaceHighlight, true: colors.primary }}
+                />
+            </View>
+
+            <SectionHeader title={t('meso.progression')} variant="pillDivider" icon="📈" />
             <Select
                 label=""
                 value={progression}
-                onChange={setProgression}
+                onChange={(v) => setProgression(v as ProgressionModel)}
                 options={[
-                    { label: 'Linear', value: 'Linear' },
-                    { label: 'Double', value: 'Double Progression' },
-                    { label: 'RPE Stop', value: 'RPE Stop' },
+                    { label: t('progression.Linear'), value: 'Linear' },
+                    { label: t('meso.progression.double'), value: 'Double Progression' },
+                    { label: t('progression.RPE Stop'), value: 'RPE Stop' },
                 ]}
             />
 
-            <SectionHeader title="Target RIR (Reps In Reserve)" variant="pillDivider" icon="🧠" />
+            <SectionHeader title={t('meso.rir')} variant="pillDivider" icon="🧠" />
             <Slider
                 label=""
                 value={rir}
@@ -194,15 +228,16 @@ export default function CreateMesocycle() {
                 unit=" RIR"
                 onValueChange={setRir}
             />
+            <Text style={styles.helperText}>{t('meso.rirHelper', { rirs: rirByWeek })}</Text>
 
 
             <View style={styles.section}>
-                <SectionHeader title="Exercises" variant="pillDivider" icon="🏋️" />
+                <SectionHeader title={t('meso.exercises')} variant="pillDivider" icon="🏋️" />
                 <Text style={styles.selectionCount}>
-                    {selectedExerciseIds.length} Selected
+                    {t('meso.selectedCount', { n: selectedExerciseIds.length })}
                 </Text>
                 <Button
-                    title="Select Exercises"
+                    title={t('meso.selectExercises')}
                     onPress={() =>
                         router.push({
                             pathname: '/mesocycle/exercises',
@@ -218,17 +253,17 @@ export default function CreateMesocycle() {
             </View>
 
             <View style={{ height: 20 }} />
-            <Button title="Add to Plan" onPress={handleSave} />
+            <Button title={t('meso.addToPlan')} onPress={handleSave} loading={saving} disabled={saving} />
 
         </AppScreen>
     );
 }
 
 const styles = StyleSheet.create({
-    container: { flex: 1, backgroundColor: colors.background },
     content: { padding: spacing.l },
     row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: spacing.m },
-    label: { ...typography.body, color: colors.textSecondary },
+    rowTitle: { ...typography.bodyBold, color: colors.text },
+    rowHint: { ...typography.caption, color: colors.textSecondary, marginTop: 2 },
     helperText: { ...typography.caption, color: colors.textSecondary, marginBottom: spacing.m, fontStyle: 'italic' },
     divider: { height: 1, backgroundColor: colors.border, marginVertical: spacing.m },
     section: { marginBottom: spacing.m },

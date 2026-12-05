@@ -1,19 +1,29 @@
 import { Ionicons } from '@expo/vector-icons';
+import { useKeepAwake } from 'expo-keep-awake';
 import { useRouter } from 'expo-router';
-import React, { useEffect, useState } from 'react';
-import { BackHandler, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import React, { useCallback, useEffect, useState } from 'react';
+import { Alert, BackHandler, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import Svg, { Circle } from 'react-native-svg';
 import { Button } from '../../src/components/common/Button';
+import { WarmupIcon } from '../../src/components/WarmupIcon';
 import { WARMUP_MS } from '../../src/constants/timer';
+import { localizeDayName } from '../../src/i18n/content';
+import { useT } from '../../src/i18n/useT';
 import { useTimerStore } from '../../src/store/timerStore';
 import { useWorkoutDraftStore } from '../../src/store/workoutDraftStore';
 import { borderRadius, colors, spacing, typography } from '../../src/theme/theme';
 
 const RING_SIZE = 240;
 const RING_STROKE = 10;
+const RING_CENTER = RING_SIZE / 2;
+const RING_RADIUS = (RING_SIZE - RING_STROKE) / 2;
+const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
 
 export default function WarmupScreen() {
     const router = useRouter();
-    const { draft } = useWorkoutDraftStore();
+    const { t, language } = useT();
+    const draft = useWorkoutDraftStore((state) => state.draft);
+    const clearDraft = useWorkoutDraftStore((state) => state.clearDraft);
     const { getElapsedMs, isRunning, toggle } = useTimerStore();
 
     const [remainingMs, setRemainingMs] = useState(WARMUP_MS);
@@ -21,6 +31,9 @@ export default function WarmupScreen() {
 
     const isComplete = remainingMs <= 0;
     const isPaused = !isRunning && !isComplete;
+
+    // Nobody touches the phone while warming up; keep the countdown visible.
+    useKeepAwake();
 
     // ── Tick loop ──────────────────────────────────────────────
     useEffect(() => {
@@ -37,14 +50,52 @@ export default function WarmupScreen() {
         return () => clearInterval(interval);
     }, [getElapsedMs, isRunning]);
 
-    // ── Block hardware back (Android) ──────────────────────────
+    // ── Leaving ────────────────────────────────────────────────
+    /** Ends the warm-up and opens the logger; workout time counts from here. */
+    const beginWorkout = () => {
+        const timer = useTimerStore.getState();
+        timer.endWarmup();
+        timer.start(); // in case the warm-up was paused when it was skipped
+        // Pops back to the tabs instead of stacking a second copy of them.
+        router.dismissTo('/(tabs)/workout');
+    };
+
+    const confirmSkip = () => {
+        Alert.alert(t('warmup.skip.title'), t('warmup.skip.message'), [
+            { text: t('warmup.skip.keep'), style: 'cancel' },
+            { text: t('warmup.skip.confirm'), onPress: beginWorkout },
+        ]);
+    };
+
+    const confirmCancel = useCallback(() => {
+        Alert.alert(t('warmup.cancel.title'), t('warmup.cancel.message'), [
+            { text: t('common.keepGoing'), style: 'cancel' },
+            {
+                text: t('warmup.cancel.confirm'),
+                style: 'destructive',
+                onPress: () => {
+                    useTimerStore.getState().stop();
+                    clearDraft();
+                    if (router.canGoBack()) {
+                        router.back();
+                    } else {
+                        router.replace('/');
+                    }
+                },
+            },
+        ]);
+    }, [clearDraft, router, t]);
+
+    // ── Hardware back (Android) asks before abandoning the workout ──
     useEffect(() => {
         if (Platform.OS !== 'android') return;
 
-        const handler = () => true;
-        const sub = BackHandler.addEventListener('hardwareBackPress', handler);
+        const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+            confirmCancel();
+            return true;
+        });
         return () => sub.remove();
-    }, []);
+    }, [confirmCancel]);
 
     // ── Format mm:ss ───────────────────────────────────────────
     const totalSeconds = Math.ceil(remainingMs / 1000);
@@ -62,12 +113,10 @@ export default function WarmupScreen() {
     // ── Navigate to workout ────────────────────────────────────
     const handleStart = () => {
         if (!isComplete) return;
-        router.replace('/(tabs)/workout');
+        beginWorkout();
     };
 
     // ── Progress ring ──────────────────────────────────────────
-    const halfSize = RING_SIZE / 2;
-    const rotateDeg = progress * 360;
     const ringColor = isComplete ? colors.primary : (isPaused ? colors.textDim : colors.warning);
 
     return (
@@ -78,74 +127,49 @@ export default function WarmupScreen() {
         >
             {/* Header context */}
             <View style={styles.header}>
-                <Text style={styles.label}>WARM UP</Text>
+                <Text style={styles.label}>{t('warmup.label')}</Text>
                 {draft && (
                     <Text style={styles.subtitle}>
-                        {draft.dayName} — Week {draft.week}
+                        {t('warmup.subtitle', { day: localizeDayName(draft.dayName, language), week: draft.week })}
                     </Text>
                 )}
             </View>
 
             {/* Progress Ring + Timer area */}
             <View style={styles.ringContainer}>
-                {/* Track (background ring) */}
-                <View
-                    style={[
-                        styles.ring,
-                        {
-                            width: RING_SIZE,
-                            height: RING_SIZE,
-                            borderRadius: halfSize,
-                            borderWidth: RING_STROKE,
-                            borderColor: colors.surfaceHighlight,
-                        },
-                    ]}
-                />
-
-                {/* Progress overlay — left half */}
-                <View style={[styles.halfClip, { width: halfSize, left: 0 }]}>
-                    <View
-                        style={[
-                            styles.halfRing,
-                            {
-                                width: RING_SIZE,
-                                height: RING_SIZE,
-                                borderRadius: halfSize,
-                                borderWidth: RING_STROKE,
-                                borderColor: ringColor,
-                                transform: [
-                                    { rotate: rotateDeg > 180 ? `${rotateDeg - 180}deg` : '0deg' },
-                                ],
-                                opacity: rotateDeg > 180 ? 1 : 0,
-                            },
-                        ]}
+                {/* Track, then the elapsed share of the warm-up drawn clockwise from the top */}
+                <Svg width={RING_SIZE} height={RING_SIZE} style={styles.ring}>
+                    <Circle
+                        cx={RING_CENTER}
+                        cy={RING_CENTER}
+                        r={RING_RADIUS}
+                        stroke={colors.surfaceHighlight}
+                        strokeWidth={RING_STROKE}
+                        fill="none"
                     />
-                </View>
-
-                {/* Progress overlay — right half */}
-                <View style={[styles.halfClip, { width: halfSize, right: 0 }]}>
-                    <View
-                        style={[
-                            styles.halfRing,
-                            {
-                                width: RING_SIZE,
-                                height: RING_SIZE,
-                                borderRadius: halfSize,
-                                borderWidth: RING_STROKE,
-                                borderColor: ringColor,
-                                left: -halfSize,
-                                transform: [
-                                    { rotate: `${Math.min(rotateDeg, 180)}deg` },
-                                ],
-                            },
-                        ]}
-                    />
-                </View>
+                    {progress > 0 && (
+                        <Circle
+                            cx={RING_CENTER}
+                            cy={RING_CENTER}
+                            r={RING_RADIUS}
+                            stroke={ringColor}
+                            strokeWidth={RING_STROKE}
+                            strokeLinecap="round"
+                            strokeDasharray={`${RING_CIRCUMFERENCE} ${RING_CIRCUMFERENCE}`}
+                            strokeDashoffset={RING_CIRCUMFERENCE * (1 - progress)}
+                            transform={`rotate(-90 ${RING_CENTER} ${RING_CENTER})`}
+                            fill="none"
+                            testID="warmup-progress-arc"
+                        />
+                    )}
+                </Svg>
 
                 {/* Center content */}
                 <View style={styles.centerContent}>
                     {!isComplete && !isPaused && (
-                        <Text style={styles.fireEmoji}>🔥</Text>
+                        <View style={styles.warmupIcon}>
+                            <WarmupIcon size={64} />
+                        </View>
                     )}
                     <Text
                         style={[
@@ -155,10 +179,10 @@ export default function WarmupScreen() {
                         ]}
                         testID="warmup-countdown"
                     >
-                        {isComplete ? 'READY' : timeDisplay}
+                        {isComplete ? t('warmup.ready') : timeDisplay}
                     </Text>
                     {!isComplete && !isPaused && (
-                        <Text style={styles.countdownLabel}>remaining</Text>
+                        <Text style={styles.countdownLabel}>{t('warmup.remaining')}</Text>
                     )}
                 </View>
 
@@ -171,8 +195,8 @@ export default function WarmupScreen() {
                             color={colors.primary}
                             testID="pause-play-icon"
                         />
-                        <Text style={styles.pausedText}>PAUSED</Text>
-                        <Text style={styles.tapHint}>Tap to resume</Text>
+                        <Text style={styles.pausedText}>{t('warmup.paused')}</Text>
+                        <Text style={styles.tapHint}>{t('warmup.tapToResume')}</Text>
                     </View>
                 )}
             </View>
@@ -180,16 +204,16 @@ export default function WarmupScreen() {
             {/* Motivational text */}
             <Text style={styles.motivational}>
                 {isComplete
-                    ? 'Warm-up complete. Let\'s crush it! 💪'
+                    ? t('warmup.done')
                     : isPaused
-                        ? 'Tap anywhere to resume'
-                        : 'Prepare your body. Focus your mind.'}
+                        ? t('warmup.tapAnywhere')
+                        : t('warmup.prepare')}
             </Text>
 
             {/* Start button */}
             <View style={styles.buttonContainer}>
                 <Button
-                    title={isComplete ? '🚀  Start Workout' : `🔒  Warming Up…`}
+                    title={isComplete ? t('warmup.start') : t('warmup.warming')}
                     onPress={handleStart}
                     disabled={!isComplete}
                     style={[
@@ -198,6 +222,17 @@ export default function WarmupScreen() {
                     ]}
                     testID="start-workout-button"
                 />
+
+                <View style={styles.secondaryActions}>
+                    <Pressable onPress={confirmCancel} hitSlop={12} testID="cancel-workout-button">
+                        <Text style={styles.secondaryText}>{t('warmup.cancelLink')}</Text>
+                    </Pressable>
+                    {!isComplete && (
+                        <Pressable onPress={confirmSkip} hitSlop={12} testID="skip-warmup-button">
+                            <Text style={[styles.secondaryText, { color: colors.text }]}>{t('warmup.skipLink')}</Text>
+                        </Pressable>
+                    )}
+                </View>
             </View>
         </Pressable>
     );
@@ -240,21 +275,11 @@ const styles = StyleSheet.create({
     ring: {
         position: 'absolute',
     },
-    halfClip: {
-        position: 'absolute',
-        height: RING_SIZE,
-        overflow: 'hidden',
-    },
-    halfRing: {
-        position: 'absolute',
-        top: 0,
-    },
     centerContent: {
         alignItems: 'center',
         justifyContent: 'center',
     },
-    fireEmoji: {
-        fontSize: 32,
+    warmupIcon: {
         marginBottom: spacing.xs,
     },
     countdown: {
@@ -315,5 +340,16 @@ const styles = StyleSheet.create({
     },
     buttonDisabled: {
         opacity: 0.4,
+    },
+    secondaryActions: {
+        flexDirection: 'row',
+        justifyContent: 'space-around',
+        marginTop: spacing.l,
+    },
+    secondaryText: {
+        ...typography.body,
+        color: colors.textSecondary,
+        fontSize: 14,
+        fontWeight: '600',
     },
 });

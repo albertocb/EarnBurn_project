@@ -1,5 +1,5 @@
 import React, { ReactNode } from 'react';
-import { StyleProp, StyleSheet, View, ViewStyle } from 'react-native';
+import { StyleProp, StyleSheet, View, ViewStyle, Platform } from 'react-native';
 import { borderRadius, colors, spacing } from '../../theme/theme';
 
 interface CardProps {
@@ -19,5 +19,20 @@ const styles = StyleSheet.create({
         marginBottom: spacing.m,
         borderWidth: 1,
         borderColor: colors.border,
+        // Premium shadows
+        ...Platform.select({
+            ios: {
+                shadowColor: '#000',
+                shadowOffset: { width: 0, height: 8 },
+                shadowOpacity: 0.5,
+                shadowRadius: 12,
+            },
+            android: {
+                elevation: 10,
+            },
+            default: {
+                boxShadow: '0px 8px 24px rgba(0, 0, 0, 0.5)',
+            }
+        })
     },
 });

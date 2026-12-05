@@ -1,79 +1,95 @@
 import { create } from 'zustand';
+import { exercises } from '../data/exercises';
 import { programRepository } from '../repositories/programRepository';
+import { ExerciseRef, PlanningService } from '../services/planningService';
+import { createId } from '../utils/id';
 import { Macrocycle, Mesocycle } from './types';
 
+const exerciseCatalog: ExerciseRef[] = exercises.map((exercise) => ({
+    id: exercise.id,
+    name: exercise.name,
+    description: exercise.description,
+    group: exercise.group,
+    pattern: exercise.pattern,
+    primaryMuscles: exercise.primaryMuscles,
+}));
+
 interface ProgramState {
+    /** False until the first load from SQLite has finished. */
+    isLoaded: boolean;
     activeMacrocycleId: string | null;
     macrocycles: Macrocycle[];
     init: () => Promise<void>;
+    /** These reject when the write fails; the store is already back in sync by then. */
     createMacrocycle: (name: string) => Promise<void>;
     addMesocycle: (macrocycleId: string, meso: Mesocycle) => Promise<void>;
+    deleteMesocycle: (id: string) => Promise<void>;
     deleteMacrocycle: (id: string) => Promise<void>;
     reset: () => void;
 }
 
-export const useProgramStore = create<ProgramState>((set, get) => ({
-    activeMacrocycleId: null,
-    macrocycles: [],
-
-    init: async () => {
+export const useProgramStore = create<ProgramState>((set, get) => {
+    /** Runs a write, then mirrors the database, whether the write worked or not. */
+    const write = async (label: string, action: () => Promise<void>) => {
         try {
-            const macrocycles = await programRepository.getAllMacrocycles();
-            // Determine active/latest macrocycle ?
-            // For now just pick the first one or logic based on dates.
-            const activeId = macrocycles.length > 0 ? macrocycles[0].id : null;
-            set({ macrocycles, activeMacrocycleId: activeId });
+            await action();
         } catch (e) {
-            console.error("Failed to init program store", e);
+            console.error(`Failed to ${label}`, e);
+            await get().init();
+            throw e;
         }
-    },
+        await get().init();
+    };
 
-    createMacrocycle: async (name) => {
-        const newMacro: Macrocycle = {
-            id: Date.now().toString(),
-            name,
-            startDate: new Date().toISOString(),
-            mesocycles: [],
-        };
+    return {
+        isLoaded: false,
+        activeMacrocycleId: null,
+        macrocycles: [],
 
-        // Optimistic
-        set((state) => ({
-            macrocycles: [...state.macrocycles, newMacro],
-            activeMacrocycleId: newMacro.id,
-        }));
+        init: async () => {
+            try {
+                const loaded = await programRepository.getAllMacrocycles();
+                const current = get().activeMacrocycleId;
+                const stillThere = loaded.some((macro) => macro.id === current);
+                set({
+                    macrocycles: loaded,
+                    // Keep the plan being viewed; otherwise open the newest one.
+                    activeMacrocycleId: stillThere ? current : loaded[loaded.length - 1]?.id ?? null,
+                    isLoaded: true,
+                });
+            } catch (e) {
+                console.error('Failed to init program store', e);
+                set({ isLoaded: true });
+            }
+        },
 
-        await programRepository.createMacrocycle(newMacro);
-    },
+        createMacrocycle: async (name) => {
+            const macro: Macrocycle = {
+                id: createId('macro'),
+                name: name.trim(),
+                startDate: new Date().toISOString(),
+                mesocycles: [],
+            };
 
-    addMesocycle: async (macrocycleId, meso) => {
-        const state = get();
-        const macro = state.macrocycles.find(m => m.id === macrocycleId);
-        if (!macro) return;
+            await write('create macrocycle', () => programRepository.createMacrocycle(macro));
+            set({ activeMacrocycleId: macro.id });
+        },
 
-        // Calculate order based on existing mesos
-        const order = macro.mesocycles.length;
+        addMesocycle: async (macrocycleId, meso) => {
+            const plan = PlanningService.buildPersistedPlan(meso, exerciseCatalog);
+            await write('add mesocycle', () => programRepository.addMesocycle(macrocycleId, meso, plan));
+        },
 
-        // Optimistic
-        set((state) => ({
-            macrocycles: state.macrocycles.map((m) =>
-                m.id === macrocycleId
-                    ? { ...m, mesocycles: [...m.mesocycles, meso] }
-                    : m
-            ),
-        }));
+        deleteMesocycle: async (id) => {
+            await write('delete mesocycle', () => programRepository.deleteMesocycle(id));
+        },
 
-        await programRepository.addMesocycle(macrocycleId, meso, order);
-    },
+        deleteMacrocycle: async (id) => {
+            await write('delete macrocycle', () => programRepository.deleteMacrocycle(id));
+        },
 
-    deleteMacrocycle: async (id) => {
-        set((state) => ({
-            macrocycles: state.macrocycles.filter((m) => m.id !== id),
-            activeMacrocycleId: state.activeMacrocycleId === id ? null : state.activeMacrocycleId,
-        }));
-        await programRepository.deleteMacrocycle(id);
-    },
-
-    reset: () => {
-        set({ activeMacrocycleId: null, macrocycles: [] });
-    }
-}));
+        reset: () => {
+            set({ activeMacrocycleId: null, macrocycles: [] });
+        },
+    };
+});

@@ -1,267 +1,164 @@
 import { Ionicons } from '@expo/vector-icons';
-import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
-import React, { useEffect, useMemo, useState } from 'react';
-import { ImageSourcePropType, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+import React, { useCallback, useEffect, useState } from 'react';
+import { ActivityIndicator, Alert, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { AppScreen } from '../../src/components/AppScreen';
 import { Button } from '../../src/components/common/Button';
 import { Card } from '../../src/components/common/Card';
 import { ExerciseIllustration } from '../../src/components/ExerciseIllustration';
-import { exercises as allExercises } from '../../src/data/exercises';
-import { workoutDayStatusRepository } from '../../src/repositories/workoutDayStatusRepository';
+import { Exercise, exercises as allExercises } from '../../src/data/exercises';
+import { programRepository, WeekPlanExercise, WeekPlanSession } from '../../src/repositories/programRepository';
+import { workoutDayStatusRepository, WorkoutDayStatusData } from '../../src/repositories/workoutDayStatusRepository';
+import { PlanningService } from '../../src/services/planningService';
 import { useProgramStore } from '../../src/store/programStore';
 import { useTimerStore } from '../../src/store/timerStore';
 import { useWorkoutDraftStore } from '../../src/store/workoutDraftStore';
+import { localizeDayName, localizeDescription, localizeExerciseName, localizePrescription, localizeTerm } from '../../src/i18n/content';
+import { useT } from '../../src/i18n/useT';
 import { borderRadius, colors, spacing, typography } from '../../src/theme/theme';
-
-// --- Types ---
-interface Exercise {
-    id: string;
-    name: string;
-    description: string;
-    image?: ImageSourcePropType;
-    group?: string;
-    pattern?: string;
-}
+import { getRestSeconds } from '../../src/training/rest';
 
 interface ExerciseSlot {
-    id: string;
-    primary: Exercise;
+    plannedExerciseId: string;
+    originalExerciseId: string;
+    currentExerciseId: string;
+    /** Name saved with the plan; shown if the catalog no longer lists the exercise. */
+    plannedName: string;
     alternatives: Exercise[];
-    prescription: string; // "3-4 sets • 8-12 reps"
-    currentChoice?: Exercise; // undefined means primary
+    prescription: string;
+    numSets: number;
+    targetReps: string;
 }
 
 interface WorkoutDay {
     id: string;
+    plannedSessionId: string;
     name: string;
     focus: string;
     exercises: ExerciseSlot[];
 }
 
-// --- Dynamic Plan Generator ---
-const generatePlan = (
-    mesoId: string | undefined,
-    macrocycles: any[],
-    isDeload: boolean = false
-): WorkoutDay[] => {
-    // 1. Find Mesocycle
-    let mesocycle = null;
-    for (const macro of macrocycles) {
-        const found = macro.mesocycles.find((m: any) => m.id === mesoId);
-        if (found) {
-            mesocycle = found;
-            break;
-        }
-    }
+const catalog = new Map(allExercises.map((exercise) => [exercise.id, exercise]));
 
-    // Default Configuration (Fallback)
-    const strategy = mesocycle?.splitStrategy || 'Full Body';
-    const sessions = mesocycle?.sessionsPerWeek || 5;
-    const volumePreset = mesocycle?.volumePreset || 'Hypertrophy';
-
-    // Volume Constants
-    let weeklySets = volumePreset === 'Hypertrophy' ? 12 : 6;
-    if (isDeload) {
-        // Deload: Cut sets by ~50%
-        weeklySets = Math.max(1, Math.ceil(weeklySets * 0.5));
-    }
-
-    const setsPerSession = Math.max(isDeload ? 1 : 2, Math.round(weeklySets / sessions));
-    const repRange = volumePreset === 'Hypertrophy' ? '8-12' : '4-6';
-
-    // Deload RIR: Easiear (3 RIR) vs Normal (2-3 RIR) - Max 3 enforced
-    const rir = isDeload ? '3 RIR' : (volumePreset === 'Hypertrophy' ? '2 RIR' : '3 RIR');
-
-    const prescription = `${setsPerSession} sets • ${repRange} reps @ ${rir}`;
-
-    const days: WorkoutDay[] = [];
-
-    // Helper to find exercises by criteria
-    const findEx = (pattern: string, group?: string, excludeIds: string[] = []) => {
-        return allExercises.find(e =>
-            e.pattern === pattern &&
-            (!group || e.group === group) &&
-            !excludeIds.includes(e.id)
-        );
+function toWorkoutDay(session: WeekPlanSession): WorkoutDay {
+    return {
+        id: session.dayId,
+        plannedSessionId: session.id,
+        name: session.name,
+        focus: session.focus,
+        exercises: session.exercises.map(toSlot),
     };
+}
 
-    const findAlts = (primaryId: string, pattern: string, group?: string) => {
-        return allExercises
-            .filter(e => e.pattern === pattern && (!group || e.group === group) && e.id !== primaryId)
-            .slice(0, 2);
+function toSlot(exercise: WeekPlanExercise): ExerciseSlot {
+    // Alternatives are always for the exercise the plan asked for, so a
+    // swapped slot can still be swapped to something else or back.
+    const original = catalog.get(exercise.originalExerciseId);
+
+    return {
+        plannedExerciseId: exercise.plannedExerciseId,
+        originalExerciseId: exercise.originalExerciseId,
+        currentExerciseId: exercise.exerciseId,
+        plannedName: exercise.name,
+        alternatives: original ? PlanningService.findAlternatives(allExercises, original) : [],
+        prescription: exercise.prescription,
+        numSets: exercise.numSets,
+        targetReps: exercise.targetReps,
     };
+}
 
-    // 2. Generate Days
-    for (let i = 1; i <= sessions; i++) {
-        // Simple Rotation Logic
-        // Day 1: Squat + Push (Horizontal) + Pull (Vertical)
-        // Day 2: Hinge + Push (Vertical) + Pull (Horizontal)
-        // Day 3: Squat + Push (Incline/Iso) + Pull (Iso/Vertical) ... etc
-
-        const dayExercises: ExerciseSlot[] = [];
-        const usedIds: string[] = [];
-
-        // --- Slot 1: Legs (Squat vs Hinge) ---
-        const legPattern = i % 2 !== 0 ? 'Squat' : 'Hinge';
-        const legEx = findEx(legPattern, 'Lower', usedIds);
-
-        if (legEx) {
-            usedIds.push(legEx.id);
-            dayExercises.push({
-                id: `d${i}-s1`,
-                primary: legEx,
-                alternatives: findAlts(legEx.id, legPattern, 'Lower'),
-                prescription // Distribute volume
-            });
-        }
-
-        // --- Slot 2: Push (Horizontal vs Vertical) ---
-        const pushPattern = i % 2 !== 0 ? 'Push' : 'Push'; // Simplify to generic Push for now, or rotate equipment
-        // Let's try to rotate specific exercises by index if possible, 
-        // but for MVP just picking distinct Push exercises is good enough.
-        // We can filter by 'group' to ensure Upper.
-        const pushEx = allExercises.find(e =>
-            e.group === 'Upper' &&
-            e.pattern === 'Push' &&
-            !usedIds.includes(e.id) &&
-            (i % 2 !== 0 ? !e.name.includes('Overhead') : true) // Bias Chest on odd days
-        );
-
-        if (pushEx) {
-            usedIds.push(pushEx.id);
-            dayExercises.push({
-                id: `d${i}-s2`,
-                primary: pushEx,
-                alternatives: findAlts(pushEx.id, 'Push', 'Upper'),
-                prescription
-            });
-        }
-
-        // --- Slot 3: Pull (Vertical vs Horizontal) ---
-        const pullEx = allExercises.find(e =>
-            e.group === 'Upper' &&
-            e.pattern === 'Pull' &&
-            !usedIds.includes(e.id)
-        );
-
-        if (pullEx) {
-            usedIds.push(pullEx.id);
-            dayExercises.push({
-                id: `d${i}-s3`,
-                primary: pullEx,
-                alternatives: findAlts(pullEx.id, 'Pull', 'Upper'),
-                prescription
-            });
-        }
-
-        // --- Slot 4: Accessory / Isolation ---
-        // Rotate: Shoulders, Arms, Abs
-        let isoPattern = 'Isolation';
-        let isoTarget = 'Upper';
-
-        if (i % 3 === 1) isoTarget = 'Upper'; // Arms/Delts
-        else if (i % 3 === 2) isoTarget = 'Lower'; // Calves/Iso legs
-        else isoTarget = 'Core';
-
-        const isoEx = allExercises.find(e =>
-            (e.pattern === 'Isolation' || e.group === isoTarget) &&
-            !usedIds.includes(e.id)
-        );
-
-        if (isoEx) {
-            usedIds.push(isoEx.id);
-            dayExercises.push({
-                id: `d${i}-s4`,
-                primary: isoEx,
-                alternatives: findAlts(isoEx.id, 'Isolation'),
-                prescription: `${Math.max(isDeload ? 1 : 2, setsPerSession)} sets • 10-15 reps @ ${rir}`
-            });
-        }
-
-        days.push({
-            id: `day-${i}`,
-            name: `Day ${i}`,
-            focus: 'Full Body',
-            exercises: dayExercises
-        });
-    }
-
-    return days;
-};
-
+/** What the slot shows right now: the swapped-in exercise, or the planned one. */
+function activeExercise(slot: ExerciseSlot) {
+    const found = catalog.get(slot.currentExerciseId);
+    return {
+        id: slot.currentExerciseId,
+        name: found?.name ?? slot.plannedName,
+        description: found?.description ?? '',
+        group: found?.group,
+        pattern: found?.pattern,
+    };
+}
 
 export default function MicrocycleScreen() {
-    const { week, title, mesocycleId, type } = useLocalSearchParams();
+    const { week, mesocycleId, type } = useLocalSearchParams();
     const router = useRouter();
-    const { macrocycles } = useProgramStore();
-    const { setDraft } = useWorkoutDraftStore();
+    const { t, language } = useT();
+    const setDraft = useWorkoutDraftStore((state) => state.setDraft);
+    const activeDraft = useWorkoutDraftStore((state) => state.draft);
+    const mesocycle = useProgramStore((state) =>
+        state.macrocycles.flatMap((macro) => macro.mesocycles).find((meso) => meso.id === mesocycleId)
+    );
 
-    const isDeload = type === 'deload';
-
-    // Local state for statuses
-    const [dayStatuses, setDayStatuses] = useState<Record<string, any>>({});
-    const [refreshTrigger, setRefreshTrigger] = useState(0);
-
-    // Fetch statuses on focus/mount
-    useEffect(() => {
-        const fetchStatuses = async () => {
-            if (typeof week === 'string') {
-                try {
-                    const statuses = await workoutDayStatusRepository.getStatusesForWeek(week);
-                    setDayStatuses(statuses);
-                } catch (e) {
-                    console.error('Failed to load day statuses', e);
-                    setDayStatuses({});
-                }
-            }
-        };
-        fetchStatuses();
-    }, [week, refreshTrigger]);
-
-    // Refresh when coming back from workout (simple approach using focus listener or just relying on mount if stack ensures rebuild - but router.push might keep it alive)
-    // For now, let's also stick a simple focus effect if needed, or rely on the user navigating back and forth.
-    // Actually, expo-router Stack keeps screens mounted. Ideally useFocusEffect.
-    // Let's add useFocusEffect from expo-router (it is just re-export of React Navigation's).
-    // "useFocusEffect" is not directly exported from expo-router usually, need to import from 'expo-router' if available or '@react-navigation/native'.
-    // Since we don't have explicit deps check, I'll rely on a simple interval or just force remount if I can't confirm import.
-    // BUT, wait, we can just use the fact that router.push('/workout') pushes on top, and back pops it.
-    // So this screen DOES NOT UNMOUNT. We need a way to refresh. 
-    // Let's assume standard React Native generic refresh for now:
-    // We can add a "pull to refresh" on ScrollView or just rely on `useCallback` with `useFocusEffect` if we had it.
-    // Let's Import `useFocusEffect` from `expo-router`? It is valid in newer versions.
-    // I entered this block to Replace the component content, so let's try to import it at the top level first.
-    // Ah, I need to do multiple edits. I'll stick to a simple "Reload" button or just standard useEffect with a "isFocused" check if I can gets it.
-    // Let's try to be robust: simple onLayout or use a known hook.
-    // Actually, I can use `usePathname`? No.
-    // I'll stick to `useEffect` with a timer for 1s just to be safe OR just add a "Refresh" button if status doesn't update.
-    // BETTER: I'll use `useFocusEffect` if I can confirm imports. I'll try adding the import in a separate step.
-    // For now, I will write the logic assuming `useFocusEffect` is available or I will unimplemented it.
-    // Let's just use a simple `React.useCallback` and pass it to `useFocusEffect` if I can import it.
-    // Since I can't verify the import right now without reading docs or risking error, I'll use a standard `useEffect` on `week` and maybe a manual triggered refresh.
-
-    // Correction: I can just use a `useEffect` that listens to `navigation` focus events if I had access to navigation.
-    // Let's just keep it simple: fetch on mount. If user comes back, they might need to reload. 
-    // WAIT! `router.push` puts workout on TOP. When they finish and `router.replace('/')` (back to plan), then go back to here, it WILL remount.
-    // The previous flow was: Plan -> Microcycle -> Workout -> (Finish) -> Plan.
-    // So Microcycle is UNMOUNTED in the standard "Finish" flow because we navigate to Root (Plan).
-    // So `useEffect` on mount IS SUFFICIENT!
-
-    // Generate Plan (Memoized)
-    const plan = useMemo(() => {
-        return generatePlan(mesocycleId as string, macrocycles);
-    }, [mesocycleId, macrocycles]);
-
-    // Local state for collapsed days
-    const [expandedDays, setExpandedDays] = useState<Record<string, boolean>>({
-        'day-1': true,
-    });
-
-    // Local state for swapped exercises: Record<slotId, exerciseId>
-    const [swaps, setSwaps] = useState<Record<string, string>>({});
-
-    // Modal state
+    const [plan, setPlan] = useState<WorkoutDay[]>([]);
+    const [isDeload, setIsDeload] = useState(type === 'deload');
+    const [loading, setLoading] = useState(true);
+    const [dayStatuses, setDayStatuses] = useState<Record<string, WorkoutDayStatusData>>({});
+    const [expandedDays, setExpandedDays] = useState<Record<string, boolean>>({});
     const [swapModalVisible, setSwapModalVisible] = useState(false);
     const [activeSwapSlot, setActiveSwapSlot] = useState<ExerciseSlot | null>(null);
+
+    // Reloaded on every visit: a workout finished elsewhere changes what is unlocked.
+    useFocusEffect(
+        useCallback(() => {
+            if (typeof mesocycleId !== 'string' || typeof week !== 'string') return;
+
+            let cancelled = false;
+            workoutDayStatusRepository.getStatusesForWeek(mesocycleId, week)
+                .then((statuses) => {
+                    if (!cancelled) setDayStatuses(statuses);
+                })
+                .catch((e) => {
+                    console.error('Failed to load day statuses', e);
+                    if (!cancelled) setDayStatuses({});
+                });
+
+            return () => {
+                cancelled = true;
+            };
+        }, [mesocycleId, week])
+    );
+
+    useEffect(() => {
+        let cancelled = false;
+
+        const loadPlan = async () => {
+            if (typeof mesocycleId !== 'string' || typeof week !== 'string') {
+                setPlan([]);
+                setLoading(false);
+                return;
+            }
+
+            setLoading(true);
+            try {
+                const weekOrder = Number(week) - 1;
+                const result = await programRepository.getMicrocyclePlan(mesocycleId, weekOrder);
+                if (cancelled) return;
+                if (!result) {
+                    setPlan([]);
+                    setIsDeload(type === 'deload');
+                    return;
+                }
+                const days = result.sessions.map(toWorkoutDay);
+                setPlan(days);
+                setIsDeload(result.isDeload);
+                setExpandedDays((prev) => {
+                    if (Object.keys(prev).length > 0) return prev;
+                    const firstId = days[0]?.id;
+                    return firstId ? { [firstId]: true } : {};
+                });
+            } catch (e) {
+                console.error('Failed to load microcycle plan', e);
+                if (!cancelled) setPlan([]);
+            } finally {
+                if (!cancelled) setLoading(false);
+            }
+        };
+
+        loadPlan();
+        return () => {
+            cancelled = true;
+        };
+    }, [mesocycleId, week, type]);
 
     // Override Confirm
     const [overrideAlertVisible, setOverrideAlertVisible] = useState(false);
@@ -276,61 +173,77 @@ export default function MicrocycleScreen() {
         setSwapModalVisible(true);
     };
 
-    const confirmSwap = (exercise: Exercise) => {
-        if (activeSwapSlot) {
-            setSwaps((prev) => ({ ...prev, [activeSwapSlot.id]: exercise.id }));
-            setSwapModalVisible(false);
-            setActiveSwapSlot(null);
+    /** Points a planned slot at another exercise, in SQLite first and then on screen. */
+    const changeSlotExercise = async (slot: ExerciseSlot, next: { id: string; name: string }) => {
+        try {
+            await programRepository.swapPlannedExercise(slot.plannedExerciseId, {
+                exerciseId: next.id,
+                name: next.name,
+            });
+            setPlan((prev) => prev.map((day) => ({
+                ...day,
+                exercises: day.exercises.map((item) =>
+                    item.plannedExerciseId === slot.plannedExerciseId
+                        ? { ...item, currentExerciseId: next.id }
+                        : item
+                ),
+            })));
+        } catch (e) {
+            console.error('Failed to save exercise swap', e);
+            Alert.alert(t('week.swap.failedTitle'), t('week.swap.failed'));
         }
     };
 
-    const undoSwap = (slotId: string) => {
-        setSwaps((prev) => {
-            const newState = { ...prev };
-            delete newState[slotId];
-            return newState;
-        });
+    const confirmSwap = async (exercise: Exercise) => {
+        if (!activeSwapSlot) return;
+        await changeSlotExercise(activeSwapSlot, exercise);
+        setSwapModalVisible(false);
+        setActiveSwapSlot(null);
     };
 
-    const getActiveExercise = (slot: ExerciseSlot): Exercise => {
-        const swappedId = swaps[slot.id];
-        if (swappedId) {
-            return slot.alternatives.find((a) => a.id === swappedId) || slot.primary;
-        }
-        return slot.primary;
+    const undoSwap = (slot: ExerciseSlot) => {
+        const original = catalog.get(slot.originalExerciseId);
+        if (!original) return;
+        return changeSlotExercise(slot, original);
     };
 
     const startWorkoutFlow = (day: WorkoutDay) => {
-        const draftExercises = day.exercises.map(slot => {
-            const activeEx = getActiveExercise(slot);
-            return {
-                id: activeEx.id,
-                name: activeEx.name,
-                description: activeEx.description,
-                prescription: slot.prescription,
-            };
-        });
-
         setDraft({
             title: day.focus,
             week: typeof week === 'string' ? week : '1',
             dayId: day.id,
             dayName: day.name,
             isDeload: isDeload,
-            exercises: draftExercises,
+            mesocycleId: typeof mesocycleId === 'string' ? mesocycleId : undefined,
+            plannedSessionId: day.plannedSessionId,
+            progressionModel: mesocycle?.progressionModel,
+            exercises: day.exercises.map((slot) => {
+                const exercise = activeExercise(slot);
+                return {
+                    key: slot.plannedExerciseId,
+                    id: exercise.id,
+                    name: exercise.name,
+                    description: exercise.description,
+                    prescription: slot.prescription,
+                    numSets: slot.numSets,
+                    targetReps: slot.targetReps,
+                    restSeconds: getRestSeconds(exercise.pattern, slot.targetReps),
+                    plannedExerciseId: slot.plannedExerciseId,
+                };
+            }),
         });
 
-        // Start Timer
-        const { reset, start } = useTimerStore.getState();
-        reset();
-        start();
+        // The session clock starts with the warm-up.
+        const timer = useTimerStore.getState();
+        timer.stop();
+        timer.start();
 
         router.push('/workout/warmup');
     };
 
-    const handleStartPress = (day: WorkoutDay, status: any) => {
+    /** Starts the day, asking first when it was already logged. */
+    const startOrConfirmRelog = (day: WorkoutDay, status: WorkoutDayStatusData | undefined) => {
         if (status) {
-            // Already completed or partial
             setPendingOverrideDay(day);
             setOverrideAlertVisible(true);
         } else {
@@ -338,15 +251,36 @@ export default function MicrocycleScreen() {
         }
     };
 
-    const displayTitle = typeof title === 'string' ? title : `Week ${week} Microcycle`;
-    const subtitle = "Open the planned workout. If equipment is taken, swap to an alternative.";
+    const handleStartPress = (day: WorkoutDay, status: WorkoutDayStatusData | undefined) => {
+        if (!activeDraft) {
+            startOrConfirmRelog(day, status);
+            return;
+        }
+
+        if (activeDraft.plannedSessionId === day.plannedSessionId) {
+            router.dismissTo('/(tabs)/workout');
+            return;
+        }
+
+        Alert.alert(
+            t('plan.resume.title'),
+            t('week.conflict.message', { day: localizeDayName(activeDraft.dayName, language) }),
+            [
+                { text: t('common.cancel'), style: 'cancel' },
+                { text: t('week.conflict.confirm'), style: 'destructive', onPress: () => startOrConfirmRelog(day, status) },
+            ]
+        );
+    };
+
+    const displayTitle = t(isDeload ? 'week.title.deload' : 'week.title.standard', { n: typeof week === 'string' ? week : '' });
+    const subtitle = t('week.subtitle');
 
     return (
         <AppScreen contentContainerStyle={styles.content}>
             <Stack.Screen
                 options={{
                     title: '',
-                    headerBackTitle: 'Plan',
+                    headerBackTitle: t('tabs.plan'),
                     headerStyle: { backgroundColor: colors.background },
                     headerTintColor: colors.text,
                 }}
@@ -357,22 +291,37 @@ export default function MicrocycleScreen() {
                 <Text style={styles.subtitle}>{subtitle}</Text>
             </View>
 
+            {loading && (
+                <View style={{ paddingVertical: spacing.xl, alignItems: 'center' }}>
+                    <ActivityIndicator size="large" color={colors.primary} />
+                </View>
+            )}
+
+            {!loading && plan.length === 0 && (
+                <Text style={styles.subtitle}>
+                    {t('week.empty')}
+                </Text>
+            )}
+
             {plan.map((day, dayIndex) => {
                 const isExpanded = !!expandedDays[day.id];
                 const statusData = dayStatuses[day.id];
                 const isCompleted = statusData?.status === 'completed';
                 const isPartial = statusData?.status === 'partial';
+                const isInProgress = activeDraft?.plannedSessionId === day.plannedSessionId;
 
                 // Sequential unlock: Day 1 always unlocked, Day N needs Day N-1 completed
                 const isLocked = dayIndex > 0
                     && dayStatuses[plan[dayIndex - 1].id]?.status !== 'completed';
 
                 // Dynamic Styles based on status
-                let headerStyle: any = [styles.dayHeader];
-                if (isExpanded) headerStyle.push(styles.dayHeaderActive);
-                if (isCompleted) headerStyle.push(styles.dayHeaderCompleted);
-                if (isPartial) headerStyle.push(styles.dayHeaderPartial);
-                if (isLocked) headerStyle.push(styles.dayHeaderLocked);
+                const headerStyle = [
+                    styles.dayHeader,
+                    isExpanded && styles.dayHeaderActive,
+                    isCompleted && styles.dayHeaderCompleted,
+                    isPartial && styles.dayHeaderPartial,
+                    isLocked && styles.dayHeaderLocked,
+                ];
 
                 return (
                     <View key={day.id} style={styles.dayContainer}>
@@ -387,19 +336,19 @@ export default function MicrocycleScreen() {
                                     </View>
                                 )}
                                 <View>
-                                    <Text style={[styles.dayTitle, isCompleted && { color: colors.textSecondary }, isLocked && { color: colors.textDim }]}>{day.name}</Text>
-                                    <Text style={[styles.dayFocus, isLocked && { color: colors.textDim }]}>{day.focus}</Text>
+                                    <Text style={[styles.dayTitle, isCompleted && { color: colors.textSecondary }, isLocked && { color: colors.textDim }]}>{localizeDayName(day.name, language)}</Text>
+                                    <Text style={[styles.dayFocus, isLocked && { color: colors.textDim }]}>{localizeTerm(day.focus, language)}</Text>
                                 </View>
                                 {isCompleted && (
                                     <View style={styles.statusBadgeCompleted}>
                                         <Ionicons name="checkmark-circle" size={14} color={colors.textSecondary} />
-                                        <Text style={styles.statusTextCompleted}>Done</Text>
+                                        <Text style={styles.statusTextCompleted}>{t('week.done')}</Text>
                                     </View>
                                 )}
                                 {isPartial && (
                                     <View style={styles.statusBadgePartial}>
                                         <Ionicons name="alert-circle" size={14} color={colors.warning} />
-                                        <Text style={styles.statusTextPartial}>Partial</Text>
+                                        <Text style={styles.statusTextPartial}>{t('week.partial')}</Text>
                                     </View>
                                 )}
                             </View>
@@ -413,28 +362,28 @@ export default function MicrocycleScreen() {
                         {isExpanded && (
                             <View style={[styles.exercisesList, (isCompleted || isPartial) && { opacity: 0.8 }, isLocked && { opacity: 0.45 }]}>
                                 {day.exercises.map((slot) => {
-                                    const activeEx = getActiveExercise(slot);
-                                    const isSwapped = !!swaps[slot.id];
+                                    const activeEx = activeExercise(slot);
+                                    const isSwapped = slot.currentExerciseId !== slot.originalExerciseId;
 
                                     return (
-                                        <Card key={slot.id} style={styles.exerciseCard}>
+                                        <Card key={slot.plannedExerciseId} style={styles.exerciseCard}>
                                             <View style={styles.exerciseRow}>
                                                 <ExerciseIllustration
-                                                    image={activeEx.image}
+                                                    exerciseId={activeEx.id}
                                                     group={activeEx.group || 'Upper'}
                                                     pattern={activeEx.pattern}
                                                     size={60}
                                                 />
                                                 <View style={styles.exerciseInfo}>
-                                                    <Text style={styles.exerciseName}>{activeEx.name}</Text>
-                                                    <Text style={styles.exerciseDesc}>{activeEx.description}</Text>
+                                                    <Text style={styles.exerciseName}>{localizeExerciseName(activeEx.name, language)}</Text>
+                                                    <Text style={styles.exerciseDesc}>{localizeDescription(activeEx.description, language)}</Text>
                                                     <View style={styles.prescriptionContainer}>
                                                         <Ionicons name="fitness-outline" size={14} color={colors.primary} />
-                                                        <Text style={styles.prescriptionText}>{slot.prescription}</Text>
+                                                        <Text style={styles.prescriptionText}>{localizePrescription(slot.prescription, language)}</Text>
                                                     </View>
                                                     {isSwapped && (
                                                         <View style={styles.badge}>
-                                                            <Text style={styles.badgeText}>Substituted</Text>
+                                                            <Text style={styles.badgeText}>{t('week.substituted')}</Text>
                                                         </View>
                                                     )}
                                                 </View>
@@ -442,12 +391,12 @@ export default function MicrocycleScreen() {
                                                 <View style={styles.actions}>
                                                     {isSwapped ? (
                                                         <Pressable
-                                                            onPress={() => undoSwap(slot.id)}
+                                                            onPress={() => undoSwap(slot)}
                                                             style={styles.undoButton}
                                                             disabled={isCompleted || isPartial || isLocked}
                                                         >
                                                             <Ionicons name="refresh" size={18} color={(isCompleted || isLocked) ? colors.textDim : colors.accent} />
-                                                            <Text style={[styles.undoText, (isCompleted || isLocked) && { color: colors.textDim }]}>Undo</Text>
+                                                            <Text style={[styles.undoText, (isCompleted || isLocked) && { color: colors.textDim }]}>{t('common.undo')}</Text>
                                                         </Pressable>
                                                     ) : (
                                                         <Pressable
@@ -466,7 +415,7 @@ export default function MicrocycleScreen() {
 
                                 {isLocked ? (
                                     <Button
-                                        title={`🔒  Complete Day ${dayIndex} First`}
+                                        title={t('week.completeFirst', { day: localizeDayName(plan[dayIndex - 1].name, language) })}
                                         onPress={() => { }}
                                         style={{ marginTop: spacing.m, opacity: 0.4 }}
                                         variant="secondary"
@@ -475,15 +424,16 @@ export default function MicrocycleScreen() {
                                 ) : (
                                     <>
                                         <Button
-                                            title={statusData ? (isCompleted ? "Completed" : "Incomplete") : "Start This Workout"}
+                                            title={isInProgress
+                                                ? t('week.resumeWorkout')
+                                                : statusData ? (isCompleted ? t('week.completed') : t('week.incomplete')) : t('week.start')}
                                             onPress={() => handleStartPress(day, statusData)}
-                                            style={{ marginTop: spacing.m, opacity: statusData ? 0.6 : 1 }}
-                                            variant={statusData ? 'secondary' : 'primary'}
-                                            disabled={false}
+                                            style={{ marginTop: spacing.m, opacity: statusData && !isInProgress ? 0.6 : 1 }}
+                                            variant={statusData && !isInProgress ? 'secondary' : 'primary'}
                                         />
-                                        {statusData && (
+                                        {statusData && !isInProgress && (
                                             <Text style={{ textAlign: 'center', marginTop: 8, ...typography.caption, color: colors.textDim }}>
-                                                Tap to re-log (Duplicate)
+                                                {t('week.relogHint')}
                                             </Text>
                                         )}
                                     </>
@@ -504,13 +454,18 @@ export default function MicrocycleScreen() {
                 <View style={styles.modalOverlay}>
                     <View style={styles.modalContent}>
                         <View style={styles.modalHeader}>
-                            <Text style={styles.modalTitle}>Swap Exercise</Text>
+                            <Text style={styles.modalTitle}>{t('week.swap.title')}</Text>
                             <Pressable onPress={() => setSwapModalVisible(false)}>
                                 <Ionicons name="close" size={24} color={colors.textSecondary} />
                             </Pressable>
                         </View>
                         <Text style={styles.modalSubtitle}>
-                            Alternatives for <Text style={{ fontWeight: '700' }}>{activeSwapSlot?.primary.name}</Text>
+                            {t('week.swap.alternativesFor')}
+                            <Text style={{ fontWeight: '700' }}>
+                                {activeSwapSlot
+                                    ? localizeExerciseName(catalog.get(activeSwapSlot.originalExerciseId)?.name ?? activeSwapSlot.plannedName, language)
+                                    : ''}
+                            </Text>
                         </Text>
 
                         {activeSwapSlot?.alternatives.map((alt) => (
@@ -519,19 +474,22 @@ export default function MicrocycleScreen() {
                                 style={styles.altOption}
                                 onPress={() => confirmSwap(alt)}
                             >
-                                <Text style={styles.altName}>{alt.name}</Text>
-                                <Text style={styles.altDesc}>{alt.description}</Text>
+                                <ExerciseIllustration exerciseId={alt.id} group={alt.group} pattern={alt.pattern} size={44} />
+                                <View style={styles.altInfo}>
+                                    <Text style={styles.altName}>{localizeExerciseName(alt.name, language)}</Text>
+                                    <Text style={styles.altDesc}>{localizeDescription(alt.description, language)}</Text>
+                                </View>
                             </Pressable>
                         ))}
                         {activeSwapSlot?.alternatives.length === 0 && (
                             <Text style={{ color: colors.textDim, fontStyle: 'italic', marginTop: spacing.m }}>
-                                No alternatives available.
+                                {t('week.swap.none')}
                             </Text>
                         )}
 
                         <View style={{ marginTop: spacing.l }}>
                             <Button
-                                title="Cancel"
+                                title={t('common.cancel')}
                                 variant="secondary"
                                 onPress={() => setSwapModalVisible(false)}
                             />
@@ -549,21 +507,22 @@ export default function MicrocycleScreen() {
             >
                 <View style={[styles.modalOverlay, { justifyContent: 'center', padding: spacing.xl }]}>
                     <View style={[styles.modalContent, { minHeight: undefined, borderRadius: borderRadius.l }]}>
-                        <Text style={styles.modalTitle}>Re-log Workout?</Text>
+                        <Text style={styles.modalTitle}>{t('week.relog.title')}</Text>
                         <Text style={{ ...typography.body, color: colors.textSecondary, marginVertical: spacing.m }}>
-                            This workout is already marked as {dayStatuses[pendingOverrideDay?.id || '']?.status}.
-                            Starting it again will create a NEW session log.
+                            {dayStatuses[pendingOverrideDay?.id || '']?.status === 'partial'
+                                ? t('week.relog.partial')
+                                : t('week.relog.completed')}
                         </Text>
                         <View style={{ gap: spacing.m }}>
                             <Button
-                                title="Yes, Start New Session"
+                                title={t('week.relog.confirm')}
                                 onPress={() => {
                                     setOverrideAlertVisible(false);
                                     if (pendingOverrideDay) startWorkoutFlow(pendingOverrideDay);
                                 }}
                             />
                             <Button
-                                title="Cancel"
+                                title={t('common.cancel')}
                                 variant="secondary"
                                 onPress={() => setOverrideAlertVisible(false)}
                             />
@@ -576,7 +535,6 @@ export default function MicrocycleScreen() {
 }
 
 const styles = StyleSheet.create({
-    container: { flex: 1, backgroundColor: colors.background },
     content: { padding: spacing.l },
     headerContainer: { marginBottom: spacing.l },
     title: { ...typography.h2, color: colors.text, marginBottom: spacing.xs },
@@ -690,6 +648,9 @@ const styles = StyleSheet.create({
     modalTitle: { ...typography.h2, color: colors.text },
     modalSubtitle: { ...typography.body, color: colors.textSecondary, marginBottom: spacing.l },
     altOption: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: spacing.m,
         padding: spacing.m,
         backgroundColor: colors.background,
         borderRadius: borderRadius.m,
@@ -697,6 +658,7 @@ const styles = StyleSheet.create({
         borderWidth: 1,
         borderColor: colors.border,
     },
+    altInfo: { flex: 1 },
     altName: { ...typography.bodyBold, color: colors.text },
     altDesc: { ...typography.caption, color: colors.textDim },
 

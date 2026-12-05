@@ -41,14 +41,14 @@ app-example
 # generated native folders
 /ios
 /android
-__mocks__/
 
 # Ignore local agent configurations
 .agent/
 
 # local artifacts
 *.bundle
+*.tar
+TreeStructureofProject.txt
 
 # tests 
 .tmp-test/
-__tests__/

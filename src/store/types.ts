@@ -15,19 +15,26 @@ export interface MetricEntry {
 
 export type Focus = 'Hypertrophy' | 'Strength' | 'Peaking';
 
+export type SplitStrategy = 'Full Body' | 'Upper/Lower' | 'PPL';
+export type ProgressionModel = 'Linear' | 'Double Progression' | 'RPE Stop';
+export type VolumePreset = 'Hypertrophy' | 'Strength';
+
 export interface Mesocycle {
     id: string;
     name: string;
-    weeks: number; // 4-8
+    /** Work weeks only. Calendar always adds one mandatory deload week. */
+    weeks: number;
     focus: Focus;
-    progressionModel: 'Linear' | 'Double Progression' | 'RPE Stop';
-    splitId?: string; // ID of the split template used
-    splitStrategy: 'Full Body' | 'Upper/Lower' | 'PPL';
-    sessionsPerWeek: number; // 3-7
-    volumePreset: 'Hypertrophy' | 'Strength';
-    // autoDeload removed - always true now
-    volumeRamp: boolean; // Simple mock
-    exercises?: string[]; // Array of exercise IDs
+    progressionModel: ProgressionModel;
+    splitId?: string;
+    splitStrategy: SplitStrategy;
+    sessionsPerWeek: number;
+    volumePreset: VolumePreset;
+    /** Add sets through the block instead of repeating week 1. */
+    volumeRamp: boolean;
+    /** Reps in reserve in the last work week; earlier weeks start easier. */
+    targetRir: number;
+    exercises?: string[];
 }
 
 export interface Macrocycle {

@@ -1,0 +1,101 @@
+# EarnBurn Project 🏋️‍♂️
+
+**EarnBurn** is a React Native mobile application built with Expo, designed for advanced workout programming and tracking. It focuses on periodization and seamless workout execution.
+
+## 📱 About the App
+
+While built with web-standard technologies (React, TypeScript), this is a **native mobile application** (iOS/Android).
+
+### Key Features
+
+#### 1. Workout Planning (Periodization)
+-   **Macrocycles & Mesocycles**: Create long-term training blocks tailored to specific goals (e.g., Hypertrophy, Strength).
+-   **Microcycles (Weekly Plans)**: Detailed weekly views (Day A, Day B, etc.) with specific focuses.
+-   **Exercise Library**: Comprehensive database of exercises categorized by muscle group and pattern.
+
+#### 2. Smart Execution
+-   **Draft System**: customize your daily workout before starting.
+-   **Smart Swaps**: specific equipment busy? Swap exercises for valid alternatives directly from the plan.
+-   **Active Session**: "Start" a workout to carry your plan into a live logging session with rest timers and set tracking.
+
+#### 3. Offline-First
+-   Local database using SQLite ensures your data is always available, even without an internet connection.
+
+## 🛠 Tech Stack
+
+-   **Framework**: [React Native](https://reactnative.dev/) + [Expo SDK 54](https://expo.dev/)
+-   **Routing**: [Expo Router](https://docs.expo.dev/router/introduction/) (File-based routing)
+-   **State Management**: [Zustand](https://github.com/pmndrs/zustand)
+-   **Database**: [Expo SQLite](https://docs.expo.dev/versions/latest/sdk/sqlite/) + [Drizzle ORM](https://orm.drizzle.team/)
+-   **Styling**: Custom theme system (StyleSheet)
+-   **Language**: [TypeScript](https://www.typescriptlang.org/)
+
+## 🚀 Getting Started
+
+1.  **Install Dependencies**
+    ```bash
+    npm install
+    ```
+
+2.  **Start the App**
+    ```bash
+    npx expo start
+    ```
+
+3.  **Run on Device/Simulator**
+    -   Press `i` for iOS Simulator.
+    -   Press `a` for Android Emulator.
+    -   Scan the QR code with the Expo Go app on your physical device.
+
+## 🤝 Contributor Onboarding
+
+If you are new to the project, follow the first-week contributor plan:
+
+- [`docs/FIRST_WEEK_CONTRIBUTOR_PLAN.md`](docs/FIRST_WEEK_CONTRIBUTOR_PLAN.md)
+
+This guide provides a day-by-day learning path, low-risk starter tickets, and a definition of done for your first week.
+
+### Node version
+
+Use Node 22 or 24 LTS. On Node 26 the Expo CLI of SDK 54 cannot download
+Expo Go (`TypeError: fetch failed`: its bundled undici 6 is incompatible with
+Node's newer built-in fetch). If you stay on a newer Node, install Expo Go on
+the emulator once by hand and the CLI will reuse it:
+
+```bash
+curl -fLO https://github.com/expo/expo-go-releases/releases/download/Expo-Go-54.0.8/Expo-Go-54.0.8.apk
+adb install -r Expo-Go-54.0.8.apk
+```
+
+## ✅ Checks
+
+```bash
+npm run typecheck   # TypeScript
+npm run lint        # ESLint
+npm test            # planner, analytics and the SQLite data layer (node:test)
+npm run test:ui     # component tests (Jest, files in __tests__/)
+```
+
+`npm test` runs the repositories and migrations against a real SQLite engine
+(Node's built-in `node:sqlite`, Node 22.16 or newer); see `tests/helpers/sqlite.js`.
+
+## 📂 Project Structure
+
+-   `app/`: Application screens and routes (Expo Router).
+-   `src/components/`: Reusable UI components.
+-   `src/store/`: Zustand state stores (User, Program, Workout Draft).
+-   `src/db/`: Database schema and client configuration.
+-   `src/repositories/`: Data access layer.
+-   `src/services/`: Plan generation and analytics (pure logic).
+-   `src/training/`: Rest times, progression hints, set validation.
+-   `src/theme/`: Design tokens (Colors, Typography, Spacing).
+-   `src/i18n/`: Interface texts in English (`en.ts`) and Spanish (`es.ts`); add every new text to both. Plan content stored in English (exercise names, day names, prescriptions) is translated when shown, in `content.ts`. The language is picked in Profile.
+-   `drizzle/`: SQL migrations, applied on startup. Add new ones to `meta/_journal.json` and `migrations.js`.
+-   `docs/planning-consistency.md`: Rules the plan generator follows.
+
+---
+*Built with Expo & Google Antigravity AI & Google Gemini 3 & OpenAI ChatGPT 5.2 & A Human & much ❤️*
+
+## License
+MIT. See LICENSE.
+

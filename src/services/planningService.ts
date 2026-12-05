@@ -1,10 +1,29 @@
-import { Mesocycle } from '../store/types';
+import { Mesocycle, SplitStrategy } from '../store/types';
 
-// Types for internal planning
+export const DELOAD_EXTRA_WEEKS = 1;
+export const DEFAULT_TARGET_RIR = 2;
+
+/** Effort the first work week starts at; later weeks walk down to the target. */
+const START_RIR = 3;
+const DELOAD_RIR = 4;
+const MAX_MAIN_SETS = 6;
+const MAX_ACCESSORY_SETS = 4;
+
+export interface ExerciseRef {
+    id: string;
+    name: string;
+    description: string;
+    group: string;
+    pattern: string;
+    /** Prime mover first. Optional so partial catalogs still plan. */
+    primaryMuscles?: string[];
+}
+
 export interface SplitDay {
     dayIndex: number;
     name: string;
     bodyParts: string;
+    focus: string;
 }
 
 export interface SplitTemplate {
@@ -14,71 +33,467 @@ export interface SplitTemplate {
     days: SplitDay[];
 }
 
-// Hardcoded splits for seeding/fallback
-export const DEFAULT_SPLIT: SplitTemplate = {
-    id: 'ppl_6',
-    name: 'Push Pull Legs (6 Day)',
-    daysPerWeek: 6,
-    days: [
-        { dayIndex: 0, name: 'Push A', bodyParts: 'Chest, Shoulders, Triceps' },
-        { dayIndex: 1, name: 'Pull A', bodyParts: 'Back, Biceps, Rear Delt' },
-        { dayIndex: 2, name: 'Legs A', bodyParts: 'Quads, Hamstrings, Calves' },
-        { dayIndex: 3, name: 'Push B', bodyParts: 'Chest, Shoulders, Triceps' },
-        { dayIndex: 4, name: 'Pull B', bodyParts: 'Back, Biceps, Rear Delt' },
-        { dayIndex: 5, name: 'Legs B', bodyParts: 'Quads, Hamstrings, Calves' },
-    ]
-};
+export interface WeekScheme {
+    isDeload: boolean;
+    rir: number;
+    targetRpe: number;
+    /** Sets added to main lifts on top of the base volume. */
+    mainRamp: number;
+    /** Sets added to accessories on top of the base volume. */
+    accessoryRamp: number;
+}
 
-export const PlanningService = {
-    /**
-     * Generates Microcycle structures for a Mesocycle.
-     * Handles auto-deload logic.
-     */
-    generateMicrocycles: (meso: Mesocycle) => {
-        const micros = [];
-        // Generate N + 1 weeks (Work weeks + 1 Deload)
-        const totalWeeks = meso.weeks + 1;
+export interface PlannedExerciseDraft {
+    order: number;
+    exerciseId: string;
+    originalExerciseId: string;
+    name: string;
+    description: string;
+    targetRpe?: number;
+    numSets: number;
+    targetReps: string;
+    prescription: string;
+}
 
-        for (let i = 0; i < totalWeeks; i++) {
-            const isDeload = i === totalWeeks - 1; // Last week is ALWAYS deload
+export interface PlannedSessionDraft {
+    dayOfWeek: number;
+    name: string;
+    focus: string;
+    exercises: PlannedExerciseDraft[];
+}
 
-            micros.push({
-                order: i,
-                isDeload
-            });
-        }
-        return micros;
-    },
+export interface PlannedMicrocycleDraft {
+    order: number;
+    isDeload: boolean;
+    sessions: PlannedSessionDraft[];
+}
 
-    /**
-     * Generates Planned Sessions for a Microcycle based on the Split.
-     * Applies Deload adjustments if needed.
-     */
-    generateSessionsForMicrocycle: (microId: string, isDeload: boolean, split: SplitTemplate) => {
-        const sessions = split.days.map(day => {
-            // In a real app, we would select exercises here.
-            // For this phase, we just create the shell "PlannedSession".
-            return {
-                microcycleId: microId,
-                dayOfWeek: day.dayIndex,
-                name: day.name + (isDeload ? ' (Deload)' : ''),
-                // We could store bodyParts or other metadata if schema supported it
-            };
-        });
-        return sessions;
-    },
+type PlanMesocycle = Pick<Mesocycle, 'weeks' | 'splitStrategy' | 'sessionsPerWeek' | 'volumePreset' | 'volumeRamp'>
+    & Partial<Pick<Mesocycle, 'targetRir' | 'exercises'>>;
 
-    /**
-     * Applies deload rules to a set scheme (future use).
-     * Strategy: Reduce Sets by 50% or Intensity by 10%.
-     */
-    applyDeloadToScheme: (scheme: { numSets: number, targetRpe?: number }) => {
-        // Example logic
+// --- Calendar ---
+
+export function getCalendarWeekCount(workWeeks: number): number {
+    return workWeeks + DELOAD_EXTRA_WEEKS;
+}
+
+export function isDeloadWeekIndex(workWeeks: number, weekIndex: number): boolean {
+    return weekIndex === workWeeks;
+}
+
+// --- Split ---
+
+function normalizeSplit(strategy: string): SplitStrategy {
+    if (strategy === 'Upper/Lower') return 'Upper/Lower';
+    if (strategy === 'PPL' || strategy === 'Push/Pull/Legs') return 'PPL';
+    return 'Full Body';
+}
+
+/** Repeats a cycle of focuses over the week: Push A, Pull A, Legs A, Push B… */
+function cycleDays(
+    cycle: { name: string; bodyParts: string; focus: string }[],
+    count: number
+): SplitDay[] {
+    return Array.from({ length: count }, (_, i) => {
+        const item = cycle[i % cycle.length];
+        const letter = String.fromCharCode(65 + Math.floor(i / cycle.length));
         return {
-            ...scheme,
-            numSets: Math.max(1, Math.floor(scheme.numSets * 0.5)), // 50% volume cut
-            // OR reduce RPE
-            targetRpe: scheme.targetRpe ? Math.max(5, scheme.targetRpe - 2) : undefined
+            dayIndex: i,
+            name: `${item.name} ${letter}`,
+            bodyParts: item.bodyParts,
+            focus: item.focus,
+        };
+    });
+}
+
+export function getSplitTemplate(meso: Pick<Mesocycle, 'splitStrategy' | 'sessionsPerWeek'>): SplitTemplate {
+    const n = Math.max(3, Math.min(7, meso.sessionsPerWeek || 5));
+    const strategy = normalizeSplit(meso.splitStrategy);
+
+    if (strategy === 'PPL') {
+        return {
+            id: 'ppl',
+            name: 'Push Pull Legs',
+            daysPerWeek: n,
+            days: cycleDays([
+                { name: 'Push', bodyParts: 'Chest, Shoulders, Triceps', focus: 'Push' },
+                { name: 'Pull', bodyParts: 'Back, Biceps, Rear Delt', focus: 'Pull' },
+                { name: 'Legs', bodyParts: 'Quads, Hamstrings, Calves', focus: 'Legs' },
+            ], n),
         };
     }
+
+    if (strategy === 'Upper/Lower') {
+        return {
+            id: 'ul',
+            name: 'Upper / Lower',
+            daysPerWeek: n,
+            days: cycleDays([
+                { name: 'Upper', bodyParts: 'Chest, Back, Shoulders, Arms', focus: 'Upper' },
+                { name: 'Lower', bodyParts: 'Quads, Hamstrings, Glutes, Calves', focus: 'Lower' },
+            ], n),
+        };
+    }
+
+    return {
+        id: 'fb',
+        name: 'Full Body',
+        daysPerWeek: n,
+        days: Array.from({ length: n }, (_, i) => ({
+            dayIndex: i,
+            name: `Day ${i + 1}`,
+            bodyParts: 'Full Body',
+            focus: 'Full Body',
+        })),
+    };
+}
+
+// --- Weekly progression ---
+
+function clampRir(value: number | undefined): number {
+    if (value === undefined || !Number.isFinite(value)) return DEFAULT_TARGET_RIR;
+    return Math.max(0, Math.min(4, Math.round(value)));
+}
+
+/**
+ * Effort and volume for one calendar week.
+ *
+ * RIR walks from START_RIR down to the mesocycle target, which is reached in
+ * the last work week. With volume ramp on, main lifts gain a set in the second
+ * half of the block and accessories in its last third. The deload ignores
+ * both and backs off.
+ */
+export function getWeekScheme(
+    meso: Pick<PlanMesocycle, 'weeks' | 'volumeRamp' | 'targetRir'>,
+    weekIndex: number
+): WeekScheme {
+    if (isDeloadWeekIndex(meso.weeks, weekIndex)) {
+        return { isDeload: true, rir: DELOAD_RIR, targetRpe: 10 - DELOAD_RIR, mainRamp: 0, accessoryRamp: 0 };
+    }
+
+    const target = clampRir(meso.targetRir);
+    const start = Math.max(target, START_RIR);
+    const progress = meso.weeks <= 1 ? 1 : Math.min(1, weekIndex / (meso.weeks - 1));
+    const rir = Math.round(start + (target - start) * progress);
+
+    const weeks = Math.max(1, meso.weeks);
+    const inSecondHalf = Math.floor((weekIndex * 2) / weeks) >= 1;
+    const inLastThird = Math.floor((weekIndex * 3) / weeks) >= 2;
+
+    return {
+        isDeload: false,
+        rir,
+        targetRpe: 10 - rir,
+        mainRamp: meso.volumeRamp && inSecondHalf ? 1 : 0,
+        accessoryRamp: meso.volumeRamp && inLastThird ? 1 : 0,
+    };
+}
+
+/** Sets per exercise in week 1, from how often that kind of day comes round. */
+function baseSets(sessionsOfFocusPerWeek: number): number {
+    if (sessionsOfFocusPerWeek <= 1) return 4;
+    if (sessionsOfFocusPerWeek <= 3) return 3;
+    return 2;
+}
+
+function applyDeloadToScheme(scheme: { numSets: number; targetRpe?: number }) {
+    return {
+        ...scheme,
+        numSets: Math.max(1, Math.floor(scheme.numSets * 0.5)),
+        targetRpe: scheme.targetRpe ? Math.max(5, scheme.targetRpe - 2) : undefined,
+    };
+}
+
+// --- Exercise selection ---
+
+type Predicate = (exercise: ExerciseRef) => boolean;
+
+const CHEST = ['Chest', 'Upper Chest', 'Lower Chest'];
+const COMPOUND_PATTERNS = ['Push', 'Pull', 'Squat', 'Hinge', 'Lunge'];
+
+function muscleFamily(muscle: string): string {
+    return CHEST.includes(muscle) ? 'Chest' : muscle;
+}
+
+function muscles(exercise: ExerciseRef): string[] {
+    return (exercise.primaryMuscles ?? []).map(muscleFamily);
+}
+
+function prime(exercise: ExerciseRef): string {
+    return muscles(exercise)[0] ?? '';
+}
+
+/** Multi-joint lift. Exercises without muscle data count on pattern alone. */
+function isCompound(exercise: ExerciseRef): boolean {
+    if (!COMPOUND_PATTERNS.includes(exercise.pattern)) return false;
+    // Face pulls and the like share the Pull pattern but train like an isolation.
+    if (prime(exercise) === 'Rear Delts') return false;
+    const count = muscles(exercise).length;
+    return count === 0 || count >= 2;
+}
+
+const isUpper: Predicate = (e) => e.group === 'Upper';
+const isLower: Predicate = (e) => e.group === 'Lower';
+const hasNoMuscleData: Predicate = (e) => muscles(e).length === 0;
+
+const pushCompound: Predicate = (e) => isUpper(e) && e.pattern === 'Push' && isCompound(e);
+const chestPress: Predicate = (e) => pushCompound(e) && prime(e) === 'Chest';
+const shoulderPress: Predicate = (e) => pushCompound(e) && prime(e) === 'Shoulders';
+const pullCompound: Predicate = (e) => isUpper(e) && e.pattern === 'Pull' && isCompound(e);
+/** Lat-led pulls: pull-ups, pulldowns. */
+const latPull: Predicate = (e) => pullCompound(e) && prime(e) === 'Lats';
+/** Upper-back-led pulls: rows. */
+const rowPull: Predicate = (e) => pullCompound(e) && prime(e) === 'Upper Back';
+
+const chestFly: Predicate = (e) => isUpper(e) && prime(e) === 'Chest' && !isCompound(e);
+const rearDelts: Predicate = (e) => isUpper(e) && prime(e) === 'Rear Delts';
+const sideDelts: Predicate = (e) => isUpper(e) && prime(e) === 'Side Delts';
+const triceps: Predicate = (e) => isUpper(e) && e.pattern === 'Isolation' && prime(e) === 'Triceps';
+const biceps: Predicate = (e) =>
+    isUpper(e) && e.pattern === 'Isolation' && (prime(e) === 'Biceps' || prime(e) === 'Brachialis');
+const latIsolation: Predicate = (e) => isUpper(e) && e.pattern === 'Isolation' && prime(e) === 'Lats';
+/** Stand-in for the upper accessory slots when the catalog carries no muscle data. */
+const upperIsolationUnlabelled: Predicate = (e) =>
+    isUpper(e) && e.pattern === 'Isolation' && hasNoMuscleData(e);
+
+const isUnilateral: Predicate = (e) => e.pattern === 'Lunge' || /split squat|lunge/i.test(e.name);
+const squatPattern: Predicate = (e) => isLower(e) && e.pattern === 'Squat';
+const bilateralSquat: Predicate = (e) => squatPattern(e) && !isUnilateral(e);
+const hinge: Predicate = (e) => isLower(e) && e.pattern === 'Hinge';
+const singleLeg: Predicate = (e) => isLower(e) && isUnilateral(e);
+const quadIsolation: Predicate = (e) => isLower(e) && e.pattern === 'Isolation' && prime(e) === 'Quadriceps';
+const hamIsolation: Predicate = (e) => isLower(e) && e.pattern === 'Isolation' && prime(e) === 'Hamstrings';
+const calves: Predicate = (e) => isLower(e) && prime(e) === 'Calves';
+const lowerIsolationUnlabelled: Predicate = (e) =>
+    isLower(e) && e.pattern === 'Isolation' && hasNoMuscleData(e);
+const core: Predicate = (e) => e.group === 'Core';
+
+interface Slot {
+    /** Main lifts set the session's volume and always get filled. */
+    role: 'main' | 'accessory';
+    /** What fits the slot, best first. */
+    options: Predicate[];
+    /** Start from a different option each time the focus comes round. */
+    rotate?: boolean;
+}
+
+const main = (...options: Predicate[]): Slot => ({ role: 'main', options });
+const accessory = (...options: Predicate[]): Slot => ({ role: 'accessory', options });
+const rotating = (slot: Slot): Slot => ({ ...slot, rotate: true });
+
+const LEG_SLOTS: Slot[] = [
+    main(bilateralSquat, squatPattern),
+    main(hinge),
+    rotating(accessory(singleLeg, quadIsolation, lowerIsolationUnlabelled)),
+    accessory(hamIsolation),
+    accessory(calves),
+    accessory(core),
+];
+
+const SESSION_SLOTS: Record<string, Slot[]> = {
+    Push: [
+        main(chestPress, pushCompound),
+        main(shoulderPress, pushCompound),
+        accessory(chestFly, pushCompound),
+        accessory(sideDelts, upperIsolationUnlabelled),
+        accessory(triceps),
+    ],
+    Pull: [
+        main(latPull, pullCompound),
+        main(rowPull, pullCompound),
+        accessory(rearDelts),
+        accessory(biceps, upperIsolationUnlabelled),
+        accessory(latIsolation),
+    ],
+    Legs: LEG_SLOTS,
+    Lower: LEG_SLOTS,
+    Upper: [
+        main(chestPress, pushCompound),
+        main(latPull, pullCompound),
+        main(shoulderPress, pushCompound),
+        main(rowPull, pullCompound),
+        rotating(accessory(sideDelts, rearDelts, upperIsolationUnlabelled)),
+        rotating(accessory(biceps, triceps)),
+    ],
+    'Full Body': [
+        rotating(main(squatPattern, hinge)),
+        main(pushCompound),
+        main(pullCompound),
+        rotating(accessory(sideDelts, biceps, triceps, rearDelts, upperIsolationUnlabelled)),
+        rotating(accessory(hamIsolation, quadIsolation, calves, lowerIsolationUnlabelled)),
+        accessory(core),
+    ],
+};
+
+/**
+ * Picks an exercise for a slot. `variant` counts how many earlier days in the
+ * week share this focus, so the A and B days of a split differ.
+ */
+function pickForSlot(
+    slot: Slot,
+    pool: ExerciseRef[],
+    variant: number,
+    used: Set<string>
+): ExerciseRef | undefined {
+    const optionCount = slot.options.length;
+    const offset = slot.rotate ? variant % optionCount : 0;
+    // A rotating slot only returns to the same option every `optionCount`
+    // visits, so that is when it should move on to the next exercise.
+    const turn = slot.rotate ? Math.floor(variant / optionCount) : variant;
+
+    for (let i = 0; i < optionCount; i++) {
+        const fits = slot.options[(offset + i) % optionCount];
+        const matches = pool.filter((exercise) => fits(exercise) && !used.has(exercise.id));
+        if (matches.length > 0) return matches[turn % matches.length];
+    }
+    return undefined;
+}
+
+function repsFor(slot: Slot, exercise: ExerciseRef, volumePreset: Mesocycle['volumePreset']): string {
+    if (slot.role === 'main') return volumePreset === 'Strength' ? '4-6' : '8-12';
+    if (isCompound(exercise)) return '8-12';
+    return volumePreset === 'Strength' ? '8-12' : '10-15';
+}
+
+function setsFor(
+    slot: Slot,
+    meso: PlanMesocycle,
+    scheme: WeekScheme,
+    sessionsOfFocusPerWeek: number
+): number {
+    const base = baseSets(sessionsOfFocusPerWeek);
+    const weekOne = slot.role === 'main'
+        ? base + (meso.volumePreset === 'Strength' ? 1 : 0)
+        : Math.max(2, base - 1);
+
+    if (scheme.isDeload) return applyDeloadToScheme({ numSets: weekOne }).numSets;
+    return slot.role === 'main'
+        ? Math.min(MAX_MAIN_SETS, weekOne + scheme.mainRamp)
+        : Math.min(MAX_ACCESSORY_SETS, weekOne + scheme.accessoryRamp);
+}
+
+function buildSessionExercises(
+    day: SplitDay,
+    variant: number,
+    sessionsOfFocusPerWeek: number,
+    catalog: ExerciseRef[],
+    meso: PlanMesocycle,
+    scheme: WeekScheme
+): PlannedExerciseDraft[] {
+    const selectedIds = meso.exercises ?? [];
+    const selected = selectedIds.length > 0
+        ? catalog.filter((exercise) => selectedIds.includes(exercise.id))
+        : catalog;
+    const slots = SESSION_SLOTS[day.focus] ?? SESSION_SLOTS['Full Body'];
+    const used = new Set<string>();
+    const exercises: PlannedExerciseDraft[] = [];
+
+    for (const slot of slots) {
+        // Accessories respect the user's selection; a main lift is too
+        // important to drop, so it may come from the rest of the catalog.
+        const picked = pickForSlot(slot, selected, variant, used)
+            ?? (slot.role === 'main' ? pickForSlot(slot, catalog, variant, used) : undefined);
+        if (!picked) continue;
+        used.add(picked.id);
+
+        const numSets = setsFor(slot, meso, scheme, sessionsOfFocusPerWeek);
+        const targetReps = repsFor(slot, picked, meso.volumePreset);
+
+        exercises.push({
+            order: exercises.length,
+            exerciseId: picked.id,
+            originalExerciseId: picked.id,
+            name: picked.name,
+            description: picked.description,
+            targetRpe: scheme.targetRpe,
+            numSets,
+            targetReps,
+            prescription: `${numSets} sets • ${targetReps} reps @ ${scheme.rir} RIR`,
+        });
+    }
+
+    return exercises;
+}
+
+/**
+ * Substitutes for a planned exercise, closest first. Candidates must train at
+ * least one of the same prime movers, so a curl is never offered for a raise.
+ */
+function findAlternatives<T extends ExerciseRef>(pool: T[], primary: ExerciseRef, limit = 4): T[] {
+    const primaryMuscles = muscles(primary);
+
+    const scored = pool
+        .filter((exercise) => exercise.id !== primary.id)
+        .filter((exercise) => exercise.group === primary.group || primary.group === 'Full Body')
+        .map((exercise, index) => {
+            const samePattern = exercise.pattern === primary.pattern;
+            const overlap = muscles(exercise).filter((muscle) => primaryMuscles.includes(muscle)).length;
+            const samePrime = primaryMuscles.length > 0 && prime(exercise) === primaryMuscles[0];
+            const comparable = primaryMuscles.length > 0 && muscles(exercise).length > 0;
+            // Without muscle data on either side, pattern is all there is to go on.
+            const eligible = comparable ? overlap > 0 : samePattern;
+            return {
+                exercise,
+                index,
+                eligible,
+                score: (samePattern ? 2 : 0) + (samePrime ? 2 : 0) + overlap,
+            };
+        })
+        .filter((candidate) => candidate.eligible);
+
+    return scored
+        .sort((a, b) => b.score - a.score || a.index - b.index)
+        .slice(0, limit)
+        .map((candidate) => candidate.exercise);
+}
+
+export const PlanningService = {
+    getCalendarWeekCount,
+    isDeloadWeekIndex,
+    getSplitTemplate,
+    getWeekScheme,
+    findAlternatives,
+    applyDeloadToScheme,
+
+    generateMicrocycles: (meso: Pick<Mesocycle, 'weeks'>) => {
+        const totalWeeks = getCalendarWeekCount(meso.weeks);
+        return Array.from({ length: totalWeeks }, (_, order) => ({
+            order,
+            isDeload: isDeloadWeekIndex(meso.weeks, order),
+        }));
+    },
+
+    buildPersistedPlan: (meso: PlanMesocycle, catalog: ExerciseRef[]): PlannedMicrocycleDraft[] => {
+        const split = getSplitTemplate(meso);
+
+        const sessionsPerFocus = new Map<string, number>();
+        const variants = split.days.map((day) => {
+            const variant = sessionsPerFocus.get(day.focus) ?? 0;
+            sessionsPerFocus.set(day.focus, variant + 1);
+            return variant;
+        });
+
+        return PlanningService.generateMicrocycles(meso).map((micro) => {
+            const scheme = getWeekScheme(meso, micro.order);
+            const sessions = split.days.map((day, index) => ({
+                dayOfWeek: day.dayIndex,
+                name: day.name + (micro.isDeload ? ' (Deload)' : ''),
+                focus: day.focus,
+                exercises: buildSessionExercises(
+                    day,
+                    variants[index],
+                    sessionsPerFocus.get(day.focus) ?? 1,
+                    catalog,
+                    meso,
+                    scheme
+                ),
+            }));
+
+            return {
+                order: micro.order,
+                isDeload: micro.isDeload,
+                sessions,
+            };
+        });
+    },
 };

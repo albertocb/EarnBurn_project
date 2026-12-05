@@ -1,358 +1,430 @@
 import { Ionicons } from '@expo/vector-icons';
+import * as Haptics from 'expo-haptics';
 import { useRouter } from 'expo-router';
-import React, { useEffect, useState } from 'react';
-import { Alert, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { Alert, Keyboard, Pressable, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { AppScreen } from '../../src/components/AppScreen';
 import { Button } from '../../src/components/common/Button';
-import { WARMUP_MS } from '../../src/constants/timer';
-import { workoutDayStatusRepository } from '../../src/repositories/workoutDayStatusRepository';
+import { Card } from '../../src/components/common/Card';
+import { RestTimer } from '../../src/components/RestTimer';
 import { workoutRepository } from '../../src/repositories/workoutRepository';
 import { useTimerStore } from '../../src/store/timerStore';
-import { useWorkoutDraftStore } from '../../src/store/workoutDraftStore';
+import { useUserStore } from '../../src/store/userStore';
+import { DraftExercise, SetLog, useWorkoutDraftStore } from '../../src/store/workoutDraftStore';
+import { localizeDayName, localizeExerciseName, localizePrescription, localizeTerm } from '../../src/i18n/content';
+import { useT } from '../../src/i18n/useT';
 import { borderRadius, colors, spacing, typography } from '../../src/theme/theme';
+import { formatBodyweightLoad, getLoadKind, isBodyweightExercise } from '../../src/training/bodyweight';
+import { LastPerformance } from '../../src/training/lastPerformance';
+import { getProgressionHint } from '../../src/training/progression';
+import { isValidLoggedSet } from '../../src/training/setValidation';
+import { createId } from '../../src/utils/id';
+import { parseDecimal, parseWholeNumber } from '../../src/utils/number';
+import { displayToKg, formatWeight, weightUnit } from '../../src/utils/units';
 
-interface SetLog {
-    id: string;
+/** A set as it will be stored: weight in kilograms, whole reps. */
+interface ParsedSet {
+    weightKg: number;
     reps: number;
-    weight: number;
-    rpe?: number;
-    completed: boolean;
-    weightText?: string;
-    repsText?: string;
 }
-
-interface Exercise {
-    id: string;
-    name: string;
-    sets: SetLog[];
-    targetReps: string;
-    targetRPE?: number;
-    rest?: number; // seconds
-    prescription?: string;
-}
-
-// Mock Workout Data
-const MOCK_WORKOUT: Exercise[] = [
-    {
-        id: '1',
-        name: 'Barbell Squat',
-        targetReps: '6-8',
-        targetRPE: 8,
-        rest: 180,
-        sets: [
-            { id: 's1', reps: 8, weight: 100, completed: false },
-            { id: 's2', reps: 8, weight: 100, completed: false },
-            { id: 's3', reps: 8, weight: 100, completed: false },
-        ]
-    },
-    {
-        id: '2',
-        name: 'Bench Press',
-        targetReps: '8-10',
-        targetRPE: 8,
-        rest: 120,
-        sets: [
-            { id: 's4', reps: 10, weight: 80, completed: false },
-            { id: 's5', reps: 10, weight: 80, completed: false },
-        ]
-    }
-];
 
 export default function WorkoutScreen() {
     const router = useRouter();
-    const { draft, clearDraft } = useWorkoutDraftStore();
-    const [exercises, setExercises] = useState<Exercise[]>(MOCK_WORKOUT);
+    const draft = useWorkoutDraftStore((state) => state.draft);
+    const sets = useWorkoutDraftStore((state) => state.sets);
+    const updateSet = useWorkoutDraftStore((state) => state.updateSet);
+    const addSet = useWorkoutDraftStore((state) => state.addSet);
+    const removeSet = useWorkoutDraftStore((state) => state.removeSet);
+    const startRest = useWorkoutDraftStore((state) => state.startRest);
+    const clearDraft = useWorkoutDraftStore((state) => state.clearDraft);
+    const warmupEnded = useTimerStore((state) => state.warmupMs !== null);
+    const units = useUserStore((state) => state.profile.units);
+    const { t, language } = useT();
 
+    const [previous, setPrevious] = useState<Record<string, LastPerformance>>({});
+    /** `exerciseKey:index` of the row that was ticked without valid numbers. */
+    const [invalidSet, setInvalidSet] = useState<string | null>(null);
+    const [saving, setSaving] = useState(false);
+    const scrollRef = useRef<ScrollView>(null);
+
+    const unit = weightUnit(units);
+
+    // The tab stays mounted, so a new workout would open where the last one was left.
     useEffect(() => {
-        if (draft) {
-            const draftExercises: Exercise[] = draft.exercises.map(ex => ({
-                id: ex.id,
-                name: ex.name,
-                targetReps: '8-12', // Fallback
-                prescription: ex.prescription,
-                sets: [
-                    { id: `s-${ex.id}-1`, reps: 0, weight: 0, completed: false },
-                    { id: `s-${ex.id}-2`, reps: 0, weight: 0, completed: false },
-                    { id: `s-${ex.id}-3`, reps: 0, weight: 0, completed: false },
-                ]
-            }));
-            setExercises(draftExercises);
-        } else {
-            // Reset to empty when draft is cleared or null
-            setExercises([]);
-        }
+        scrollRef.current?.scrollTo({ y: 0, animated: false });
     }, [draft]);
 
-    const updateSet = (exerciseId: string, setId: string, updates: Partial<SetLog>) => {
-        setExercises(prev => prev.map(ex => {
-            if (ex.id !== exerciseId) return ex;
-            return {
-                ...ex,
-                sets: ex.sets.map(s => s.id === setId ? { ...s, ...updates } : s)
-            };
-        }));
-    };
-
-    const toggleSetCompletion = (exerciseId: string, setId: string) => {
-        setExercises(prev => prev.map(ex => {
-            if (ex.id !== exerciseId) return ex;
-            return {
-                ...ex,
-                sets: ex.sets.map(s => s.id === setId ? { ...s, completed: !s.completed } : s)
-            };
-        }));
-    };
-
-    const handleWeightChange = (exerciseId: string, setId: string, text: string) => {
-        // Parse weight
-        const normalizedText = text.replace(',', '.');
-        const weightVal = parseFloat(normalizedText);
-
-        const updates: Partial<SetLog> = { weightText: text };
-        if (!isNaN(weightVal)) {
-            updates.weight = weightVal;
+    // What was lifted last time, for the "Previous" column and one-tap repeats.
+    useEffect(() => {
+        if (!draft) {
+            setPrevious({});
+            return;
         }
-        updateSet(exerciseId, setId, updates);
+
+        let cancelled = false;
+        workoutRepository.getLastPerformance(draft.exercises.map((exercise) => exercise.name))
+            .then((result) => {
+                if (!cancelled) setPrevious(result);
+            })
+            .catch((e) => console.error('Failed to load previous performance', e));
+
+        return () => {
+            cancelled = true;
+        };
+    }, [draft]);
+
+    /**
+     * Reads a row, falling back to last session's numbers for anything left blank.
+     * A bodyweight row with no extra load stays blank, so it keeps showing "BW".
+     */
+    const resolveSet = (exercise: DraftExercise, index: number, log: SetLog) => {
+        const last = previous[exercise.name]?.sets[index];
+        const bodyweight = isBodyweightExercise(exercise.id);
+        const lastWeight = last && !(bodyweight && last.weight === 0) ? formatWeight(last.weight, units) : null;
+        const weightText = log.weight.trim() !== '' ? log.weight : lastWeight ?? (bodyweight ? '' : '0');
+        const repsText = log.reps.trim() !== '' ? log.reps : last ? String(last.reps) : '';
+        return { weightText, repsText };
     };
 
-    const handleRepsChange = (exerciseId: string, setId: string, text: string) => {
-        const repsVal = parseInt(text, 10);
-        const updates: Partial<SetLog> = { repsText: text };
-        if (!isNaN(repsVal)) {
-            updates.reps = repsVal;
-        }
-        updateSet(exerciseId, setId, updates);
+    /** For bodyweight exercises the weight is extra load, and blank means none. */
+    const parseSet = (weightText: string, repsText: string, bodyweight = false): ParsedSet | null => {
+        const weight = bodyweight && weightText.trim() === '' ? 0 : parseDecimal(weightText);
+        const reps = parseWholeNumber(repsText);
+        if (weight === null || reps === null) return null;
+
+        const weightKg = displayToKg(weight, units);
+        return isValidLoggedSet(weightKg, reps) ? { weightKg, reps } : null;
     };
 
-    const handleWeightBlur = (exerciseId: string, setId: string, currentText: string | undefined, currentWeight: number) => {
-        if (!currentText || currentText.trim() === '') {
-            updateSet(exerciseId, setId, { weight: 0, weightText: '' });
-        }
+    const editSet = (exercise: DraftExercise, index: number, patch: Partial<SetLog>) => {
+        updateSet(exercise.key, index, patch);
+        if (invalidSet === `${exercise.key}:${index}`) setInvalidSet(null);
     };
 
-    const handleRepsBlur = (exerciseId: string, setId: string, currentText: string | undefined, currentReps: number) => {
-        if (!currentText || currentText.trim() === '') {
-            updateSet(exerciseId, setId, { reps: 0, repsText: '' });
+    const toggleSet = (exercise: DraftExercise, index: number) => {
+        const log = sets[exercise.key]?.[index];
+        if (!log) return;
+
+        // Ticking a set ends typing: closes the keyboard and drops the cursor from the row.
+        Keyboard.dismiss();
+
+        if (log.completed) {
+            updateSet(exercise.key, index, { completed: false });
+            return;
         }
+
+        const { weightText, repsText } = resolveSet(exercise, index, log);
+        if (!parseSet(weightText, repsText, isBodyweightExercise(exercise.id))) {
+            setInvalidSet(`${exercise.key}:${index}`);
+            Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error).catch(() => { });
+            return;
+        }
+
+        setInvalidSet(null);
+        updateSet(exercise.key, index, { weight: weightText, reps: repsText, completed: true });
+        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => { });
+        startRest(exercise.restSeconds);
+    };
+
+    /** Ends the session on screen, whether it was saved or thrown away. */
+    const closeWorkout = () => {
+        useTimerStore.getState().stop();
+        clearDraft();
+    };
+
+    const confirmDiscard = () => {
+        Alert.alert(t('workout.discard.title'), t('workout.discard.message'), [
+            { text: t('common.keepGoing'), style: 'cancel' },
+            { text: t('workout.discard.confirm'), style: 'destructive', onPress: closeWorkout },
+        ]);
     };
 
     const handleFinishWorkout = async () => {
-        let savedOk = false;
-        try {
-            // Stop Timer & Get Duration
-            const { pause, getElapsedMs } = useTimerStore.getState();
-            pause();
+        if (!draft || saving) return;
 
-            // Exclude warm-up time from the saved duration
-            const totalElapsedMs = getElapsedMs();
-            const durationMs = Math.max(0, totalElapsedMs - WARMUP_MS);
-            const durationSeconds = Math.floor(durationMs / 1000);
+        const loggedSets: { exerciseIndex: number; exercise: DraftExercise; setIndex: number; set: ParsedSet }[] = [];
+        for (const [exerciseIndex, exercise] of draft.exercises.entries()) {
+            for (const [setIndex, log] of (sets[exercise.key] ?? []).entries()) {
+                if (!log.completed) continue;
 
-            const sessionId = Date.now().toString();
-            await workoutRepository.createSession({
-                id: sessionId,
-                date: new Date().toISOString(),
-                durationSeconds: durationSeconds,
-                durationMs: durationMs,
-            });
-
-            for (const ex of exercises) {
-                for (const [index, set] of ex.sets.entries()) {
-                    if (set.completed) {
-                        await workoutRepository.addSet({
-                            id: `${sessionId}-${ex.id}-${set.id}`,
-                            workoutSessionId: sessionId,
-                            exerciseName: ex.name,
-                            setOrder: index,
-                            weight: set.weight,
-                            reps: set.reps,
-                            rpe: set.rpe,
-                            isWarmup: false,
-                        });
-                    }
+                const parsed = parseSet(log.weight, log.reps, isBodyweightExercise(exercise.id));
+                if (!parsed) {
+                    setInvalidSet(`${exercise.key}:${setIndex}`);
+                    Alert.alert(
+                        t('workout.check.title'),
+                        t('workout.check.message', { set: setIndex + 1, exercise: localizeExerciseName(exercise.name, language) })
+                    );
+                    return;
                 }
+                loggedSets.push({ exerciseIndex, exercise, setIndex, set: parsed });
             }
-            savedOk = true;
-
-        } catch (e) {
-            console.error('Failed to save workout', e);
-            Alert.alert('Save Failed', 'Could not save workout session. Check logs.');
         }
 
-        if (savedOk) {
-            // Status Tracking Logic
-            if (draft && draft.week && draft.dayId) {
-                const totalExercises = exercises.length;
-                const completedExercises = exercises.filter(ex => ex.sets.some(s => s.completed)).length;
-                const isCompleted = completedExercises === totalExercises && totalExercises > 0;
-                const status = isCompleted ? 'completed' : 'partial';
+        if (loggedSets.length === 0) {
+            Alert.alert(t('workout.nothing.title'), t('workout.nothing.message'), [
+                { text: t('common.keepGoing'), style: 'cancel' },
+                { text: t('workout.nothing.discard'), style: 'destructive', onPress: closeWorkout },
+            ]);
+            return;
+        }
 
-                try {
-                    await workoutDayStatusRepository.setDayStatus({
+        const totalExercises = draft.exercises.length;
+        const completedExercises = new Set(loggedSets.map((item) => item.exerciseIndex)).size;
+        const isCompleted = completedExercises === totalExercises;
+        const now = new Date().toISOString();
+        const durationMs = useTimerStore.getState().getWorkoutMs();
+        const sessionId = createId('session');
+
+        setSaving(true);
+        try {
+            await workoutRepository.saveWorkout({
+                session: {
+                    id: sessionId,
+                    date: now,
+                    durationMs,
+                    durationSeconds: Math.floor(durationMs / 1000),
+                    plannedSessionId: draft.plannedSessionId,
+                },
+                sets: loggedSets.map(({ exerciseIndex, exercise, setIndex, set }) => ({
+                    id: `${sessionId}-${exerciseIndex}-${setIndex}`,
+                    exerciseName: exercise.name,
+                    setOrder: setIndex,
+                    weight: set.weightKg,
+                    reps: set.reps,
+                    isWarmup: false,
+                })),
+                dayStatus: draft.mesocycleId
+                    ? {
+                        mesocycleId: draft.mesocycleId,
                         week: draft.week,
                         dayId: draft.dayId,
-                        status: status,
+                        status: isCompleted ? 'completed' : 'partial',
                         totalExercises,
                         completedExercises,
-                        completedAt: new Date().toISOString()
-                    });
-
-                    const title = 'Workout Saved';
-                    const message = isCompleted
-                        ? 'Session marked as completed.'
-                        : `Marked as incomplete (${completedExercises}/${totalExercises} exercises).`;
-
-                    Alert.alert(title, message, [
-                        {
-                            text: 'OK',
-                            onPress: () => {
-                                clearDraft();
-                                router.replace('/');
-                            }
-                        }
-                    ]);
-                } catch (saveError) {
-                    console.error("Failed to save day status", saveError);
-                    // Fallback alert if status save fails but workout saved
-                    Alert.alert('Workout Saved', 'Session logged, but status update failed.', [
-                        {
-                            text: 'OK',
-                            onPress: () => {
-                                clearDraft();
-                                router.replace('/');
-                            }
-                        }
-                    ]);
-                }
-            } else {
-                // Fallback for when draft metadata is missing
-                Alert.alert('Workout Saved', 'Session logged locally.', [
-                    {
-                        text: 'OK',
-                        onPress: () => {
-                            clearDraft();
-                            router.replace('/');
-                        }
+                        completedAt: now,
                     }
-                ]);
-            }
+                    : undefined,
+            });
+        } catch (e) {
+            console.error('Failed to save workout', e);
+            Alert.alert(t('workout.saveFailed.title'), t('workout.saveFailed.message'));
+            setSaving(false);
+            return;
         }
+
+        closeWorkout();
+        setSaving(false);
+        router.navigate('/');
+        Alert.alert(
+            t('workout.saved.title'),
+            isCompleted
+                ? t('workout.saved.completed')
+                : t('workout.saved.partial', { done: completedExercises, total: totalExercises })
+        );
     };
 
+    if (!draft) {
+        return (
+            <AppScreen contentContainerStyle={styles.scroll}>
+                <Text style={styles.title}>{t('workout.none.title')}</Text>
+                <Text style={styles.subtitle}>{t('workout.none.subtitle')}</Text>
+                <Button title={t('workout.none.goToPlan')} onPress={() => router.navigate('/')} style={{ marginTop: spacing.l }} />
+            </AppScreen>
+        );
+    }
+
+    const allSets = draft.exercises.flatMap((exercise) => sets[exercise.key] ?? []);
+    const doneCount = allSets.filter((log) => log.completed).length;
+
     return (
-        <AppScreen contentContainerStyle={styles.scroll}>
+        <AppScreen contentContainerStyle={styles.scroll} footer={<RestTimer />} scrollRef={scrollRef}>
             <View style={styles.header}>
-                <View>
-                    <Text style={styles.title}>{draft ? draft.dayName : 'Push Hypertrophy'}</Text>
+                <View style={styles.headerText}>
+                    <Text style={styles.title}>{localizeDayName(draft.dayName, language)}</Text>
                     <Text style={styles.subtitle}>
-                        {draft ? `Week ${draft.week} • ${draft.title}${draft.isDeload ? ' • DELOAD' : ''}` : 'Mesocycle 1 • Week 2'}
+                        {t('workout.subtitle', { week: draft.week, focus: localizeTerm(draft.title, language) })
+                            + (draft.isDeload ? t('workout.deloadTag') : '')}
                     </Text>
+                    <Text style={styles.progress}>{t('workout.setsDone', { done: doneCount, total: allSets.length })}</Text>
                 </View>
+                <Pressable onPress={confirmDiscard} hitSlop={12} accessibilityLabel={t('workout.discard.a11y')}>
+                    <Ionicons name="trash-outline" size={22} color={colors.textSecondary} />
+                </Pressable>
             </View>
 
-            {exercises.map((exercise) => (
-                <View key={exercise.id} style={styles.exerciseContainer}>
-                    <View style={styles.exerciseHeader}>
-                        <Text style={styles.exerciseName}>{exercise.name}</Text>
-                        <View style={styles.targets}>
-                            {exercise.prescription ? (
-                                <Text style={styles.targetText}>{exercise.prescription}</Text>
-                            ) : (
-                                <>
-                                    <Text style={styles.targetText}>{exercise.targetReps} Reps</Text>
-                                    <Text style={styles.targetText}>@ RPE {exercise.targetRPE ?? 8}</Text>
-                                </>
+            {!warmupEnded && (
+                <Card style={styles.warmupCard}>
+                    <Text style={styles.warmupTitle}>{t('workout.warmup.title')}</Text>
+                    <Text style={styles.warmupText}>{t('workout.warmup.text')}</Text>
+                    <View style={styles.warmupActions}>
+                        <Pressable onPress={() => router.push('/workout/warmup')} hitSlop={8}>
+                            <Text style={styles.linkText}>{t('workout.warmup.back')}</Text>
+                        </Pressable>
+                        <Pressable onPress={() => useTimerStore.getState().endWarmup()} hitSlop={8}>
+                            <Text style={[styles.linkText, { color: colors.primary }]}>{t('workout.warmup.startNow')}</Text>
+                        </Pressable>
+                    </View>
+                </Card>
+            )}
+
+            {draft.exercises.map((exercise) => {
+                const exerciseSets = sets[exercise.key] ?? [];
+                const last = previous[exercise.name];
+                const bodyweight = isBodyweightExercise(exercise.id);
+                const hint = getProgressionHint(
+                    draft.progressionModel ?? 'Double Progression',
+                    exercise.targetReps,
+                    last?.sets ?? [],
+                    draft.isDeload,
+                    getLoadKind(exercise.id),
+                    language
+                );
+                const exerciseName = localizeExerciseName(exercise.name, language);
+
+                return (
+                    <View key={exercise.key} style={styles.exerciseContainer}>
+                        <View style={styles.exerciseHeader}>
+                            <Text style={styles.exerciseName}>{exerciseName}</Text>
+                            <Text style={styles.targetText}>
+                                {exercise.prescription
+                                    ? localizePrescription(exercise.prescription, language)
+                                    : t('prescription.reps', { reps: exercise.targetReps })}
+                            </Text>
+                        </View>
+                        {hint && <Text style={styles.hint}>{hint}</Text>}
+
+                        {exerciseSets.map((set, index) => {
+                            const lastSet = last?.sets[index];
+                            const isInvalid = invalidSet === `${exercise.key}:${index}`;
+                            const lastLoad = lastSet
+                                ? bodyweight
+                                    ? formatBodyweightLoad(lastSet.weight, units, language)
+                                    : `${formatWeight(lastSet.weight, units)} ${unit}`
+                                : null;
+                            // Bodyweight rows take only optional extra load, so "BW" until something is typed.
+                            const weightPlaceholder = bodyweight
+                                ? lastSet && lastSet.weight > 0 ? `+${formatWeight(lastSet.weight, units)}` : t('load.bodyweight')
+                                : lastSet ? formatWeight(lastSet.weight, units) : unit;
+
+                            return (
+                                <View
+                                    key={index}
+                                    style={[
+                                        styles.setRow,
+                                        set.completed && styles.setRowCompleted,
+                                        isInvalid && styles.setRowInvalid,
+                                    ]}
+                                >
+                                    <View style={styles.setIndex}>
+                                        <Text style={[styles.setNumber, set.completed && styles.completedText]}>{index + 1}</Text>
+                                    </View>
+
+                                    <View style={styles.setData}>
+                                        <Text style={styles.label}>{t('workout.previous')}</Text>
+                                        <Text style={styles.value} numberOfLines={1}>
+                                            {lastSet ? `${lastLoad} × ${lastSet.reps}` : '—'}
+                                        </Text>
+                                    </View>
+
+                                    {/* No selectTextOnFocus on these inputs: on Android it can select the
+                                        first digit again just after it is typed, so 65 is saved as 5. */}
+                                    <View style={[styles.inputContainer, set.completed && styles.inputContainerCompleted]}>
+                                        <TextInput
+                                            style={[styles.inputValue, set.completed && styles.completedText]}
+                                            value={set.weight}
+                                            onChangeText={(text) => editSet(exercise, index, { weight: text })}
+                                            keyboardType="decimal-pad"
+                                            placeholder={weightPlaceholder}
+                                            placeholderTextColor={colors.textDim}
+                                            accessibilityLabel={
+                                                t(bodyweight ? 'workout.a11y.extraWeight' : 'workout.a11y.weight', {
+                                                    exercise: exerciseName,
+                                                    set: index + 1,
+                                                    unit,
+                                                })
+                                            }
+                                        />
+                                    </View>
+
+                                    <View style={[styles.inputContainer, set.completed && styles.inputContainerCompleted]}>
+                                        <TextInput
+                                            style={[styles.inputValue, set.completed && styles.completedText]}
+                                            value={set.reps}
+                                            onChangeText={(text) => editSet(exercise, index, { reps: text })}
+                                            keyboardType="number-pad"
+                                            placeholder={lastSet ? String(lastSet.reps) : t('workout.repsPlaceholder')}
+                                            placeholderTextColor={colors.textDim}
+                                            accessibilityLabel={t('workout.a11y.reps', { exercise: exerciseName, set: index + 1 })}
+                                        />
+                                    </View>
+
+                                    <TouchableOpacity
+                                        style={[styles.checkCircle, set.completed && styles.checkCircleCompleted]}
+                                        onPress={() => toggleSet(exercise, index)}
+                                        hitSlop={8}
+                                        accessibilityRole="checkbox"
+                                        accessibilityState={{ checked: set.completed }}
+                                        accessibilityLabel={t('workout.a11y.done', { exercise: exerciseName, set: index + 1 })}
+                                    >
+                                        {set.completed && <Ionicons name="checkmark" size={20} color={colors.background} />}
+                                    </TouchableOpacity>
+                                </View>
+                            );
+                        })}
+
+                        {invalidSet?.startsWith(`${exercise.key}:`) && (
+                            <Text style={styles.invalidText}>{t('workout.invalid')}</Text>
+                        )}
+
+                        <View style={styles.setActions}>
+                            {exerciseSets.length > 1 && !exerciseSets[exerciseSets.length - 1].completed && (
+                                <Pressable onPress={() => removeSet(exercise.key)} hitSlop={8}>
+                                    <Text style={styles.linkText}>{t('workout.removeSet')}</Text>
+                                </Pressable>
                             )}
+                            <Pressable onPress={() => addSet(exercise.key)} hitSlop={8}>
+                                <Text style={[styles.linkText, { color: colors.secondary }]}>{t('workout.addSet')}</Text>
+                            </Pressable>
                         </View>
                     </View>
-
-                    {exercise.sets.map((set, index) => (
-                        <View
-                            key={set.id}
-                            style={[styles.setRow, set.completed && styles.setRowCompleted]}
-                        >
-                            <View style={styles.setIndex}>
-                                <Text style={[styles.setNumber, set.completed && styles.completedText]}>{index + 1}</Text>
-                            </View>
-
-                            <View style={styles.setData}>
-                                <Text style={styles.label}>Previous</Text>
-                                <Text style={[styles.value, set.completed && styles.completedText]}>{set.weight}kg x {set.reps}</Text>
-                            </View>
-
-                            <View style={[styles.inputContainer, set.completed && styles.inputContainerCompleted]}>
-                                <TextInput
-                                    style={[styles.inputValue, set.completed && styles.completedText]}
-                                    value={set.weightText !== undefined ? set.weightText : String(set.weight)}
-                                    onChangeText={(text) => handleWeightChange(exercise.id, set.id, text)}
-                                    onBlur={() => handleWeightBlur(exercise.id, set.id, set.weightText, set.weight)}
-                                    keyboardType="decimal-pad"
-                                    placeholder="kg"
-                                    placeholderTextColor={colors.textDim}
-                                    selectTextOnFocus
-                                />
-                            </View>
-
-                            <View style={[styles.inputContainer, set.completed && styles.inputContainerCompleted]}>
-                                <TextInput
-                                    style={[styles.inputValue, set.completed && styles.completedText]}
-                                    value={set.repsText !== undefined ? set.repsText : String(set.reps)}
-                                    onChangeText={(text) => handleRepsChange(exercise.id, set.id, text)}
-                                    onBlur={() => handleRepsBlur(exercise.id, set.id, set.repsText, set.reps)}
-                                    keyboardType="number-pad"
-                                    placeholder="reps"
-                                    placeholderTextColor={colors.textDim}
-                                    selectTextOnFocus
-                                />
-                            </View>
-
-                            <TouchableOpacity
-                                style={[styles.checkCircle, set.completed && styles.checkCircleCompleted]}
-                                onPress={() => toggleSetCompletion(exercise.id, set.id)}
-                            >
-                                {set.completed && <Ionicons name="checkmark" size={20} color={colors.background} />}
-                            </TouchableOpacity>
-                        </View>
-                    ))}
-                </View>
-            ))}
+                );
+            })}
 
             <Button
-                title="Finish Workout"
+                title={t('workout.finish')}
                 onPress={handleFinishWorkout}
-                style={{ marginTop: spacing.xl, marginBottom: spacing.xl }}
+                loading={saving}
+                disabled={saving}
+                style={styles.finishButton}
             />
         </AppScreen>
     );
 }
 
 const styles = StyleSheet.create({
-    container: { flex: 1, backgroundColor: colors.background },
     header: {
-        paddingHorizontal: spacing.l,
         paddingBottom: spacing.m,
         flexDirection: 'row',
         justifyContent: 'space-between',
-        alignItems: 'center'
+        alignItems: 'flex-start',
+        gap: spacing.m,
     },
+    headerText: { flex: 1 },
     title: { ...typography.h1, color: colors.primary, fontSize: 28 },
     subtitle: { ...typography.body, color: colors.textSecondary },
-    timerChip: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        backgroundColor: colors.surfaceHighlight,
-        paddingHorizontal: spacing.m,
-        paddingVertical: spacing.s,
-        borderRadius: borderRadius.round,
-        gap: 4
-    },
-    timerText: { ...typography.bodyBold, color: colors.primary },
+    progress: { ...typography.caption, color: colors.textSecondary, marginTop: spacing.xs },
     scroll: { padding: spacing.l },
+
+    warmupCard: { borderColor: colors.warning, backgroundColor: colors.warningBg },
+    warmupTitle: { ...typography.bodyBold, color: colors.warning },
+    warmupText: { ...typography.caption, color: colors.textSecondary, marginTop: spacing.xs },
+    warmupActions: { flexDirection: 'row', justifyContent: 'space-between', marginTop: spacing.m },
+
     exerciseContainer: { marginBottom: spacing.xl },
-    exerciseHeader: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: spacing.m, alignItems: 'flex-end' },
+    exerciseHeader: { marginBottom: spacing.s },
     exerciseName: { ...typography.h2, color: colors.text },
-    targets: { flexDirection: 'row', gap: spacing.m },
-    targetText: { ...typography.caption, color: colors.textDim },
+    targetText: { ...typography.caption, color: colors.textSecondary, marginTop: 2 },
+    hint: { ...typography.caption, color: colors.secondary, marginBottom: spacing.s },
 
     setRow: {
         flexDirection: 'row',
@@ -361,16 +433,21 @@ const styles = StyleSheet.create({
         marginBottom: spacing.s,
         padding: spacing.m,
         borderRadius: borderRadius.m,
-        justifyContent: 'space-between'
+        justifyContent: 'space-between',
+        borderWidth: 1,
+        borderColor: 'transparent',
     },
     setRowCompleted: {
         backgroundColor: colors.success + '20', // 20% opacity
+    },
+    setRowInvalid: {
+        borderColor: colors.error,
     },
     setIndex: { width: 24, alignItems: 'center' },
     setNumber: { ...typography.bodyBold, color: colors.textSecondary },
     setData: { flex: 1, paddingLeft: spacing.m },
     label: { ...typography.caption, color: colors.textDim },
-    value: { ...typography.bodyBold, color: colors.textDim },
+    value: { ...typography.bodyBold, color: colors.textSecondary, fontSize: 14 },
 
     inputContainer: {
         backgroundColor: colors.surfaceHighlight,
@@ -390,7 +467,6 @@ const styles = StyleSheet.create({
         borderColor: colors.success + '40',
     },
     inputValue: { ...typography.h3, color: colors.text, textAlign: 'center', width: '100%', padding: 0 },
-    unit: { ...typography.caption, color: colors.textDim },
 
     checkCircle: {
         width: 32,
@@ -405,5 +481,11 @@ const styles = StyleSheet.create({
     },
     completedText: {
         color: colors.success,
-    }
+    },
+    invalidText: { ...typography.caption, color: colors.error, marginBottom: spacing.s },
+
+    setActions: { flexDirection: 'row', justifyContent: 'flex-end', gap: spacing.l, marginTop: spacing.xs },
+    linkText: { ...typography.caption, color: colors.textSecondary, fontWeight: '700', fontSize: 13 },
+
+    finishButton: { marginTop: spacing.m, marginBottom: spacing.xl },
 });

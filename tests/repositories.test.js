@@ -1,0 +1,269 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { installAppMocks, migrate } = require('./helpers/sqlite');
+
+installAppMocks();
+
+const { db } = require('../.tmp-test/db/client.js');
+const { resetDatabase } = require('../.tmp-test/db/reset.js');
+const { exercises } = require('../.tmp-test/data/exercises.js');
+const { athleteRepository } = require('../.tmp-test/repositories/athleteRepository.js');
+const { programRepository } = require('../.tmp-test/repositories/programRepository.js');
+const { workoutDayStatusRepository } = require('../.tmp-test/repositories/workoutDayStatusRepository.js');
+const { workoutRepository } = require('../.tmp-test/repositories/workoutRepository.js');
+const { PlanningService } = require('../.tmp-test/services/planningService.js');
+
+const raw = db.$client.raw;
+const count = (table) => raw.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get().n;
+
+const PLAN_TABLES = ['mesocycles', 'microcycles', 'planned_sessions', 'planned_exercises', 'planned_set_schemes'];
+
+function mesocycle(id, overrides = {}) {
+  return {
+    id,
+    name: `Block ${id}`,
+    weeks: 4,
+    focus: 'Hypertrophy',
+    progressionModel: 'Double Progression',
+    splitStrategy: 'PPL',
+    sessionsPerWeek: 6,
+    volumePreset: 'Hypertrophy',
+    volumeRamp: true,
+    targetRir: 1,
+    exercises: [],
+    ...overrides,
+  };
+}
+
+async function seedMesocycle(id, overrides) {
+  const meso = mesocycle(id, overrides);
+  await programRepository.addMesocycle('macro', meso, PlanningService.buildPersistedPlan(meso, exercises));
+  return meso;
+}
+
+function workout(id, overrides = {}) {
+  return {
+    session: { id, date: '2026-02-02T18:00:00.000Z', durationMs: 3_600_000, durationSeconds: 3600 },
+    sets: [
+      { id: `${id}-0-0`, exerciseName: 'Bench Press', setOrder: 0, weight: 80, reps: 8, isWarmup: false },
+      { id: `${id}-0-1`, exerciseName: 'Bench Press', setOrder: 1, weight: 80, reps: 7, isWarmup: false },
+    ],
+    ...overrides,
+  };
+}
+
+function dayStatus(overrides = {}) {
+  return {
+    mesocycleId: 'a',
+    week: '1',
+    dayId: 'day-1',
+    status: 'completed',
+    totalExercises: 5,
+    completedExercises: 5,
+    completedAt: '2026-02-02T19:00:00.000Z',
+    ...overrides,
+  };
+}
+
+test.before(async () => {
+  await migrate(db);
+});
+
+test.beforeEach(async () => {
+  await resetDatabase();
+  await programRepository.createMacrocycle({ id: 'macro', name: 'Plan', startDate: '2026-01-01T00:00:00.000Z', mesocycles: [] });
+});
+
+test('the client turns foreign keys on', () => {
+  assert.equal(raw.prepare('PRAGMA foreign_keys').get().foreign_keys, 1);
+});
+
+test('addMesocycle stores the block and its whole plan', async () => {
+  const meso = await seedMesocycle('a');
+
+  const [macro] = await programRepository.getAllMacrocycles();
+  assert.equal(macro.mesocycles.length, 1);
+  assert.deepEqual(macro.mesocycles[0], { ...meso, splitId: undefined });
+
+  assert.equal(count('microcycles'), 5);
+  assert.equal(count('planned_sessions'), 30);
+  assert.equal(count('planned_exercises'), count('planned_set_schemes'));
+
+  const week = await programRepository.getMicrocyclePlan('a', 0);
+  assert.equal(week.isDeload, false);
+  assert.deepEqual(week.sessions.map((s) => s.name), ['Push A', 'Pull A', 'Legs A', 'Push B', 'Pull B', 'Legs B']);
+  assert.deepEqual(week.sessions.map((s) => s.dayId), ['day-1', 'day-2', 'day-3', 'day-4', 'day-5', 'day-6']);
+
+  for (const session of week.sessions) {
+    assert.ok(session.exercises.length >= 4, `${session.name} has only ${session.exercises.length} exercises`);
+    assert.deepEqual(session.exercises.map((e) => e.order), session.exercises.map((_, i) => i));
+    for (const exercise of session.exercises) {
+      assert.ok(exercise.numSets >= 2);
+      assert.match(exercise.prescription, /sets • .* reps @ 3 RIR/);
+      assert.equal(exercise.targetRpe, 7);
+    }
+  }
+
+  const deload = await programRepository.getMicrocyclePlan('a', 4);
+  assert.equal(deload.isDeload, true);
+  assert.equal(await programRepository.getMicrocyclePlan('a', 5), null);
+});
+
+test('addMesocycle writes nothing when part of the plan cannot be stored', async () => {
+  const meso = mesocycle('a');
+  const plan = PlanningService.buildPersistedPlan(meso, exercises);
+  // Two sessions on the same day collide on the planned session id.
+  plan[2].sessions[1].dayOfWeek = plan[2].sessions[0].dayOfWeek;
+
+  await assert.rejects(programRepository.addMesocycle('macro', meso, plan));
+  for (const table of PLAN_TABLES) assert.equal(count(table), 0, `${table} kept rows from a failed insert`);
+});
+
+test('mesocycles keep their order after one in the middle is deleted', async () => {
+  await seedMesocycle('a');
+  await seedMesocycle('b');
+  await seedMesocycle('c');
+  await programRepository.deleteMesocycle('b');
+  await seedMesocycle('d');
+
+  const [macro] = await programRepository.getAllMacrocycles();
+  assert.deepEqual(macro.mesocycles.map((m) => m.id), ['a', 'c', 'd']);
+
+  const orders = raw.prepare('SELECT "order" FROM mesocycles ORDER BY "order"').all().map((r) => r.order);
+  assert.equal(new Set(orders).size, 3);
+});
+
+test('deleting a macrocycle removes its plan and day statuses, not the training log', async () => {
+  await seedMesocycle('a');
+  await workoutRepository.saveWorkout(workout('s1', { dayStatus: dayStatus() }));
+
+  await programRepository.deleteMacrocycle('macro');
+
+  for (const table of ['macrocycles', ...PLAN_TABLES, 'workout_day_status']) {
+    assert.equal(count(table), 0, `${table} was not emptied`);
+  }
+  assert.equal(count('workout_sessions'), 1);
+  assert.equal(count('set_entries'), 2);
+});
+
+test('swapPlannedExercise changes one exercise of one week', async () => {
+  await seedMesocycle('a');
+  const before = await programRepository.getMicrocyclePlan('a', 0);
+  const target = before.sessions[0].exercises[0];
+
+  await programRepository.swapPlannedExercise(target.plannedExerciseId, { exerciseId: '55', name: 'Dips' });
+
+  const after = await programRepository.getMicrocyclePlan('a', 0);
+  assert.equal(after.sessions[0].exercises[0].exerciseId, '55');
+  assert.equal(after.sessions[0].exercises[0].name, 'Dips');
+  assert.equal(after.sessions[0].exercises[0].originalExerciseId, target.exerciseId);
+
+  const nextWeek = await programRepository.getMicrocyclePlan('a', 1);
+  assert.equal(nextWeek.sessions[0].exercises[0].exerciseId, target.exerciseId);
+});
+
+test('saveWorkout stores session, sets and day status together', async () => {
+  await seedMesocycle('a');
+  await workoutRepository.saveWorkout(workout('s1', { dayStatus: dayStatus() }));
+
+  assert.deepEqual(await workoutRepository.getTrainingLog(), [
+    { exerciseName: 'Bench Press', weight: 80, reps: 8, date: '2026-02-02T18:00:00.000Z' },
+    { exerciseName: 'Bench Press', weight: 80, reps: 7, date: '2026-02-02T18:00:00.000Z' },
+  ]);
+  assert.deepEqual(await workoutDayStatusRepository.getStatusesForWeek('a', '1'), { 'day-1': dayStatus() });
+});
+
+test('saveWorkout stores nothing when a set cannot be written', async () => {
+  await seedMesocycle('a');
+  const broken = workout('s1', { dayStatus: dayStatus() });
+  broken.sets[1].id = broken.sets[0].id;
+
+  await assert.rejects(workoutRepository.saveWorkout(broken));
+
+  assert.equal(count('workout_sessions'), 0);
+  assert.equal(count('set_entries'), 0);
+  assert.equal(count('workout_day_status'), 0);
+});
+
+test('a day status is tracked per mesocycle', async () => {
+  await seedMesocycle('a');
+  await seedMesocycle('b');
+  await workoutRepository.saveWorkout(workout('s1', { dayStatus: dayStatus({ mesocycleId: 'a' }) }));
+
+  assert.deepEqual(Object.keys(await workoutDayStatusRepository.getStatusesForWeek('a', '1')), ['day-1']);
+  assert.deepEqual(await workoutDayStatusRepository.getStatusesForWeek('b', '1'), {});
+  assert.equal((await workoutDayStatusRepository.getAllStatuses()).length, 1);
+});
+
+test('re-logging a day can complete it but never un-complete it', async () => {
+  await seedMesocycle('a');
+  const partial = dayStatus({ status: 'partial', completedExercises: 2 });
+
+  await workoutRepository.saveWorkout(workout('s1', { dayStatus: partial }));
+  assert.equal((await workoutDayStatusRepository.getStatusesForWeek('a', '1'))['day-1'].status, 'partial');
+
+  await workoutRepository.saveWorkout(workout('s2', { dayStatus: dayStatus() }));
+  assert.equal((await workoutDayStatusRepository.getStatusesForWeek('a', '1'))['day-1'].status, 'completed');
+
+  await workoutRepository.saveWorkout(workout('s3', { dayStatus: partial }));
+  const final = (await workoutDayStatusRepository.getStatusesForWeek('a', '1'))['day-1'];
+  assert.equal(final.status, 'completed');
+  assert.equal(final.completedExercises, 5);
+  assert.equal(count('workout_sessions'), 3);
+});
+
+test('getLastPerformance returns the sets of the latest session per exercise', async () => {
+  await workoutRepository.saveWorkout(workout('old'));
+  await workoutRepository.saveWorkout({
+    session: { id: 'new', date: '2026-02-09T18:00:00.000Z' },
+    sets: [
+      { id: 'new-0-1', exerciseName: 'Bench Press', setOrder: 1, weight: 82.5, reps: 6, isWarmup: false },
+      { id: 'new-0-0', exerciseName: 'Bench Press', setOrder: 0, weight: 82.5, reps: 8, isWarmup: false },
+      { id: 'new-w', exerciseName: 'Bench Press', setOrder: 2, weight: 40, reps: 10, isWarmup: true },
+      { id: 'new-1-0', exerciseName: 'Pull Up', setOrder: 0, weight: 0, reps: 9, isWarmup: false },
+    ],
+  });
+
+  const last = await workoutRepository.getLastPerformance(['Bench Press', 'Pull Up', 'Deadlift']);
+  assert.deepEqual(last, {
+    'Bench Press': { date: '2026-02-09T18:00:00.000Z', sets: [{ weight: 82.5, reps: 8 }, { weight: 82.5, reps: 6 }] },
+    'Pull Up': { date: '2026-02-09T18:00:00.000Z', sets: [{ weight: 0, reps: 9 }] },
+  });
+  assert.deepEqual(await workoutRepository.getLastPerformance([]), {});
+});
+
+test('the profile is a single row that later saves update', async () => {
+  assert.equal(await athleteRepository.getProfile(), null);
+
+  const profile = { name: 'Alba', age: 30, height: 170, weight: 64.5, bodyFat: 20, units: 'metric' };
+  await athleteRepository.updateProfile(profile);
+  await athleteRepository.updateProfile({ ...profile, weight: 63.8, units: 'imperial' });
+
+  assert.equal(count('athlete_profile'), 1);
+  assert.deepEqual(await athleteRepository.getProfile(), { ...profile, weight: 63.8, units: 'imperial' });
+});
+
+test('body metrics keep one entry per day', async () => {
+  raw.exec(`INSERT INTO body_metrics (date, weight, body_fat) VALUES ('2026-02-03T08:15:00.000Z', 70, 18)`);
+
+  await athleteRepository.saveMetricForDay({ date: '2026-02-02', weight: 71, bodyFat: 18 });
+  await athleteRepository.saveMetricForDay({ date: '2026-02-03', weight: 70.4, bodyFat: 17.5 });
+  await athleteRepository.saveMetricForDay({ date: '2026-02-03', weight: 70.2, bodyFat: 17.5 });
+
+  assert.deepEqual(await athleteRepository.getHistory(), [
+    { date: '2026-02-03', weight: 70.2, bodyFat: 17.5 },
+    { date: '2026-02-02', weight: 71, bodyFat: 18 },
+  ]);
+});
+
+test('resetDatabase empties every table', async () => {
+  await seedMesocycle('a');
+  await workoutRepository.saveWorkout(workout('s1', { dayStatus: dayStatus() }));
+  await athleteRepository.updateProfile({ name: 'Alba', age: 30, height: 170, weight: 64, bodyFat: 20, units: 'metric' });
+  await athleteRepository.saveMetricForDay({ date: '2026-02-03', weight: 64, bodyFat: 20 });
+
+  await resetDatabase();
+
+  const tables = ['macrocycles', ...PLAN_TABLES, 'workout_day_status', 'workout_sessions', 'set_entries', 'athlete_profile', 'body_metrics'];
+  for (const table of tables) assert.equal(count(table), 0, `${table} was not emptied`);
+});

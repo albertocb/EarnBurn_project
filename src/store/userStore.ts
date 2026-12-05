@@ -1,13 +1,15 @@
 import { create } from 'zustand';
 import { athleteRepository } from '../repositories/athleteRepository';
+import { toLocalDayKey } from '../utils/date';
 import { AthleteStats, MetricEntry } from './types';
 
 interface UserState {
     profile: AthleteStats;
+    /** Body metrics, newest first, one entry per day. */
     history: MetricEntry[];
     init: () => Promise<void>;
+    /** Saves the profile. A change of weight or body fat is also logged as today's metric. */
     updateProfile: (updates: Partial<AthleteStats>) => Promise<void>;
-    addMetric: (entry: MetricEntry) => Promise<void>;
     reset: () => void;
 }
 
@@ -28,31 +30,39 @@ export const useUserStore = create<UserState>((set, get) => ({
         try {
             const profile = await athleteRepository.getProfile();
             const history = await athleteRepository.getHistory();
-            set({
-                profile: profile || DEFAULT_PROFILE,
-                history: history
-            });
+            set({ profile: profile || DEFAULT_PROFILE, history });
         } catch (e) {
-            console.error("Failed to init user store", e);
+            console.error('Failed to init user store', e);
         }
     },
 
     updateProfile: async (updates) => {
-        const current = get().profile;
-        const newProfile = { ...current, ...updates };
-        // Optimistic update? Or wait? 
-        // Let's wait for safety or just do it.
-        set({ profile: newProfile });
-        await athleteRepository.updateProfile(newProfile);
-    },
+        const previous = get().profile;
+        const next = { ...previous, ...updates };
+        const bodyChanged = next.weight !== previous.weight || next.bodyFat !== previous.bodyFat;
+        const metric: MetricEntry = {
+            date: toLocalDayKey(new Date()),
+            weight: next.weight,
+            bodyFat: next.bodyFat,
+        };
 
-    addMetric: async (entry) => {
-        // Optimistic
-        set((state) => ({ history: [entry, ...state.history] }));
-        await athleteRepository.addMetric(entry);
+        set((state) => ({
+            profile: next,
+            history: bodyChanged
+                ? [metric, ...state.history.filter((entry) => !entry.date.startsWith(metric.date))]
+                : state.history,
+        }));
+
+        try {
+            await athleteRepository.updateProfile(next);
+            if (bodyChanged) await athleteRepository.saveMetricForDay(metric);
+        } catch (e) {
+            console.error('Failed to save profile', e);
+            await get().init();
+        }
     },
 
     reset: () => {
         set({ profile: DEFAULT_PROFILE, history: [] });
-    }
+    },
 }));

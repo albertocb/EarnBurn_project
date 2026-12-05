@@ -1,4 +1,5 @@
 import { MetricEntry } from '../store/types';
+import { isBodyweightExerciseName } from '../training/bodyweight';
 import { parseLocalDay, startOfWeekKey } from '../utils/date';
 
 export interface OneRepMax {
@@ -43,11 +44,16 @@ export const AnalyticsService = {
         return Math.round(weight * (1 + reps / 30));
     },
 
-    /** Best estimated 1RM per exercise, most recent record first. */
+    /**
+     * Best estimated 1RM per exercise, most recent record first. Bodyweight
+     * exercises are left out: their logged weight is only the extra load, so
+     * an estimate from it (a "6 kg" pull-up) would not be a 1RM.
+     */
     getPRs: (sets: { exerciseName: string; weight: number; reps: number; date: string }[]): OneRepMax[] => {
         const prs: Record<string, OneRepMax> = {};
 
         sets.forEach((set) => {
+            if (isBodyweightExerciseName(set.exerciseName)) return;
             const e1rm = AnalyticsService.calculate1RM(set.weight, set.reps);
             if (e1rm <= 0) return;
 

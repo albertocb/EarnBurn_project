@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const { pickLastPerformance } = require('../.tmp-test/training/lastPerformance.js');
 const { getProgressionHint } = require('../.tmp-test/training/progression.js');
 const { getRestSeconds, parseRepRange } = require('../.tmp-test/training/rest.js');
+const { formatBodyweightLoad, isBodyweightExercise, isBodyweightExerciseName } = require('../.tmp-test/training/bodyweight.js');
 
 test('parseRepRange reads ranges and single targets', () => {
   assert.deepEqual(parseRepRange('8-12'), { min: 8, max: 12 });
@@ -57,4 +58,39 @@ test('pickLastPerformance keeps only the newest session of each exercise', () =>
     Squat: { date: '2026-01-01T10:00:00.000Z', sets: [{ weight: 120, reps: 5 }] },
   });
   assert.deepEqual(pickLastPerformance([]), {});
+});
+
+test('bodyweight exercises are told apart from loaded ones and assisted machines', () => {
+  const { exercises } = require('../.tmp-test/data/exercises.js');
+  const idOf = (name) => exercises.find((exercise) => exercise.name === name).id;
+
+  assert.equal(isBodyweightExercise(idOf('Pull Up')), true);
+  assert.equal(isBodyweightExercise(idOf('Double Leg Drop (Abs)')), true);
+  // The machine's weight is the assistance, so it is typed like any other load.
+  assert.equal(isBodyweightExercise(idOf('Assisted Pull-Up Machine')), false);
+  assert.equal(isBodyweightExercise(idOf('Barbell Squat')), false);
+  assert.equal(isBodyweightExercise('custom-1'), false);
+
+  // Logged sets only keep the name.
+  assert.equal(isBodyweightExerciseName('Pull Up'), true);
+  assert.equal(isBodyweightExerciseName('Assisted Pull-Up Machine'), false);
+  assert.equal(isBodyweightExerciseName('My Custom Lift'), false);
+});
+
+test('formatBodyweightLoad shows extra load only when there was some', () => {
+  assert.equal(formatBodyweightLoad(0, 'metric'), 'BW');
+  assert.equal(formatBodyweightLoad(10, 'metric'), 'BW+10 kg');
+  assert.match(formatBodyweightLoad(10, 'imperial'), /^BW\+22(\.\d)? lb$/);
+});
+
+test('progression hints for bodyweight exercises talk about reps and extra weight', () => {
+  const topped = [{ weight: 0, reps: 12 }, { weight: 0, reps: 12 }];
+  const short = [{ weight: 0, reps: 12 }, { weight: 0, reps: 9 }];
+
+  assert.match(getProgressionHint('Double Progression', '8-12', topped, false, true), /extra weight/);
+  const keepGoing = getProgressionHint('Double Progression', '8-12', short, false, true);
+  assert.match(keepGoing, /Add reps until every set reaches 12/);
+  assert.doesNotMatch(keepGoing, /weight/);
+  assert.match(getProgressionHint('Linear', '8-12', [{ weight: 0, reps: 6 }], false, true), /at least 8 reps/);
+  assert.match(getProgressionHint('Linear', '8-12', topped, true, true), /fewer reps/);
 });

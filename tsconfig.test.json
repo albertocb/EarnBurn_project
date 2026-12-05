@@ -23,6 +23,7 @@
     "src/services/analyticsService.ts",
     "src/services/planningService.ts",
     "src/store/types.ts",
+    "src/training/bodyweight.ts",
     "src/training/lastPerformance.ts",
     "src/training/progression.ts",
     "src/training/recommendedExercises.ts",

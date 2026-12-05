@@ -12,6 +12,7 @@ import { useTimerStore } from '../../src/store/timerStore';
 import { useUserStore } from '../../src/store/userStore';
 import { DraftExercise, SetLog, useWorkoutDraftStore } from '../../src/store/workoutDraftStore';
 import { borderRadius, colors, spacing, typography } from '../../src/theme/theme';
+import { formatBodyweightLoad, isBodyweightExercise } from '../../src/training/bodyweight';
 import { LastPerformance } from '../../src/training/lastPerformance';
 import { getProgressionHint } from '../../src/training/progression';
 import { isValidLoggedSet } from '../../src/training/setValidation';
@@ -63,16 +64,22 @@ export default function WorkoutScreen() {
         };
     }, [draft]);
 
-    /** Reads a row, falling back to last session's numbers for anything left blank. */
+    /**
+     * Reads a row, falling back to last session's numbers for anything left blank.
+     * A bodyweight row with no extra load stays blank, so it keeps showing "BW".
+     */
     const resolveSet = (exercise: DraftExercise, index: number, log: SetLog) => {
         const last = previous[exercise.name]?.sets[index];
-        const weightText = log.weight.trim() !== '' ? log.weight : last ? formatWeight(last.weight, units) : '0';
+        const bodyweight = isBodyweightExercise(exercise.id);
+        const lastWeight = last && !(bodyweight && last.weight === 0) ? formatWeight(last.weight, units) : null;
+        const weightText = log.weight.trim() !== '' ? log.weight : lastWeight ?? (bodyweight ? '' : '0');
         const repsText = log.reps.trim() !== '' ? log.reps : last ? String(last.reps) : '';
         return { weightText, repsText };
     };
 
-    const parseSet = (weightText: string, repsText: string): ParsedSet | null => {
-        const weight = parseDecimal(weightText);
+    /** For bodyweight exercises the weight is extra load, and blank means none. */
+    const parseSet = (weightText: string, repsText: string, bodyweight = false): ParsedSet | null => {
+        const weight = bodyweight && weightText.trim() === '' ? 0 : parseDecimal(weightText);
         const reps = parseWholeNumber(repsText);
         if (weight === null || reps === null) return null;
 
@@ -95,7 +102,7 @@ export default function WorkoutScreen() {
         }
 
         const { weightText, repsText } = resolveSet(exercise, index, log);
-        if (!parseSet(weightText, repsText)) {
+        if (!parseSet(weightText, repsText, isBodyweightExercise(exercise.id))) {
             setInvalidSet(`${exercise.key}:${index}`);
             Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error).catch(() => { });
             return;
@@ -128,7 +135,7 @@ export default function WorkoutScreen() {
             for (const [setIndex, log] of (sets[exercise.key] ?? []).entries()) {
                 if (!log.completed) continue;
 
-                const parsed = parseSet(log.weight, log.reps);
+                const parsed = parseSet(log.weight, log.reps, isBodyweightExercise(exercise.id));
                 if (!parsed) {
                     setInvalidSet(`${exercise.key}:${setIndex}`);
                     Alert.alert(
@@ -252,11 +259,13 @@ export default function WorkoutScreen() {
             {draft.exercises.map((exercise) => {
                 const exerciseSets = sets[exercise.key] ?? [];
                 const last = previous[exercise.name];
+                const bodyweight = isBodyweightExercise(exercise.id);
                 const hint = getProgressionHint(
                     draft.progressionModel ?? 'Double Progression',
                     exercise.targetReps,
                     last?.sets ?? [],
-                    draft.isDeload
+                    draft.isDeload,
+                    bodyweight
                 );
 
                 return (
@@ -272,6 +281,15 @@ export default function WorkoutScreen() {
                         {exerciseSets.map((set, index) => {
                             const lastSet = last?.sets[index];
                             const isInvalid = invalidSet === `${exercise.key}:${index}`;
+                            const lastLoad = lastSet
+                                ? bodyweight
+                                    ? formatBodyweightLoad(lastSet.weight, units)
+                                    : `${formatWeight(lastSet.weight, units)} ${unit}`
+                                : null;
+                            // Bodyweight rows take only optional extra load, so "BW" until something is typed.
+                            const weightPlaceholder = bodyweight
+                                ? lastSet && lastSet.weight > 0 ? `+${formatWeight(lastSet.weight, units)}` : 'BW'
+                                : lastSet ? formatWeight(lastSet.weight, units) : unit;
 
                             return (
                                 <View
@@ -289,7 +307,7 @@ export default function WorkoutScreen() {
                                     <View style={styles.setData}>
                                         <Text style={styles.label}>Previous</Text>
                                         <Text style={styles.value} numberOfLines={1}>
-                                            {lastSet ? `${formatWeight(lastSet.weight, units)} ${unit} × ${lastSet.reps}` : '—'}
+                                            {lastSet ? `${lastLoad} × ${lastSet.reps}` : '—'}
                                         </Text>
                                     </View>
 
@@ -299,10 +317,14 @@ export default function WorkoutScreen() {
                                             value={set.weight}
                                             onChangeText={(text) => editSet(exercise, index, { weight: text })}
                                             keyboardType="decimal-pad"
-                                            placeholder={lastSet ? formatWeight(lastSet.weight, units) : unit}
+                                            placeholder={weightPlaceholder}
                                             placeholderTextColor={colors.textDim}
                                             selectTextOnFocus
-                                            accessibilityLabel={`${exercise.name} set ${index + 1} weight in ${unit}`}
+                                            accessibilityLabel={
+                                                bodyweight
+                                                    ? `${exercise.name} set ${index + 1} extra weight in ${unit}, optional`
+                                                    : `${exercise.name} set ${index + 1} weight in ${unit}`
+                                            }
                                         />
                                     </View>
 

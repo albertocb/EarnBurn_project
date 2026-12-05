@@ -41,6 +41,16 @@ test('getPRs lists the newest record first and skips unloaded work', () => {
   assert.deepEqual(prs.map((pr) => pr.exerciseName), ['Bench Press', 'Squat']);
 });
 
+test('getPRs leaves out bodyweight exercises, whose weight is only the extra load', () => {
+  const prs = AnalyticsService.getPRs([
+    { exerciseName: 'Pull Up', weight: 5, reps: 6, date: '2026-01-20T18:00:00.000Z' },
+    { exerciseName: 'Double Leg Drop (Abs)', weight: 2.5, reps: 12, date: '2026-01-20T18:00:00.000Z' },
+    { exerciseName: 'Bench Press', weight: 100, reps: 5, date: '2026-01-09T18:00:00.000Z' },
+  ]);
+
+  assert.deepEqual(prs.map((pr) => pr.exerciseName), ['Bench Press']);
+});
+
 test('getWeeklyVolume groups and sums tonnage by week', () => {
   const volume = AnalyticsService.getWeeklyVolume([
     { date: '2026-01-07T10:00:00.000Z', weight: 100, reps: 5 },

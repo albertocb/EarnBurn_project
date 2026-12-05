@@ -155,6 +155,11 @@ export const es: Messages = {
     'hint.linear.bodyweight.missed': 'Llega al menos a {min} repeticiones en cada serie.',
     'hint.linear.assisted.reached': 'Usa un poco menos de ayuda que en la última sesión.',
     'hint.linear.assisted.missed': 'Repite la ayuda de la última sesión y llega al menos a {min} repeticiones en cada serie.',
+    'hint.range.lower.weight': 'La última vez hiciste {reps} repeticiones: baja el peso para poder llegar a {range}.',
+    'hint.range.lower.assisted': 'La última vez hiciste {reps} repeticiones: añade ayuda para poder llegar a {range}.',
+    'hint.range.lower.bodyweight': 'La última vez hiciste {reps} repeticiones: ve sumando repeticiones en cada sesión hasta llegar a {range}.',
+    'hint.range.raise.weight': 'La última vez hiciste {reps} repeticiones: sube el peso para quedarte en {range}.',
+    'hint.range.raise.assisted': 'La última vez hiciste {reps} repeticiones: quita ayuda para quedarte en {range}.',
     'hint.rpe': 'Iguala la última sesión y para cada serie en el RIR objetivo.',
 
     // Rest timer

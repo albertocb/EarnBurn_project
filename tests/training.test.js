@@ -133,3 +133,32 @@ test('progression hints on an assisted machine take assistance off instead of ad
   assert.match(hints[4], /Deload: use more assistance/);
   for (const hint of hints) assert.doesNotMatch(hint, /weight|lighter/);
 });
+
+test('far from the range, as after changing it, the hint asks to change the load', () => {
+  const tens = [{ weight: 40, reps: 10 }, { weight: 40, reps: 9 }];
+  assert.equal(
+    getProgressionHint('Linear', '15-20', tens),
+    'Last time you did 10 reps: lower the weight so you can reach 15-20.'
+  );
+  assert.match(getProgressionHint('Double Progression', '20-30', tens, false, 'assisted'), /add assistance so you can reach 20-30/);
+  assert.match(getProgressionHint('Linear', '15-20', tens, false, 'bodyweight'), /build up towards 15-20/);
+  assert.match(getProgressionHint('RPE Stop', '15-20', tens), /lower the weight/);
+  assert.equal(
+    getProgressionHint('Linear', '15-20', tens, false, 'weight', 'es'),
+    'La última vez hiciste 10 repeticiones: baja el peso para poder llegar a 15-20.'
+  );
+
+  const eighteens = [{ weight: 30, reps: 18 }];
+  assert.match(getProgressionHint('Linear', '6-8', eighteens), /raise the weight so you stay within 6-8/);
+  assert.match(getProgressionHint('Linear', '6-8', eighteens, false, 'assisted'), /take assistance off/);
+  // Bodyweight above the range keeps the usual advice: there is no load to raise.
+  assert.match(getProgressionHint('Linear', '6-8', eighteens, false, 'bodyweight'), /Add a rep per set/);
+
+  // Close to the range, the usual advice stands.
+  assert.match(getProgressionHint('Linear', '8-12', [{ weight: 60, reps: 7 }]), /Repeat last session's weight/);
+  assert.match(getProgressionHint('Linear', '15-20', [{ weight: 40, reps: 12 }]), /Repeat last session's weight/);
+  assert.match(getProgressionHint('Double Progression', '8-12', [{ weight: 60, reps: 14 }]), /add weight today/);
+  // A deload is a deload, whatever the reps.
+  assert.match(getProgressionHint('Linear', '15-20', tens, true), /^Deload/);
+});
+

@@ -157,6 +157,11 @@ export const en = {
     'hint.linear.bodyweight.missed': 'Get at least {min} reps on every set.',
     'hint.linear.assisted.reached': 'Use a little less assistance than last session.',
     'hint.linear.assisted.missed': "Repeat last session's assistance and get at least {min} reps on every set.",
+    'hint.range.lower.weight': 'Last time you did {reps} reps: lower the weight so you can reach {range}.',
+    'hint.range.lower.assisted': 'Last time you did {reps} reps: add assistance so you can reach {range}.',
+    'hint.range.lower.bodyweight': 'Last time you did {reps} reps: build up towards {range}, adding reps each session.',
+    'hint.range.raise.weight': 'Last time you did {reps} reps: raise the weight so you stay within {range}.',
+    'hint.range.raise.assisted': 'Last time you did {reps} reps: take assistance off so you stay within {range}.',
     'hint.rpe': 'Match last session and stop each set at the target RIR.',
 
     // Rest timer

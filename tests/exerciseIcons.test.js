@@ -5,7 +5,7 @@ const { installAppMocks } = require('./helpers/sqlite');
 installAppMocks();
 
 const { exercises } = require('../.tmp-test/data/exercises.js');
-const { exerciseIconIds, getExerciseIcon } = require('../.tmp-test/data/exerciseIcons.js');
+const { exerciseIconIds, getExerciseIcon, getWarmupFigure } = require('../.tmp-test/data/exerciseIcons.js');
 
 test('every catalog exercise has a pictogram and every pictogram has an exercise', () => {
   const catalogIds = exercises.map((exercise) => exercise.id).sort();
@@ -38,6 +38,23 @@ test('pictograms are well formed and fit their square viewBox', () => {
         inside(shape.center[0] - shape.rx, shape.center[1] - shape.ry, shape.width / 2);
         inside(shape.center[0] + shape.rx, shape.center[1] + shape.ry, shape.width / 2);
       }
+    }
+  }
+});
+
+test('the warm-up athlete stands inside the flame of the warm-up icon', () => {
+  const shapes = getWarmupFigure();
+  // Flame drawn in src/components/WarmupIcon.tsx: x 3.5–44.5, y -4–46.5.
+  const flame = { minX: 3.5, maxX: 44.5, minY: -4, maxY: 46.5 };
+
+  assert.equal(shapes.filter((shape) => shape.kind === 'circle').length, 1, 'one head');
+  // Torso, shoulder line, two arms, two legs.
+  assert.equal(shapes.filter((shape) => shape.kind === 'path').length, 6);
+  for (const shape of shapes) {
+    const points = shape.kind === 'path' ? shape.points : [shape.center];
+    for (const [x, y] of points) {
+      assert.ok(x > flame.minX && x < flame.maxX, `x=${x} outside the flame`);
+      assert.ok(y > flame.minY && y < flame.maxY, `y=${y} outside the flame`);
     }
   }
 });

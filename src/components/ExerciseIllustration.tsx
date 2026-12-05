@@ -37,7 +37,8 @@ interface ExerciseIllustrationProps {
     size?: number;
 }
 
-function renderShape(shape: IconShape, index: number, color: string) {
+/** One shape of a pictogram as an SVG element; also used by the warm-up icon. */
+export function renderShape(shape: IconShape, index: number, color: string) {
     const opacity = shape.layer === 'gear' ? GEAR_OPACITY : 1;
     if (shape.kind === 'path') {
         return (

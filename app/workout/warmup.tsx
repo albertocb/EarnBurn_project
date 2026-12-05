@@ -3,7 +3,9 @@ import { useKeepAwake } from 'expo-keep-awake';
 import { useRouter } from 'expo-router';
 import React, { useCallback, useEffect, useState } from 'react';
 import { Alert, BackHandler, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import Svg, { Circle } from 'react-native-svg';
 import { Button } from '../../src/components/common/Button';
+import { WarmupIcon } from '../../src/components/WarmupIcon';
 import { WARMUP_MS } from '../../src/constants/timer';
 import { useTimerStore } from '../../src/store/timerStore';
 import { useWorkoutDraftStore } from '../../src/store/workoutDraftStore';
@@ -11,6 +13,9 @@ import { borderRadius, colors, spacing, typography } from '../../src/theme/theme
 
 const RING_SIZE = 240;
 const RING_STROKE = 10;
+const RING_CENTER = RING_SIZE / 2;
+const RING_RADIUS = (RING_SIZE - RING_STROKE) / 2;
+const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
 
 export default function WarmupScreen() {
     const router = useRouter();
@@ -109,8 +114,6 @@ export default function WarmupScreen() {
     };
 
     // ── Progress ring ──────────────────────────────────────────
-    const halfSize = RING_SIZE / 2;
-    const rotateDeg = progress * 360;
     const ringColor = isComplete ? colors.primary : (isPaused ? colors.textDim : colors.warning);
 
     return (
@@ -131,64 +134,39 @@ export default function WarmupScreen() {
 
             {/* Progress Ring + Timer area */}
             <View style={styles.ringContainer}>
-                {/* Track (background ring) */}
-                <View
-                    style={[
-                        styles.ring,
-                        {
-                            width: RING_SIZE,
-                            height: RING_SIZE,
-                            borderRadius: halfSize,
-                            borderWidth: RING_STROKE,
-                            borderColor: colors.surfaceHighlight,
-                        },
-                    ]}
-                />
-
-                {/* Progress overlay — left half */}
-                <View style={[styles.halfClip, { width: halfSize, left: 0 }]}>
-                    <View
-                        style={[
-                            styles.halfRing,
-                            {
-                                width: RING_SIZE,
-                                height: RING_SIZE,
-                                borderRadius: halfSize,
-                                borderWidth: RING_STROKE,
-                                borderColor: ringColor,
-                                transform: [
-                                    { rotate: rotateDeg > 180 ? `${rotateDeg - 180}deg` : '0deg' },
-                                ],
-                                opacity: rotateDeg > 180 ? 1 : 0,
-                            },
-                        ]}
+                {/* Track, then the elapsed share of the warm-up drawn clockwise from the top */}
+                <Svg width={RING_SIZE} height={RING_SIZE} style={styles.ring}>
+                    <Circle
+                        cx={RING_CENTER}
+                        cy={RING_CENTER}
+                        r={RING_RADIUS}
+                        stroke={colors.surfaceHighlight}
+                        strokeWidth={RING_STROKE}
+                        fill="none"
                     />
-                </View>
-
-                {/* Progress overlay — right half */}
-                <View style={[styles.halfClip, { width: halfSize, right: 0 }]}>
-                    <View
-                        style={[
-                            styles.halfRing,
-                            {
-                                width: RING_SIZE,
-                                height: RING_SIZE,
-                                borderRadius: halfSize,
-                                borderWidth: RING_STROKE,
-                                borderColor: ringColor,
-                                left: -halfSize,
-                                transform: [
-                                    { rotate: `${Math.min(rotateDeg, 180)}deg` },
-                                ],
-                            },
-                        ]}
-                    />
-                </View>
+                    {progress > 0 && (
+                        <Circle
+                            cx={RING_CENTER}
+                            cy={RING_CENTER}
+                            r={RING_RADIUS}
+                            stroke={ringColor}
+                            strokeWidth={RING_STROKE}
+                            strokeLinecap="round"
+                            strokeDasharray={`${RING_CIRCUMFERENCE} ${RING_CIRCUMFERENCE}`}
+                            strokeDashoffset={RING_CIRCUMFERENCE * (1 - progress)}
+                            transform={`rotate(-90 ${RING_CENTER} ${RING_CENTER})`}
+                            fill="none"
+                            testID="warmup-progress-arc"
+                        />
+                    )}
+                </Svg>
 
                 {/* Center content */}
                 <View style={styles.centerContent}>
                     {!isComplete && !isPaused && (
-                        <Text style={styles.fireEmoji}>🔥</Text>
+                        <View style={styles.warmupIcon}>
+                            <WarmupIcon size={64} />
+                        </View>
                     )}
                     <Text
                         style={[
@@ -294,21 +272,11 @@ const styles = StyleSheet.create({
     ring: {
         position: 'absolute',
     },
-    halfClip: {
-        position: 'absolute',
-        height: RING_SIZE,
-        overflow: 'hidden',
-    },
-    halfRing: {
-        position: 'absolute',
-        top: 0,
-    },
     centerContent: {
         alignItems: 'center',
         justifyContent: 'center',
     },
-    fireEmoji: {
-        fontSize: 32,
+    warmupIcon: {
         marginBottom: spacing.xs,
     },
     countdown: {

@@ -799,3 +799,14 @@ export function getExerciseIcon(exerciseId: string): ExerciseIcon | undefined {
 }
 
 export const exerciseIconIds = Object.keys(ICONS);
+
+/** Jumping jack seen from the front: the athlete on the warm-up screen. Hip at the default [24, 26]. */
+const WARMUP_POSE: Pose = { torso: -90, span: 4, arms: [[-140, -112], [-40, -68]], legs: [[114, 106], [66, 74]] };
+
+let warmupFigure: IconShape[] | undefined;
+
+/** The warm-up athlete, in the same units and style as the exercise pictograms. */
+export function getWarmupFigure(): IconShape[] {
+    warmupFigure ??= bodyShapes(WARMUP_POSE, buildJoints(WARMUP_POSE));
+    return warmupFigure;
+}

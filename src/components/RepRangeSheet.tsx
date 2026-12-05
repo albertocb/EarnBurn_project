@@ -7,8 +7,11 @@ import { borderRadius, colors, spacing, typography } from '../theme/theme';
 import { getRepRangeOptions, isHighRepRange, parseCustomRange, RepGoal } from '../training/repRanges';
 import { Button } from './common/Button';
 
-/** Whether a new range is for this week only, or from this week to the end of the block. */
-export type RepRangeScope = 'week' | 'following';
+/**
+ * Which weeks a new range is for: this week only, this week to the end of the
+ * block, or from next week on (for a day already done).
+ */
+export type RepRangeScope = 'week' | 'following' | 'next';
 
 interface RepRangeSheetProps {
     visible: boolean;
@@ -17,6 +20,8 @@ interface RepRangeSheetProps {
     exerciseName: string;
     currentReps: string;
     isDeload: boolean;
+    /** The day is done: only the weeks after it can change. */
+    onlyNextWeeks?: boolean;
     saving?: boolean;
     onApply: (targetReps: string, scope: RepRangeScope) => void;
     onClose: () => void;
@@ -29,6 +34,7 @@ export const RepRangeSheet = ({
     exerciseName,
     currentReps,
     isDeload,
+    onlyNextWeeks = false,
     saving = false,
     onApply,
     onClose,
@@ -155,18 +161,24 @@ export const RepRangeSheet = ({
                     </ScrollView>
 
                     <View style={styles.actions}>
-                        <Button
-                            title={t('reps.applyFollowing')}
-                            onPress={() => apply('following')}
-                            disabled={saving}
-                            loading={saving}
-                        />
-                        <Button
-                            title={t('reps.applyWeek')}
-                            variant="secondary"
-                            onPress={() => apply('week')}
-                            disabled={saving}
-                        />
+                        {onlyNextWeeks ? (
+                            <Button title={t('reps.applyNext')} onPress={() => apply('next')} disabled={saving} loading={saving} />
+                        ) : (
+                            <>
+                                <Button
+                                    title={t('reps.applyFollowing')}
+                                    onPress={() => apply('following')}
+                                    disabled={saving}
+                                    loading={saving}
+                                />
+                                <Button
+                                    title={t('reps.applyWeek')}
+                                    variant="secondary"
+                                    onPress={() => apply('week')}
+                                    disabled={saving}
+                                />
+                            </>
+                        )}
                     </View>
                 </View>
             </KeyboardAvoidingView>

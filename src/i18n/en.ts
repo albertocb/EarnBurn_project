@@ -90,6 +90,7 @@ export const en = {
     'reps.customInvalid': 'Use whole numbers from 1 to 100, with the minimum no higher than the maximum.',
     'reps.highNote': 'Sets of 20 or more aim at 2 RIR at most: that far from failure, reps in reserve are hard to judge, so go closer to it.',
     'reps.applyFollowing': 'This and Following Weeks',
+    'reps.applyNext': 'From Next Week',
     'reps.applyWeek': 'This Week Only',
     'reps.change.a11y': 'Change the rep range of {exercise}',
     'reps.saveFailedTitle': 'Change Failed',

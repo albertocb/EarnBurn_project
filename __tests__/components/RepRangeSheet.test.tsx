@@ -51,6 +51,15 @@ describe('RepRangeSheet', () => {
         expect(onApply).toHaveBeenLastCalledWith('12-15', 'following');
     });
 
+    it('on a day already done, only changes the weeks after it', () => {
+        const { getByText, queryByText, onApply } = setup({ onlyNextWeeks: true });
+        expect(queryByText('This Week Only')).toBeNull();
+        expect(queryByText('This and Following Weeks')).toBeNull();
+        fireEvent.press(getByText('6-8'));
+        fireEvent.press(getByText('From Next Week'));
+        expect(onApply).toHaveBeenCalledWith('6-8', 'next');
+    });
+
     it('takes a custom range, refuses a backwards one, and warns about long sets', () => {
         const { getByLabelText, getByText, onApply } = setup({ exerciseId: idOf('Lateral Raise'), currentReps: '12-15' });
         const longSetNote = /Sets of 20 or more aim at 2 RIR/;

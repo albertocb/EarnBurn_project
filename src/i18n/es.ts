@@ -88,6 +88,7 @@ export const es: Messages = {
     'reps.customInvalid': 'Usa números enteros del 1 al 100, con el mínimo no mayor que el máximo.',
     'reps.highNote': 'En series de 20 o más, el objetivo es 2 RIR como mucho: tan lejos del fallo el RIR se estima peor, así que conviene acercarse más.',
     'reps.applyFollowing': 'Esta y las siguientes semanas',
+    'reps.applyNext': 'Desde la semana que viene',
     'reps.applyWeek': 'Solo esta semana',
     'reps.change.a11y': 'Cambiar el rango de repeticiones de {exercise}',
     'reps.saveFailedTitle': 'No se pudo cambiar',

@@ -1,8 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { useRouter } from 'expo-router';
-import React, { useEffect, useState } from 'react';
-import { Alert, Keyboard, Pressable, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { Alert, Keyboard, Pressable, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { AppScreen } from '../../src/components/AppScreen';
 import { Button } from '../../src/components/common/Button';
 import { Card } from '../../src/components/common/Card';
@@ -42,8 +42,14 @@ export default function WorkoutScreen() {
     /** `exerciseKey:index` of the row that was ticked without valid numbers. */
     const [invalidSet, setInvalidSet] = useState<string | null>(null);
     const [saving, setSaving] = useState(false);
+    const scrollRef = useRef<ScrollView>(null);
 
     const unit = weightUnit(units);
+
+    // The tab stays mounted, so a new workout would open where the last one was left.
+    useEffect(() => {
+        scrollRef.current?.scrollTo({ y: 0, animated: false });
+    }, [draft]);
 
     // What was lifted last time, for the "Previous" column and one-tap repeats.
     useEffect(() => {
@@ -228,7 +234,7 @@ export default function WorkoutScreen() {
     const doneCount = allSets.filter((log) => log.completed).length;
 
     return (
-        <AppScreen contentContainerStyle={styles.scroll} footer={<RestTimer />}>
+        <AppScreen contentContainerStyle={styles.scroll} footer={<RestTimer />} scrollRef={scrollRef}>
             <View style={styles.header}>
                 <View style={styles.headerText}>
                     <Text style={styles.title}>{draft.dayName}</Text>

@@ -1,5 +1,5 @@
 import { HeaderShownContext } from '@react-navigation/elements';
-import React, { ReactNode, useContext } from 'react';
+import React, { ReactNode, Ref, useContext } from 'react';
 import { ScrollView, StyleProp, StyleSheet, View, ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors, spacing } from '../theme/theme';
@@ -14,6 +14,8 @@ interface AppScreenProps {
     paddingBottom?: number;
     /** Pinned under the content, above the bottom edge; it does not scroll. */
     footer?: ReactNode;
+    /** The scroll view, for screens that move it themselves. */
+    scrollRef?: Ref<ScrollView>;
 }
 
 export const AppScreen = ({
@@ -24,6 +26,7 @@ export const AppScreen = ({
     paddingHorizontal = spacing.m,
     paddingBottom = spacing.xl,
     footer,
+    scrollRef,
 }: AppScreenProps) => {
     const insets = useSafeAreaInsets();
     // A navigation header already covers the status bar. Without one (the tabs),
@@ -50,6 +53,7 @@ export const AppScreen = ({
         return (
             <View style={[styles.container, statusBarPadding, style]}>
                 <ScrollView
+                    ref={scrollRef}
                     contentContainerStyle={[
                         styles.scrollContent,
                         contentContainerStyle,

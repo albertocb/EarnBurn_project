@@ -1,4 +1,5 @@
 import { Mesocycle, SplitStrategy } from '../store/types';
+import { formatPrescription } from '../training/repRanges';
 
 export const DELOAD_EXTRA_WEEKS = 1;
 export const DEFAULT_TARGET_RIR = 2;
@@ -408,7 +409,7 @@ function buildSessionExercises(
             targetRpe: scheme.targetRpe,
             numSets,
             targetReps,
-            prescription: `${numSets} sets • ${targetReps} reps @ ${scheme.rir} RIR`,
+            prescription: formatPrescription(numSets, targetReps, scheme.rir),
         });
     }
 

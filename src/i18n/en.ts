@@ -75,6 +75,26 @@ export const en = {
     'week.relog.partial': 'This workout is already marked as partial. Starting it again will create a NEW session log.',
     'week.relog.confirm': 'Yes, Start New Session',
 
+    // Rep range sheet (week screen)
+    'reps.title': 'Rep Range',
+    'reps.subtitle': '{exercise} · now {reps} reps',
+    'reps.current': 'current',
+    'reps.goal.strength': 'Strength',
+    'reps.goal.strengthHypertrophy': 'Strength & size',
+    'reps.goal.hypertrophy': 'Hypertrophy',
+    'reps.goal.light': 'Light loads',
+    'reps.goal.metabolic': 'Metabolic',
+    'reps.custom': 'Custom',
+    'reps.customMin': 'min',
+    'reps.customMax': 'max',
+    'reps.customInvalid': 'Use whole numbers from 1 to 100, with the minimum no higher than the maximum.',
+    'reps.highNote': 'Sets of 20 or more aim at 2 RIR at most: that far from failure, reps in reserve are hard to judge, so go closer to it.',
+    'reps.applyFollowing': 'This and Following Weeks',
+    'reps.applyWeek': 'This Week Only',
+    'reps.change.a11y': 'Change the rep range of {exercise}',
+    'reps.saveFailedTitle': 'Change Failed',
+    'reps.saveFailed': 'The rep range could not be changed. Please try again.',
+
     // Planned days and prescriptions (stored in English, shown translated)
     'day.n': 'Day {n}',
     'day.deloadSuffix': ' (Deload)',
@@ -137,6 +157,11 @@ export const en = {
     'hint.linear.bodyweight.missed': 'Get at least {min} reps on every set.',
     'hint.linear.assisted.reached': 'Use a little less assistance than last session.',
     'hint.linear.assisted.missed': "Repeat last session's assistance and get at least {min} reps on every set.",
+    'hint.range.lower.weight': 'Last time you did {reps} reps: lower the weight so you can reach {range}.',
+    'hint.range.lower.assisted': 'Last time you did {reps} reps: add assistance so you can reach {range}.',
+    'hint.range.lower.bodyweight': 'Last time you did {reps} reps: build up towards {range}, adding reps each session.',
+    'hint.range.raise.weight': 'Last time you did {reps} reps: raise the weight so you stay within {range}.',
+    'hint.range.raise.assisted': 'Last time you did {reps} reps: take assistance off so you stay within {range}.',
     'hint.rpe': 'Match last session and stop each set at the target RIR.',
 
     // Rest timer

@@ -5,6 +5,13 @@ import { PerformedSet } from './lastPerformance';
 import { parseRepRange } from './rest';
 
 /**
+ * How far last session's best set may sit below the range's minimum, or above
+ * its maximum, before the load itself has to change: 10 reps against 15-20.
+ */
+const FAR_BELOW = 0.75;
+const FAR_ABOVE = 1.25;
+
+/**
  * One line of coaching for an exercise, from what was lifted last time.
  * Returns null when there is nothing to compare against. Bodyweight exercises
  * progress by reps alone, and on an assisted machine getting stronger means
@@ -24,6 +31,12 @@ export function getProgressionHint(
 
     const range = parseRepRange(targetReps);
     if (!range) return t('hint.noRange');
+
+    // Far from the range, as after changing it, last session's load does not carry over.
+    const best = Math.max(...previous.map((set) => set.reps));
+    const params = { reps: best, range: targetReps };
+    if (best < range.min * FAR_BELOW) return t(`hint.range.lower.${load}`, params);
+    if (best > range.max * FAR_ABOVE && load !== 'bodyweight') return t(`hint.range.raise.${load}`, params);
 
     if (model === 'Double Progression') {
         const topped = previous.every((set) => set.reps >= range.max);

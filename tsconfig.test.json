@@ -31,6 +31,7 @@
     "src/training/lastPerformance.ts",
     "src/training/progression.ts",
     "src/training/recommendedExercises.ts",
+    "src/training/repRanges.ts",
     "src/training/rest.ts",
     "src/training/setValidation.ts",
     "src/utils/date.ts",

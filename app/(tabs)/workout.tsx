@@ -12,7 +12,7 @@ import { useTimerStore } from '../../src/store/timerStore';
 import { useUserStore } from '../../src/store/userStore';
 import { DraftExercise, SetLog, useWorkoutDraftStore } from '../../src/store/workoutDraftStore';
 import { borderRadius, colors, spacing, typography } from '../../src/theme/theme';
-import { formatBodyweightLoad, isBodyweightExercise } from '../../src/training/bodyweight';
+import { formatBodyweightLoad, getLoadKind, isBodyweightExercise } from '../../src/training/bodyweight';
 import { LastPerformance } from '../../src/training/lastPerformance';
 import { getProgressionHint } from '../../src/training/progression';
 import { isValidLoggedSet } from '../../src/training/setValidation';
@@ -274,7 +274,7 @@ export default function WorkoutScreen() {
                     exercise.targetReps,
                     last?.sets ?? [],
                     draft.isDeload,
-                    bodyweight
+                    getLoadKind(exercise.id)
                 );
 
                 return (

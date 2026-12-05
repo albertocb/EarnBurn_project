@@ -3,7 +3,13 @@ const assert = require('node:assert/strict');
 const { pickLastPerformance } = require('../.tmp-test/training/lastPerformance.js');
 const { getProgressionHint } = require('../.tmp-test/training/progression.js');
 const { getRestSeconds, parseRepRange } = require('../.tmp-test/training/rest.js');
-const { formatBodyweightLoad, isBodyweightExercise, isBodyweightExerciseName } = require('../.tmp-test/training/bodyweight.js');
+const {
+  formatBodyweightLoad,
+  getLoadKind,
+  isAssistedExerciseName,
+  isBodyweightExercise,
+  isBodyweightExerciseName,
+} = require('../.tmp-test/training/bodyweight.js');
 
 test('parseRepRange reads ranges and single targets', () => {
   assert.deepEqual(parseRepRange('8-12'), { min: 8, max: 12 });
@@ -75,6 +81,14 @@ test('bodyweight exercises are told apart from loaded ones and assisted machines
   assert.equal(isBodyweightExerciseName('Pull Up'), true);
   assert.equal(isBodyweightExerciseName('Assisted Pull-Up Machine'), false);
   assert.equal(isBodyweightExerciseName('My Custom Lift'), false);
+
+  // The assisted machine is its own kind: its weight is help.
+  assert.equal(isAssistedExerciseName('Assisted Pull-Up Machine'), true);
+  assert.equal(isAssistedExerciseName('Pull Up'), false);
+  assert.equal(getLoadKind(idOf('Assisted Pull-Up Machine')), 'assisted');
+  assert.equal(getLoadKind(idOf('Pull Up')), 'bodyweight');
+  assert.equal(getLoadKind(idOf('Bench Press')), 'weight');
+  assert.equal(getLoadKind('custom-1'), 'weight');
 });
 
 test('formatBodyweightLoad shows extra load only when there was some', () => {
@@ -83,14 +97,39 @@ test('formatBodyweightLoad shows extra load only when there was some', () => {
   assert.match(formatBodyweightLoad(10, 'imperial'), /^BW\+22(\.\d)? lb$/);
 });
 
-test('progression hints for bodyweight exercises talk about reps and extra weight', () => {
+test('progression hints for bodyweight exercises talk only about reps', () => {
   const topped = [{ weight: 0, reps: 12 }, { weight: 0, reps: 12 }];
   const short = [{ weight: 0, reps: 12 }, { weight: 0, reps: 9 }];
+  const hints = [
+    getProgressionHint('Double Progression', '8-12', topped, false, 'bodyweight'),
+    getProgressionHint('Double Progression', '8-12', short, false, 'bodyweight'),
+    getProgressionHint('Linear', '8-12', topped, false, 'bodyweight'),
+    getProgressionHint('Linear', '8-12', [{ weight: 0, reps: 6 }], false, 'bodyweight'),
+  ];
 
-  assert.match(getProgressionHint('Double Progression', '8-12', topped, false, true), /extra weight/);
-  const keepGoing = getProgressionHint('Double Progression', '8-12', short, false, true);
-  assert.match(keepGoing, /Add reps until every set reaches 12/);
-  assert.doesNotMatch(keepGoing, /weight/);
-  assert.match(getProgressionHint('Linear', '8-12', [{ weight: 0, reps: 6 }], false, true), /at least 8 reps/);
-  assert.match(getProgressionHint('Linear', '8-12', topped, true, true), /fewer reps/);
+  assert.match(hints[0], /keep adding reps/);
+  assert.match(hints[1], /Add reps until every set reaches 12/);
+  assert.match(hints[2], /Add a rep per set/);
+  assert.match(hints[3], /at least 8 reps/);
+  for (const hint of hints) assert.doesNotMatch(hint, /weight/);
+  assert.match(getProgressionHint('Linear', '8-12', topped, true, 'bodyweight'), /fewer reps/);
+});
+
+test('progression hints on an assisted machine take assistance off instead of adding weight', () => {
+  const topped = [{ weight: 30, reps: 12 }, { weight: 30, reps: 12 }];
+  const short = [{ weight: 30, reps: 12 }, { weight: 30, reps: 9 }];
+  const hints = [
+    getProgressionHint('Double Progression', '8-12', topped, false, 'assisted'),
+    getProgressionHint('Double Progression', '8-12', short, false, 'assisted'),
+    getProgressionHint('Linear', '8-12', topped, false, 'assisted'),
+    getProgressionHint('Linear', '8-12', [{ weight: 30, reps: 6 }], false, 'assisted'),
+    getProgressionHint('Linear', '8-12', topped, true, 'assisted'),
+  ];
+
+  assert.match(hints[0], /take a little assistance off/);
+  assert.match(hints[1], /Keep last session's assistance and add reps/);
+  assert.match(hints[2], /less assistance/);
+  assert.match(hints[3], /Repeat last session's assistance and get at least 8 reps/);
+  assert.match(hints[4], /Deload: use more assistance/);
+  for (const hint of hints) assert.doesNotMatch(hint, /weight|lighter/);
 });

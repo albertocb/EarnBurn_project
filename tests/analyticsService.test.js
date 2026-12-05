@@ -51,6 +51,33 @@ test('getPRs leaves out bodyweight exercises, whose weight is only the extra loa
   assert.deepEqual(prs.map((pr) => pr.exerciseName), ['Bench Press']);
 });
 
+test('getPRs on an assisted machine keeps the least assistance, then the most reps', () => {
+  const machine = 'Assisted Pull-Up Machine';
+  const prs = AnalyticsService.getPRs([
+    { exerciseName: machine, weight: 40, reps: 12, date: '2026-01-05T18:00:00.000Z' },
+    { exerciseName: machine, weight: 30, reps: 6, date: '2026-01-12T18:00:00.000Z' },
+    { exerciseName: machine, weight: 30, reps: 8, date: '2026-01-19T18:00:00.000Z' },
+    { exerciseName: machine, weight: 30, reps: 7, date: '2026-01-26T18:00:00.000Z' },
+    { exerciseName: machine, weight: 35, reps: 12, date: '2026-02-02T18:00:00.000Z' },
+  ]);
+
+  assert.deepEqual(prs, [
+    { exerciseName: machine, weight: 30, date: '2026-01-19T18:00:00.000Z', estimated: false, assistedReps: 8 },
+  ]);
+});
+
+test('getPRs counts an assisted set with no assistance, but not one without reps', () => {
+  const machine = 'Assisted Pull-Up Machine';
+  const prs = AnalyticsService.getPRs([
+    { exerciseName: machine, weight: 10, reps: 8, date: '2026-01-05T18:00:00.000Z' },
+    { exerciseName: machine, weight: 0, reps: 0, date: '2026-01-12T18:00:00.000Z' },
+    { exerciseName: machine, weight: 0, reps: 3, date: '2026-01-19T18:00:00.000Z' },
+  ]);
+
+  assert.equal(prs[0].weight, 0);
+  assert.equal(prs[0].assistedReps, 3);
+});
+
 test('getWeeklyVolume groups and sums tonnage by week', () => {
   const volume = AnalyticsService.getWeeklyVolume([
     { date: '2026-01-07T10:00:00.000Z', weight: 100, reps: 5 },
@@ -105,4 +132,17 @@ test('getChange compares the latest entry with the one 30 days back', () => {
   assert.deepEqual(AnalyticsService.getChange(points.slice(0, 1).concat(points[3]), 5), { delta: -1, latest: 80, baseline: 81 });
   assert.equal(AnalyticsService.getChange([{ date: '2026-03-01', value: 80 }]), null);
   assert.equal(AnalyticsService.getChange([]), null);
+});
+
+test("getWeeklyVolume does not count an assisted machine's help as load", () => {
+  const volume = AnalyticsService.getWeeklyVolume([
+    { date: '2026-01-07T10:00:00.000Z', weight: 100, reps: 5, exerciseName: 'Bench Press' },
+    { date: '2026-01-07T11:00:00.000Z', weight: 40, reps: 10, exerciseName: 'Assisted Pull-Up Machine' },
+    { date: '2026-01-14T10:00:00.000Z', weight: 40, reps: 10, exerciseName: 'Assisted Pull-Up Machine' },
+  ]);
+
+  assert.deepEqual(volume, [
+    { date: '2026-01-05', volume: 500 },
+    { date: '2026-01-12', volume: 0 },
+  ]);
 });

@@ -12,6 +12,21 @@ interface Props {
     units?: Units;
 }
 
+/** "120 kg", or for an assisted machine the help used: "25 kg assist". */
+function formatRecord(pr: OneRepMax, units: Units): string {
+    if (pr.assistedReps === undefined || pr.weight > 0) {
+        const value = `${formatWeight(pr.weight, units)} ${weightUnit(units)}`;
+        return pr.assistedReps === undefined ? value : `${value} assist`;
+    }
+    return 'No assist';
+}
+
+/** The date, after the reps for an assisted record, whose reps break ties at the same assistance. */
+function formatRecordDetail(pr: OneRepMax): string {
+    const date = parseLocalDay(pr.date).toLocaleDateString();
+    return pr.assistedReps === undefined ? date : `${pr.assistedReps} reps · ${date}`;
+}
+
 export const PRWidget = ({ prs, units = 'metric' }: Props) => {
     if (!prs.length) {
         return (
@@ -36,8 +51,8 @@ export const PRWidget = ({ prs, units = 'metric' }: Props) => {
                 <View key={pr.exerciseName} style={styles.row}>
                     <Text style={styles.exerciseName} numberOfLines={1}>{pr.exerciseName}</Text>
                     <View style={styles.valueContainer}>
-                        <Text style={styles.weight}>{`${formatWeight(pr.weight, units)} ${weightUnit(units)}`}</Text>
-                        <Text style={styles.date}>{parseLocalDay(pr.date).toLocaleDateString()}</Text>
+                        <Text style={styles.weight}>{formatRecord(pr, units)}</Text>
+                        <Text style={styles.date}>{formatRecordDetail(pr)}</Text>
                     </View>
                 </View>
             ))}

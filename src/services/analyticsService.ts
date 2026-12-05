@@ -1,12 +1,15 @@
 import { MetricEntry } from '../store/types';
-import { isBodyweightExerciseName } from '../training/bodyweight';
+import { isAssistedExerciseName, isBodyweightExerciseName } from '../training/bodyweight';
 import { parseLocalDay, startOfWeekKey } from '../utils/date';
 
 export interface OneRepMax {
     exerciseName: string;
+    /** Estimated 1RM, or on an assisted machine the least assistance used. */
     weight: number;
     date: string;
     estimated: boolean;
+    /** Only on assisted machines: the reps done with that assistance. */
+    assistedReps?: number;
 }
 
 export interface VolumeStat {
@@ -47,13 +50,35 @@ export const AnalyticsService = {
     /**
      * Best estimated 1RM per exercise, most recent record first. Bodyweight
      * exercises are left out: their logged weight is only the extra load, so
-     * an estimate from it (a "6 kg" pull-up) would not be a 1RM.
+     * an estimate from it (a "6 kg" pull-up) would not be a 1RM. On an assisted
+     * machine the weight is help, so the record is the least of it, and at the
+     * same assistance the most reps.
      */
     getPRs: (sets: { exerciseName: string; weight: number; reps: number; date: string }[]): OneRepMax[] => {
         const prs: Record<string, OneRepMax> = {};
 
         sets.forEach((set) => {
             if (isBodyweightExerciseName(set.exerciseName)) return;
+
+            if (isAssistedExerciseName(set.exerciseName)) {
+                if (set.reps < 1) return;
+                const best = prs[set.exerciseName];
+                const better =
+                    !best ||
+                    set.weight < best.weight ||
+                    (set.weight === best.weight && set.reps > (best.assistedReps ?? 0));
+                if (better) {
+                    prs[set.exerciseName] = {
+                        exerciseName: set.exerciseName,
+                        weight: set.weight,
+                        date: set.date,
+                        estimated: false,
+                        assistedReps: set.reps,
+                    };
+                }
+                return;
+            }
+
             const e1rm = AnalyticsService.calculate1RM(set.weight, set.reps);
             if (e1rm <= 0) return;
 
@@ -111,13 +136,17 @@ export const AnalyticsService = {
         };
     },
 
-    /** Tonnage per calendar week (Monday to Sunday, device time zone), oldest first. */
-    getWeeklyVolume: (sets: { date: string; weight: number; reps: number }[]): VolumeStat[] => {
+    /**
+     * Tonnage per calendar week (Monday to Sunday, device time zone), oldest first.
+     * An assisted machine's weight is help, not load, so it adds nothing.
+     */
+    getWeeklyVolume: (sets: { date: string; weight: number; reps: number; exerciseName?: string }[]): VolumeStat[] => {
         const weekly: Record<string, number> = {};
 
         sets.forEach((set) => {
             const weekStart = startOfWeekKey(new Date(set.date));
-            weekly[weekStart] = (weekly[weekStart] ?? 0) + set.weight * set.reps;
+            const load = set.exerciseName && isAssistedExerciseName(set.exerciseName) ? 0 : set.weight;
+            weekly[weekStart] = (weekly[weekStart] ?? 0) + load * set.reps;
         });
 
         return Object.entries(weekly)

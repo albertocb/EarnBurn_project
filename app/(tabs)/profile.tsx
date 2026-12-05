@@ -2,8 +2,8 @@ import React, { useEffect, useState } from 'react';
 import { Alert, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { AppScreen } from '../../src/components/AppScreen';
-import { Button } from '../../src/components/common/Button';
 import { Card } from '../../src/components/common/Card';
+import { HoldButton } from '../../src/components/common/HoldButton';
 import { Input } from '../../src/components/common/Input';
 import { resetDatabase } from '../../src/db/reset';
 import { AnalyticsService } from '../../src/services/analyticsService';
@@ -250,11 +250,12 @@ export default function ProfileScreen() {
                 </Text>
             </Card>
 
-            <Button
-                title="Reset Database (Dev Only)"
-                variant="secondary"
+            {/* Held, then confirmed: a stray tap while scrolling cannot reach the dialog. */}
+            <HoldButton
+                title="Hold to Reset Database"
                 style={{ marginTop: spacing.xl }}
-                onPress={confirmReset}
+                onConfirm={confirmReset}
+                testID="reset-database-button"
             />
         </AppScreen>
     );

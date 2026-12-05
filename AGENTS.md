@@ -93,6 +93,7 @@ npm run test:ui     # component tests (Jest, files in __tests__/)
 -   `drizzle/`: SQL migrations, applied on startup. Add new ones to `meta/_journal.json` and `migrations.js`.
 -   `docs/planning-consistency.md`: Rules the plan generator follows.
 -   `docs/RELEASING.md`: Building a signed APK and publishing it on GitHub Releases (`npm run release`).
+-   `docs/ISSUES.md`: How notes about the app are filed as GitHub issues (in Spanish, for the owner).
 -   `plugins/`: Expo config plugins applied when `android/` is generated (release signing).
 
 ---

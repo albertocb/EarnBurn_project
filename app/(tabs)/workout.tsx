@@ -314,6 +314,8 @@ export default function WorkoutScreen() {
                                         </Text>
                                     </View>
 
+                                    {/* No selectTextOnFocus on these inputs: on Android it can select the
+                                        first digit again just after it is typed, so 65 is saved as 5. */}
                                     <View style={[styles.inputContainer, set.completed && styles.inputContainerCompleted]}>
                                         <TextInput
                                             style={[styles.inputValue, set.completed && styles.completedText]}
@@ -322,7 +324,6 @@ export default function WorkoutScreen() {
                                             keyboardType="decimal-pad"
                                             placeholder={weightPlaceholder}
                                             placeholderTextColor={colors.textDim}
-                                            selectTextOnFocus
                                             accessibilityLabel={
                                                 bodyweight
                                                     ? `${exercise.name} set ${index + 1} extra weight in ${unit}, optional`
@@ -339,7 +340,6 @@ export default function WorkoutScreen() {
                                             keyboardType="number-pad"
                                             placeholder={lastSet ? String(lastSet.reps) : 'reps'}
                                             placeholderTextColor={colors.textDim}
-                                            selectTextOnFocus
                                             accessibilityLabel={`${exercise.name} set ${index + 1} reps`}
                                         />
                                     </View>

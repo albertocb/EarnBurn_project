@@ -402,8 +402,9 @@ export default function MicrocycleScreen() {
                                 {day.exercises.map((slot) => {
                                     const activeEx = activeExercise(slot);
                                     const isSwapped = slot.currentExerciseId !== slot.originalExerciseId;
-                                    // Like swaps: only for days still to be trained, and not mid-workout.
-                                    const canChangeRange = !isCompleted && !isPartial && !isLocked && !isInProgress
+                                    // Planning ahead: any day, done or locked, since "this and following
+                                    // weeks" reaches days not open yet. Not mid-workout, which keeps its own copy.
+                                    const canChangeRange = !isInProgress
                                         && mesocycle !== undefined && getRepRangeOptions(activeEx.id).length > 0;
 
                                     return (

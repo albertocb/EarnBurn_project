@@ -11,7 +11,8 @@
     "lint": "expo lint",
     "typecheck": "tsc --noEmit",
     "test": "rm -rf .tmp-test && tsc -p tsconfig.test.json && node --test \"tests/**/*.test.js\"",
-    "test:ui": "jest"
+    "test:ui": "jest",
+    "release": "bash scripts/release.sh"
   },
   "dependencies": {
     "@expo/vector-icons": "^15.0.3",

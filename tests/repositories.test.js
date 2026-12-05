@@ -12,6 +12,7 @@ const { programRepository } = require('../.tmp-test/repositories/programReposito
 const { workoutDayStatusRepository } = require('../.tmp-test/repositories/workoutDayStatusRepository.js');
 const { workoutRepository } = require('../.tmp-test/repositories/workoutRepository.js');
 const { PlanningService } = require('../.tmp-test/services/planningService.js');
+const { rirForRange } = require('../.tmp-test/training/repRanges.js');
 
 const raw = db.$client.raw;
 const count = (table) => raw.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get().n;
@@ -160,6 +161,50 @@ test('swapPlannedExercise changes one exercise of one week', async () => {
 
   const nextWeek = await programRepository.getMicrocyclePlan('a', 1);
   assert.equal(nextWeek.sessions[0].exercises[0].exerciseId, target.exerciseId);
+});
+
+test('setRepRange changes one slot from a week to the end of the block, deload included', async () => {
+  const meso = await seedMesocycle('reps');
+  const targetReps = '20-30';
+  const rirForWeek = (week, isDeload) => rirForRange(PlanningService.getWeekScheme(meso, week).rir, isDeload, targetReps);
+  const first = (await programRepository.getMicrocyclePlan('reps', 0)).sessions[0];
+  const slot = first.exercises[0];
+
+  const changed = await programRepository.setRepRange({
+    mesocycleId: 'reps', dayOfWeek: first.dayOfWeek, order: slot.order, fromWeek: 1, targetReps, rirForWeek,
+  });
+  assert.equal(changed, 4, 'weeks 2 to 4 and the deload');
+
+  const weekOne = (await programRepository.getMicrocyclePlan('reps', 0)).sessions[0].exercises[0];
+  assert.equal(weekOne.targetReps, slot.targetReps, 'weeks before the change keep their range');
+
+  for (let week = 1; week <= 4; week++) {
+    const plan = await programRepository.getMicrocyclePlan('reps', week);
+    const [changedSlot, neighbour] = plan.sessions[0].exercises;
+    const scheme = PlanningService.getWeekScheme(meso, week);
+    const rir = scheme.isDeload ? scheme.rir : Math.min(scheme.rir, 2);
+    assert.equal(changedSlot.targetReps, '20-30');
+    assert.equal(changedSlot.prescription, `${changedSlot.numSets} sets • 20-30 reps @ ${rir} RIR`);
+    assert.equal(changedSlot.targetRpe, 10 - rir);
+    assert.notEqual(neighbour.targetReps, '20-30', 'other exercises of the day keep their range');
+    assert.notEqual(plan.sessions[1].exercises[0].targetReps, '20-30', 'other days keep their range');
+  }
+});
+
+test('setRepRange can change a single week', async () => {
+  const meso = await seedMesocycle('one-week');
+  const day = (await programRepository.getMicrocyclePlan('one-week', 0)).sessions[2];
+  const order = day.exercises[1].order;
+  const before = (await programRepository.getMicrocyclePlan('one-week', 3)).sessions[2].exercises[1];
+
+  const changed = await programRepository.setRepRange({
+    mesocycleId: 'one-week', dayOfWeek: day.dayOfWeek, order, fromWeek: 2, toWeek: 2, targetReps: '12-15',
+    rirForWeek: (week, isDeload) => rirForRange(PlanningService.getWeekScheme(meso, week).rir, isDeload, '12-15'),
+  });
+
+  assert.equal(changed, 1);
+  assert.equal((await programRepository.getMicrocyclePlan('one-week', 2)).sessions[2].exercises[1].targetReps, '12-15');
+  assert.deepEqual((await programRepository.getMicrocyclePlan('one-week', 3)).sessions[2].exercises[1], before);
 });
 
 test('saveWorkout stores session, sets and day status together', async () => {

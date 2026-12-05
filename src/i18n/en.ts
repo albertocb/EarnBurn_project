@@ -75,6 +75,26 @@ export const en = {
     'week.relog.partial': 'This workout is already marked as partial. Starting it again will create a NEW session log.',
     'week.relog.confirm': 'Yes, Start New Session',
 
+    // Rep range sheet (week screen)
+    'reps.title': 'Rep Range',
+    'reps.subtitle': '{exercise} · now {reps} reps',
+    'reps.current': 'current',
+    'reps.goal.strength': 'Strength',
+    'reps.goal.strengthHypertrophy': 'Strength & size',
+    'reps.goal.hypertrophy': 'Hypertrophy',
+    'reps.goal.light': 'Light loads',
+    'reps.goal.metabolic': 'Metabolic',
+    'reps.custom': 'Custom',
+    'reps.customMin': 'min',
+    'reps.customMax': 'max',
+    'reps.customInvalid': 'Use whole numbers from 1 to 100, with the minimum no higher than the maximum.',
+    'reps.highNote': 'Sets of 20 or more aim at 2 RIR at most: that far from failure, reps in reserve are hard to judge, so go closer to it.',
+    'reps.applyFollowing': 'This and Following Weeks',
+    'reps.applyWeek': 'This Week Only',
+    'reps.change.a11y': 'Change the rep range of {exercise}',
+    'reps.saveFailedTitle': 'Change Failed',
+    'reps.saveFailed': 'The rep range could not be changed. Please try again.',
+
     // Planned days and prescriptions (stored in English, shown translated)
     'day.n': 'Day {n}',
     'day.deloadSuffix': ' (Deload)',

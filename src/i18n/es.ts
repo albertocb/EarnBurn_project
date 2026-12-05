@@ -73,6 +73,26 @@ export const es: Messages = {
     'week.relog.partial': 'Este entrenamiento ya está marcado como incompleto. Si lo empiezas otra vez, se creará un registro NUEVO.',
     'week.relog.confirm': 'Sí, empezar nueva sesión',
 
+    // Rep range sheet (week screen)
+    'reps.title': 'Rango de repeticiones',
+    'reps.subtitle': '{exercise} · ahora {reps} reps',
+    'reps.current': 'actual',
+    'reps.goal.strength': 'Fuerza',
+    'reps.goal.strengthHypertrophy': 'Fuerza e hipertrofia',
+    'reps.goal.hypertrophy': 'Hipertrofia',
+    'reps.goal.light': 'Cargas ligeras',
+    'reps.goal.metabolic': 'Metabólico',
+    'reps.custom': 'Personalizado',
+    'reps.customMin': 'mín.',
+    'reps.customMax': 'máx.',
+    'reps.customInvalid': 'Usa números enteros del 1 al 100, con el mínimo no mayor que el máximo.',
+    'reps.highNote': 'En series de 20 o más, el objetivo es 2 RIR como mucho: tan lejos del fallo el RIR se estima peor, así que conviene acercarse más.',
+    'reps.applyFollowing': 'Esta y las siguientes semanas',
+    'reps.applyWeek': 'Solo esta semana',
+    'reps.change.a11y': 'Cambiar el rango de repeticiones de {exercise}',
+    'reps.saveFailedTitle': 'No se pudo cambiar',
+    'reps.saveFailed': 'No se pudo cambiar el rango de repeticiones. Inténtalo de nuevo.',
+
     // Planned days and prescriptions
     'day.n': 'Día {n}',
     'day.deloadSuffix': ' (Descarga)',

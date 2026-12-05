@@ -6,6 +6,7 @@ import { AppScreen } from '../../src/components/AppScreen';
 import { Button } from '../../src/components/common/Button';
 import { Card } from '../../src/components/common/Card';
 import { ExerciseIllustration } from '../../src/components/ExerciseIllustration';
+import { RepRangeScope, RepRangeSheet } from '../../src/components/RepRangeSheet';
 import { Exercise, exercises as allExercises } from '../../src/data/exercises';
 import { programRepository, WeekPlanExercise, WeekPlanSession } from '../../src/repositories/programRepository';
 import { workoutDayStatusRepository, WorkoutDayStatusData } from '../../src/repositories/workoutDayStatusRepository';
@@ -16,10 +17,13 @@ import { useWorkoutDraftStore } from '../../src/store/workoutDraftStore';
 import { localizeDayName, localizeDescription, localizeExerciseName, localizePrescription, localizeTerm } from '../../src/i18n/content';
 import { useT } from '../../src/i18n/useT';
 import { borderRadius, colors, spacing, typography } from '../../src/theme/theme';
+import { getRepRangeOptions, rirForRange } from '../../src/training/repRanges';
 import { getRestSeconds } from '../../src/training/rest';
 
 interface ExerciseSlot {
     plannedExerciseId: string;
+    /** Position in the day; the same slot in other weeks has the same one. */
+    order: number;
     originalExerciseId: string;
     currentExerciseId: string;
     /** Name saved with the plan; shown if the catalog no longer lists the exercise. */
@@ -33,6 +37,7 @@ interface ExerciseSlot {
 interface WorkoutDay {
     id: string;
     plannedSessionId: string;
+    dayOfWeek: number;
     name: string;
     focus: string;
     exercises: ExerciseSlot[];
@@ -44,6 +49,7 @@ function toWorkoutDay(session: WeekPlanSession): WorkoutDay {
     return {
         id: session.dayId,
         plannedSessionId: session.id,
+        dayOfWeek: session.dayOfWeek,
         name: session.name,
         focus: session.focus,
         exercises: session.exercises.map(toSlot),
@@ -57,6 +63,7 @@ function toSlot(exercise: WeekPlanExercise): ExerciseSlot {
 
     return {
         plannedExerciseId: exercise.plannedExerciseId,
+        order: exercise.order,
         originalExerciseId: exercise.originalExerciseId,
         currentExerciseId: exercise.exerciseId,
         plannedName: exercise.name,
@@ -96,6 +103,10 @@ export default function MicrocycleScreen() {
     const [expandedDays, setExpandedDays] = useState<Record<string, boolean>>({});
     const [swapModalVisible, setSwapModalVisible] = useState(false);
     const [activeSwapSlot, setActiveSwapSlot] = useState<ExerciseSlot | null>(null);
+    const [rangeTarget, setRangeTarget] = useState<{ day: WorkoutDay; slot: ExerciseSlot } | null>(null);
+    const [savingRange, setSavingRange] = useState(false);
+    /** Bumped to load the week again after the plan changed underneath it. */
+    const [planVersion, setPlanVersion] = useState(0);
 
     // Reloaded on every visit: a workout finished elsewhere changes what is unlocked.
     useFocusEffect(
@@ -158,7 +169,7 @@ export default function MicrocycleScreen() {
         return () => {
             cancelled = true;
         };
-    }, [mesocycleId, week, type]);
+    }, [mesocycleId, week, type, planVersion]);
 
     // Override Confirm
     const [overrideAlertVisible, setOverrideAlertVisible] = useState(false);
@@ -199,6 +210,33 @@ export default function MicrocycleScreen() {
         await changeSlotExercise(activeSwapSlot, exercise);
         setSwapModalVisible(false);
         setActiveSwapSlot(null);
+    };
+
+    /** Saves a new rep range for the slot, this week or from this week to the end of the block. */
+    const applyRepRange = async (targetReps: string, scope: RepRangeScope) => {
+        if (!rangeTarget || !mesocycle || typeof week !== 'string') return;
+        const weekOrder = Number(week) - 1;
+
+        setSavingRange(true);
+        try {
+            await programRepository.setRepRange({
+                mesocycleId: mesocycle.id,
+                dayOfWeek: rangeTarget.day.dayOfWeek,
+                order: rangeTarget.slot.order,
+                fromWeek: weekOrder,
+                toWeek: scope === 'week' ? weekOrder : undefined,
+                targetReps,
+                rirForWeek: (weekIndex, deload) =>
+                    rirForRange(PlanningService.getWeekScheme(mesocycle, weekIndex).rir, deload, targetReps),
+            });
+            setRangeTarget(null);
+            setPlanVersion((version) => version + 1);
+        } catch (e) {
+            console.error('Failed to save rep range', e);
+            Alert.alert(t('reps.saveFailedTitle'), t('reps.saveFailed'));
+        } finally {
+            setSavingRange(false);
+        }
     };
 
     const undoSwap = (slot: ExerciseSlot) => {
@@ -364,6 +402,9 @@ export default function MicrocycleScreen() {
                                 {day.exercises.map((slot) => {
                                     const activeEx = activeExercise(slot);
                                     const isSwapped = slot.currentExerciseId !== slot.originalExerciseId;
+                                    // Like swaps: only for days still to be trained, and not mid-workout.
+                                    const canChangeRange = !isCompleted && !isPartial && !isLocked && !isInProgress
+                                        && mesocycle !== undefined && getRepRangeOptions(activeEx.id).length > 0;
 
                                     return (
                                         <Card key={slot.plannedExerciseId} style={styles.exerciseCard}>
@@ -377,10 +418,22 @@ export default function MicrocycleScreen() {
                                                 <View style={styles.exerciseInfo}>
                                                     <Text style={styles.exerciseName}>{localizeExerciseName(activeEx.name, language)}</Text>
                                                     <Text style={styles.exerciseDesc}>{localizeDescription(activeEx.description, language)}</Text>
-                                                    <View style={styles.prescriptionContainer}>
+                                                    <Pressable
+                                                        style={styles.prescriptionContainer}
+                                                        onPress={() => setRangeTarget({ day, slot })}
+                                                        disabled={!canChangeRange}
+                                                        hitSlop={6}
+                                                        accessibilityRole={canChangeRange ? 'button' : undefined}
+                                                        accessibilityLabel={canChangeRange
+                                                            ? t('reps.change.a11y', { exercise: localizeExerciseName(activeEx.name, language) })
+                                                            : undefined}
+                                                    >
                                                         <Ionicons name="fitness-outline" size={14} color={colors.primary} />
                                                         <Text style={styles.prescriptionText}>{localizePrescription(slot.prescription, language)}</Text>
-                                                    </View>
+                                                        {canChangeRange && (
+                                                            <Ionicons name="create-outline" size={13} color={colors.primary} style={styles.prescriptionEdit} />
+                                                        )}
+                                                    </Pressable>
                                                     {isSwapped && (
                                                         <View style={styles.badge}>
                                                             <Text style={styles.badgeText}>{t('week.substituted')}</Text>
@@ -498,6 +551,19 @@ export default function MicrocycleScreen() {
                 </View>
             </Modal>
 
+            {rangeTarget && (
+                <RepRangeSheet
+                    visible
+                    exerciseId={activeExercise(rangeTarget.slot).id}
+                    exerciseName={localizeExerciseName(activeExercise(rangeTarget.slot).name, language)}
+                    currentReps={rangeTarget.slot.targetReps}
+                    isDeload={isDeload}
+                    saving={savingRange}
+                    onApply={applyRepRange}
+                    onClose={() => setRangeTarget(null)}
+                />
+            )}
+
             {/* Override Alert Modal (Simulated Alert) */}
             <Modal
                 visible={overrideAlertVisible}
@@ -602,6 +668,7 @@ const styles = StyleSheet.create({
         borderRadius: borderRadius.s,
     },
     prescriptionText: { ...typography.caption, color: colors.primary, marginLeft: 4, fontWeight: '600' },
+    prescriptionEdit: { marginLeft: 6 },
 
     badge: {
         marginTop: spacing.s,

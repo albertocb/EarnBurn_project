@@ -1,8 +1,9 @@
-import { and, asc, eq, inArray, sql } from 'drizzle-orm';
+import { and, asc, between, eq, gte, inArray, sql } from 'drizzle-orm';
 import { db } from '../db/client';
 import { macrocycles, mesocycles, microcycles, plannedExercises, plannedSessions, plannedSetSchemes } from '../db/schema';
 import { DEFAULT_TARGET_RIR, PlannedMicrocycleDraft } from '../services/planningService';
 import { Focus, Macrocycle, Mesocycle, ProgressionModel, SplitStrategy, VolumePreset } from '../store/types';
+import { formatPrescription } from '../training/repRanges';
 
 /** Rows per INSERT; keeps every statement far below SQLite's bound-variable limit. */
 const INSERT_CHUNK = 100;
@@ -253,5 +254,64 @@ export const programRepository = {
                 name: next.name,
             })
             .where(eq(plannedExercises.id, plannedExerciseId));
+    },
+
+    /**
+     * Gives one exercise slot (a day and a position in it) a new rep range in
+     * weeks `fromWeek` to `toWeek` (0-based, inclusive; no `toWeek` means to the
+     * end of the block), with each week's prescription and target RPE rebuilt
+     * from its own sets and RIR. All of it is saved, or none. Returns how many
+     * weeks changed.
+     */
+    setRepRange: async (change: {
+        mesocycleId: string;
+        dayOfWeek: number;
+        order: number;
+        fromWeek: number;
+        toWeek?: number;
+        targetReps: string;
+        /** The RIR to aim at in a week, already adjusted for the new range. */
+        rirForWeek: (weekOrder: number, isDeload: boolean) => number;
+    }): Promise<number> => {
+        const weekFilter = change.toWeek === undefined
+            ? gte(microcycles.order, change.fromWeek)
+            : between(microcycles.order, change.fromWeek, change.toWeek);
+
+        const rows = await db
+            .select({
+                plannedExerciseId: plannedExercises.id,
+                schemeId: plannedSetSchemes.id,
+                numSets: plannedSetSchemes.numSets,
+                weekOrder: microcycles.order,
+                isDeload: microcycles.isDeload,
+            })
+            .from(plannedExercises)
+            .innerJoin(plannedSessions, eq(plannedExercises.sessionId, plannedSessions.id))
+            .innerJoin(microcycles, eq(plannedSessions.microcycleId, microcycles.id))
+            .innerJoin(plannedSetSchemes, eq(plannedSetSchemes.exerciseId, plannedExercises.id))
+            .where(and(
+                eq(microcycles.mesocycleId, change.mesocycleId),
+                weekFilter,
+                eq(plannedSessions.dayOfWeek, change.dayOfWeek),
+                eq(plannedExercises.order, change.order)
+            ));
+
+        db.transaction((tx) => {
+            for (const row of rows) {
+                const rir = change.rirForWeek(row.weekOrder, Boolean(row.isDeload));
+                tx.update(plannedSetSchemes)
+                    .set({ targetReps: change.targetReps })
+                    .where(eq(plannedSetSchemes.id, row.schemeId))
+                    .run();
+                tx.update(plannedExercises)
+                    .set({
+                        prescription: formatPrescription(row.numSets, change.targetReps, rir),
+                        targetRpe: 10 - rir,
+                    })
+                    .where(eq(plannedExercises.id, row.plannedExerciseId))
+                    .run();
+            }
+        });
+        return rows.length;
     },
 };

@@ -456,25 +456,24 @@ export function holdKind(hold: HoldProtocol): HoldKind {
 }
 
 /**
- * The days that train what each kind of hold loads: the legs for the knee and
- * the Achilles, pulling for the grip (it already holds the bar there).
+ * The days that carry holds: the leg days. They train the knee and the
+ * Achilles, and their hinge is the main lift that loads the grip. Pulling days
+ * are left out on purpose: grip work piled on a lot of pulling loads the
+ * elbow, its weak point.
  */
-const HOLD_FOCUSES: Record<HoldKind, string[]> = {
-    tendon: ['Legs', 'Lower', 'Full Body'],
-    grip: ['Pull', 'Upper', 'Full Body'],
-};
+const HOLD_FOCUSES = ['Legs', 'Lower', 'Full Body'];
 /** The studies held 4 days a week; no more than that. */
 const MAX_HOLD_DAYS = 4;
 
 /**
- * The days of the week (`dayIndex`) that carry holds of a kind. With 5 or more
- * sessions a week some of them fall on consecutive days, so on Full Body,
- * where every session qualifies, the holds take every other session: one rest
- * day between holds for the same tendon where the week allows. The other
- * splits never put two days of the same focus next to each other.
+ * The days of the week (`dayIndex`) that carry holds. With 5 or more sessions a
+ * week some of them fall on consecutive days, so on Full Body, where every
+ * session qualifies, the holds take every other session: one rest day between
+ * holds for the same tendon where the week allows. The other splits never put
+ * two leg days next to each other.
  */
-export function getHoldDays(split: SplitTemplate, kind: HoldKind): number[] {
-    const fitting = split.days.filter((day) => HOLD_FOCUSES[kind].includes(day.focus));
+export function getHoldDays(split: SplitTemplate): number[] {
+    const fitting = split.days.filter((day) => HOLD_FOCUSES.includes(day.focus));
     const spaced = split.id === 'fb' && split.daysPerWeek >= 5
         ? fitting.filter((_, index) => index % 2 === 0)
         : fitting;
@@ -493,11 +492,9 @@ export function planHolds(split: SplitTemplate, chosen: ExerciseRef[], weekOrder
     const byDay = new Map<number, ExerciseRef[]>();
     const add = (day: number, exercise: ExerciseRef) => byDay.set(day, [...(byDay.get(day) ?? []), exercise]);
 
-    if (tendon.length > 0) {
-        for (const day of getHoldDays(split, 'tendon')) tendon.forEach((exercise) => add(day, exercise));
-    }
+    const days = getHoldDays(split);
+    for (const day of days) tendon.forEach((exercise) => add(day, exercise));
     if (grip.length > 0) {
-        const days = getHoldDays(split, 'grip');
         days.forEach((day, index) => add(day, grip[(weekOrder * days.length + index) % grip.length]));
     }
     return byDay;

@@ -195,7 +195,7 @@ guarda peso, repeticiones y RPE. No hay duración por serie. Hace falta:
   - `set_entries.hold_seconds`: los segundos de cada contracción. `reps` pasa a ser el
     número de contracciones: 1 en «4 × 20 s», y 4 en las contracciones de 3 s.
   - `planned_set_schemes.target_seconds` no hizo falta: los segundos salen del
-    protocolo del catálogo. Se revisa en la fase 6 si el plan necesita guardarlos.
+    protocolo del catálogo. En la fase 6 tampoco hizo falta.
 - **Una cuenta atrás de la serie en la sesión activa**, aprovechando los temporizadores
   que ya existen.
 - **Una progresión con el tiempo fijo que sube el peso.** No hace falta un campo
@@ -221,11 +221,13 @@ de golpe encima de mucho volumen de tracción, porque el punto débil es el codo
 
 Hecho en la fase 5: los cinco están en el catálogo. Los de agarre llevan 3 series de
 20–40 s (10–20 s el sostén arriba en el peso muerto), una decisión de diseño, y la app
-los marca como extrapolados. Hasta la fase 6 entran cambiando un ejercicio del mismo
-músculo, por ejemplo la extensión de cuádriceps por la isométrica.
+los marca como extrapolados. Desde la fase 6 entran en el plan (sección 9), y
+también cambiando un ejercicio del mismo músculo, por ejemplo la extensión de
+cuádriceps por la isométrica.
 El ejercicio de aductores de Copenhague tiene evidencia (prevención de lesiones de
-ingle), pero se cuenta en repeticiones y ningún hueco del plan lo usaría. Se deja
-para la fase 6.
+ingle), pero se cuenta en repeticiones y ningún hueco del plan lo usaría. En la fase 6
+se aplazó otra vez: no se pudieron comprobar las series y repeticiones de Harøy 2019
+en el texto completo.
 
 **Candidatos para la fase 1** (se añaden solo si la evidencia lo respalda):
 sentadilla española y sentadilla isométrica contra la pared (rotuliano; estudiadas sobre
@@ -250,6 +252,23 @@ rehabilitación).
   (Rio et al. 2015), y no es lo que buscamos. Los estudios hacían los sostenes solos,
   así que el orden se confirma en la fase 1.
 
+Hecho en la fase 6, sin migración (los sostenes van en la selección de ejercicios del
+bloque):
+
+- Al crear un bloque, el interruptor «Sostenes para tendones» añade los de rodilla y
+  gemelo. La lista de ejercicios ofrece los cinco, con un filtro «Sostenes».
+- Van en los días de pierna, después de los ejercicios principales y antes de los
+  accesorios, como mucho 4 días por semana. En cuerpo completo con 5 sesiones o más,
+  en una sí y en otra no. La pantalla dice cuántos días salen y que en los estudios
+  eran 4.
+- Los de agarre también van en los días de pierna, después del peso muerto, uno por
+  día y por turnos. Así no se suman al volumen de tracción, que ya carga el codo
+  (sección 8).
+- La descarga deja la mitad de las series, y el aumento de volumen no les suma
+  ninguna.
+- Las 12 semanas o más se consiguen dejando el interruptor encendido en los bloques
+  siguientes; el texto de ayuda lo dice.
+
 ## Fuera de la app
 
 - Calcular la capacidad del tendón.
@@ -268,7 +287,7 @@ Primero lo que protege lo que el usuario ya hace, y después los ejercicios nuev
 | 3 | ✅ Recoger las molestias y las señales tempranas (secciones 4 y 5) | Sí |
 | 4 | ✅ Zonas explícitas en el catálogo (`zones` en cada ejercicio, y `plane` horizontal o vertical en empujes y tracciones, que también corrige las variantes) y reglas sobre esas señales (sección 6) | No |
 | 5 | ✅ Series por tiempo y ejercicios nuevos (secciones 7 y 8) | Sí, la 0009 |
-| 6 | Plantilla de bloque en el generador (sección 9) y `docs/planning-consistency.md` | Quizá |
+| 6 | ✅ Plantilla de bloque en el generador (sección 9) y `docs/planning-consistency.md` | No |
 
 Cada fase va en su propio commit o PR, con los textos en `en.ts` y `es.ts`, los tests
 (`npm test` y `npm run test:ui`) y una prueba en el móvil.

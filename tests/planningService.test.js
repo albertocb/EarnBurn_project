@@ -319,8 +319,7 @@ const GRIP_HOLDS = ['66', '67', '68'];
 const HOLD_IDS = new Set([KNEE_HOLD, CALF_HOLD, ...GRIP_HOLDS]);
 
 const ids = (session) => session.exercises.map((exercise) => exercise.exerciseId);
-const holdDays = (splitStrategy, sessionsPerWeek, kind = 'tendon') =>
-  getHoldDays(getSplitTemplate({ splitStrategy, sessionsPerWeek }), kind);
+const holdDays = (splitStrategy, sessionsPerWeek) => getHoldDays(getSplitTemplate({ splitStrategy, sessionsPerWeek }));
 
 test('holds only come into a plan when the block chooses them', () => {
   for (const { plan } of everyPlan()) {
@@ -386,17 +385,18 @@ test('hold days: at most 4 a week, spaced out when sessions fall on consecutive 
   }
 });
 
-test('grip holds go on the pulling days, one a day, taking turns across weeks', () => {
-  const meso = { ...baseMesocycle, splitStrategy: 'PPL', sessionsPerWeek: 6, exercises: [...GRIP_HOLDS] };
+test('grip holds go on the leg days too, one a day, taking turns across weeks', () => {
+  const meso = { ...baseMesocycle, splitStrategy: 'PPL', sessionsPerWeek: 6, exercises: [KNEE_HOLD, ...GRIP_HOLDS] };
   const plan = PlanningService.buildPersistedPlan(meso, exercises);
-  const gripOf = (week) => plan[week].sessions.map((session) => ids(session).filter((id) => HOLD_IDS.has(id)));
+  const holdsOf = (week) => plan[week].sessions.map((session) => ids(session).filter((id) => HOLD_IDS.has(id)));
 
-  assert.deepEqual(gripOf(0), [[], ['66'], [], [], ['67'], []]);
-  assert.deepEqual(gripOf(1), [[], ['68'], [], [], ['66'], []]);
-  // After the two main pulls, with its own sets (3 × 20–40 s).
-  const pullA = plan[0].sessions[1];
-  assert.equal(ids(pullA)[2], '66');
-  assert.equal(pullA.exercises[2].numSets, 3);
+  // Never on the pulling days, which already load the elbow.
+  assert.deepEqual(holdsOf(0), [[], [], [KNEE_HOLD, '66'], [], [], [KNEE_HOLD, '67']]);
+  assert.deepEqual(holdsOf(1), [[], [], [KNEE_HOLD, '68'], [], [], [KNEE_HOLD, '66']]);
+  // After the squat and the hinge, with its own sets (3 × 20–40 s).
+  const legsA = plan[0].sessions[2];
+  assert.deepEqual(ids(legsA).slice(2, 4), [KNEE_HOLD, '66']);
+  assert.equal(legsA.exercises[3].numSets, 3);
 });
 
 test('a selection of holds alone still plans every exercise counted in reps', () => {

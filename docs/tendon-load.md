@@ -14,8 +14,10 @@ Where the rules live: sections 1 and 2 in `src/training/loadRamp.ts`; sections 3
 4 and 8 in `src/training/discomfort.ts` and `src/training/discomfortRules.ts`; the
 holds of sections 5 to 7 in `src/training/holds.ts`. All are shown on the workout
 screen. The discomfort history (Profile → Discomfort, `app/discomfort/history.tsx`)
-shows every report by session and, per zone, what the section 3 rules apply today. Still planned: placing holds in the plan by themselves (section 6's days,
-order and length; roadmap phase 6).
+shows every report by session and, per zone, what the section 3 rules apply today.
+The plan generator places the holds a block chooses (section 6's days and order):
+`planHolds` in `src/services/planningService.ts`, described in
+`docs/planning-consistency.md`.
 
 ## 1. Return after a break
 
@@ -349,11 +351,26 @@ Rule:
   extra reps in reserve become points of RPE below the effort shown (RPE = 10 −
   RIR). A return after a break lowers the weight and keeps the seconds. A
   bodyweight hold with no extra load is held for less time instead. [D]
+- **In the plan.** A block gets holds through its exercise selection. The
+  "Tendon holds" switch adds the knee and calf holds, and the exercise list offers
+  all five. The generator puts them on the leg days, after the main lifts and
+  before the accessories, on at most 4 days a week. With 5 or more sessions on
+  Full Body they go on every other session. The create screen says how many days
+  that comes to, and that the studies held on 4 (fewer is untested). [D]
+- **Grip holds go on the leg days too.** Their hinge is the main lift that loads
+  the grip, and pulling days already put a lot of load on the elbow. They go one a
+  day, in turns. [D]
+- **Length.** One block lasts 5 to 9 weeks with its deload; the 12 weeks or more of
+  the studies need the switch on in the next blocks too, and the hint says so. [D]
+- **Swaps.** A hold can also come in by swapping an exercise for one of the same
+  muscle, for example a leg extension for the isometric knee extension, in the
+  week view or during the workout. It then brings its own sets (halved on a
+  deload) and its own rest. A planned hold can be swapped out the same way.
 - **Elsewhere.** Holds are left out of the estimated 1RM and of weekly tonnage.
-  The plan generator does not put them in slots counted in reps. For now a hold
-  comes in by swapping an exercise for one of the same muscle, for example a leg
-  extension for the isometric knee extension, in the week view or during the
-  workout. It then brings its own sets (halved on a deload) and its own rest.
+- **Not in the app: Copenhagen adduction.** It has evidence for preventing groin
+  problems (section 5, class b). The sets and reps of Harøy 2019 could not be
+  checked in the full text, and it is counted in reps, so it would need a slot of
+  its own. Left for later.
 
 ## 8. Body zones and pattern → zone map
 

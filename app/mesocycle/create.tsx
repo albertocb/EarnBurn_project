@@ -82,7 +82,7 @@ export default function CreateMesocycle() {
     ).join(' · ');
 
     const withHolds = TENDON_HOLD_IDS.some((id) => selectedExerciseIds.includes(id));
-    const holdDays = getHoldDays(getSplitTemplate({ splitStrategy, sessionsPerWeek }), 'tendon').length;
+    const holdDays = getHoldDays(getSplitTemplate({ splitStrategy, sessionsPerWeek })).length;
 
     const handleSave = async () => {
         if (saving) return;

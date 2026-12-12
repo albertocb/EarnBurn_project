@@ -71,13 +71,21 @@ import {
     scaleSet,
     VARIANT_LOOKBACK_DAYS,
 } from '../../src/training/loadRamp';
-import { getProgressionHint } from '../../src/training/progression';
+import { getProgressionHint, getTargetReps } from '../../src/training/progression';
 import { getRestSeconds } from '../../src/training/rest';
 import { SkipReason, summarizeSession } from '../../src/training/sessionSummary';
-import { isValidLoggedSet } from '../../src/training/setValidation';
+import {
+    findUnlikelySet,
+    isValidHoldSeconds,
+    isValidLoggedSet,
+    MAX_HOLD_SECONDS,
+    MAX_REPS,
+    MAX_WEIGHT_KG,
+    UnlikelySet,
+} from '../../src/training/setValidation';
 import { createId } from '../../src/utils/id';
 import { parseDecimal, parseWholeNumber } from '../../src/utils/number';
-import { displayToKg, formatWeight, weightUnit } from '../../src/utils/units';
+import { displayToKg, formatWeight, kgToDisplay, weightUnit } from '../../src/utils/units';
 
 /** A set as it will be stored: weight in kilograms, whole reps (contractions on a hold). */
 interface ParsedSet {
@@ -133,9 +141,13 @@ export default function WorkoutScreen() {
         names: string;
         byName: Record<string, LastPerformance[]>;
         log: LoggedExercise[];
+        /** Best estimated 1RM ever logged, by exercise name. */
+        best: Record<string, number>;
     } | null>(null);
     /** `exerciseKey:index` of the row that was ticked without valid numbers. */
     const [invalidSet, setInvalidSet] = useState<string | null>(null);
+    /** Why that row was refused: numbers missing, or past what a set can hold. */
+    const [invalidReason, setInvalidReason] = useState<'missing' | 'tooMuch' | 'tooLong'>('missing');
     const [saving, setSaving] = useState(false);
     /** Key of the exercise whose options sheet is open. */
     const [optionsKey, setOptionsKey] = useState<string | null>(null);
@@ -197,9 +209,10 @@ export default function WorkoutScreen() {
                 Math.max(RAMP_HISTORY_SESSIONS, DISCOMFORT_HISTORY_SESSIONS)
             ),
             workoutRepository.getLoggedExercisesSince(since),
+            workoutRepository.getBestEstimatedMaxes(exerciseNames.split('\n')),
         ])
-            .then(([byName, log]) => {
-                if (!cancelled) setRecent({ names: exerciseNames, byName, log });
+            .then(([byName, log, best]) => {
+                if (!cancelled) setRecent({ names: exerciseNames, byName, log, best });
             })
             .catch((e) => console.error('Failed to load previous performance', e));
 
@@ -264,7 +277,7 @@ export default function WorkoutScreen() {
      * The numbers offered for a set. With discomfort: 20 % less, or the way back
      * after it, or last session's with no increase. Otherwise reduced on the way
      * back from a break, none when an exercise starts over (its old numbers no
-     * longer apply), or last session's.
+     * longer apply), or last session's with the reps progression asks for.
      */
     const suggestedSet = (
         exercise: DraftExercise,
@@ -293,7 +306,19 @@ export default function WorkoutScreen() {
         if (advice && !(ramp?.kind === 'return' && ramp.step === 0)) return last?.sets[index];
         if (ramp?.kind === 'return') return getRampSet(ramp, index, load, units) ?? undefined;
         if (ramp && ramp.step === 0) return undefined;
-        return last?.sets[index];
+        const previous = last?.sets[index];
+        // A new exercise or variant still easing in keeps last time's numbers.
+        if (!previous || exercise.hold || ramp) return previous;
+        // What progression asks for today: more reps where the load stays.
+        const reps = getTargetReps(
+            draft?.progressionModel ?? 'Double Progression',
+            exercise.targetReps,
+            last?.sets ?? [],
+            index,
+            draft?.isDeload,
+            load
+        );
+        return reps === null ? previous : { ...previous, reps };
     };
 
     /**
@@ -328,7 +353,58 @@ export default function WorkoutScreen() {
         if (!isValidLoggedSet(weightKg, reps)) return null;
         if (secondsText === undefined) return { weightKg, reps };
         const holdSeconds = parseWholeNumber(secondsText);
-        return holdSeconds !== null && holdSeconds >= 1 ? { weightKg, reps, holdSeconds } : null;
+        return holdSeconds !== null && isValidHoldSeconds(holdSeconds) ? { weightKg, reps, holdSeconds } : null;
+    };
+
+    /** Why numbers that read fine were refused: past what any set or hold can hold. */
+    const refusedFor = (weightText: string, repsText: string, secondsText?: string): 'missing' | 'tooMuch' | 'tooLong' => {
+        const weight = parseDecimal(weightText);
+        const reps = parseWholeNumber(repsText);
+        const seconds = secondsText === undefined ? null : parseWholeNumber(secondsText);
+        if (seconds !== null && seconds > MAX_HOLD_SECONDS) return 'tooLong';
+        if ((weight !== null && displayToKg(weight, units) > MAX_WEIGHT_KG) || (reps !== null && reps > MAX_REPS)) return 'tooMuch';
+        return 'missing';
+    };
+
+    /**
+     * Whether a set looks like a typo next to the exercise's own numbers: the
+     * sets done earlier today and last session, and its best estimated 1RM.
+     */
+    const unlikelyOf = (exercise: DraftExercise, index: number, set: ParsedSet): UnlikelySet | null => {
+        const today = (sets[exercise.key] ?? []).flatMap((log, i) => {
+            const parsed = i !== index && log.completed ? parseLog(exercise, log) : null;
+            return parsed ? [{ weightKg: parsed.weightKg, reps: parsed.reps }] : [];
+        });
+        const lastTime = (lastOf(exercise)?.sets ?? []).map((done) => ({ weightKg: done.weight, reps: done.reps }));
+        const weighted = getLoadKind(exercise.id) === 'weight' && !exercise.hold;
+        return findUnlikelySet(set, {
+            earlier: [...today, ...lastTime],
+            targetReps: exercise.targetReps,
+            bestEstimateKg: weighted ? recent?.best[exercise.name] : undefined,
+            isHold: exercise.hold !== undefined,
+        });
+    };
+
+    const describeUnlikely = (unlikely: UnlikelySet): string => {
+        const load = (kg: number) => `${formatWeight(kg, units)} ${weightUnit(units)}`;
+        if (unlikely.kind === 'weight') {
+            const ratio = unlikely.weightKg / unlikely.referenceKg;
+            const params = {
+                weight: load(unlikely.weightKg),
+                reference: load(unlikely.referenceKg),
+                times: Math.round(ratio),
+                percent: Math.round((ratio - 1) * 100),
+            };
+            return t(ratio >= 2 ? 'workout.unlikely.weightTimes' : 'workout.unlikely.weightMore', params);
+        }
+        if (unlikely.kind === 'reps') {
+            return t('workout.unlikely.reps', { reps: unlikely.reps, reference: unlikely.referenceReps });
+        }
+        return t('workout.unlikely.record', {
+            estimate: load(unlikely.estimateKg),
+            best: load(unlikely.bestKg),
+            percent: Math.round((unlikely.estimateKg / unlikely.bestKg - 1) * 100),
+        });
     };
 
     /** A row as it would be saved, or null while its numbers are not valid. */
@@ -353,21 +429,37 @@ export default function WorkoutScreen() {
         }
 
         const { weightText, repsText, secondsText } = resolveSet(exercise, index, log);
-        if (!parseSet(weightText, repsText, isBodyweightExercise(exercise.id), secondsText)) {
+        const parsed = parseSet(weightText, repsText, isBodyweightExercise(exercise.id), secondsText);
+        if (!parsed) {
+            setInvalidReason(refusedFor(weightText, repsText, secondsText));
             setInvalidSet(`${exercise.key}:${index}`);
             Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error).catch(() => { });
             return;
         }
 
-        setInvalidSet(null);
-        updateSet(exercise.key, index, {
-            weight: weightText,
-            reps: repsText,
-            ...(secondsText !== undefined && { seconds: secondsText }),
-            completed: true,
-        });
-        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => { });
-        startRest(exercise.restSeconds);
+        const markDone = () => {
+            setInvalidSet(null);
+            updateSet(exercise.key, index, {
+                weight: weightText,
+                reps: repsText,
+                ...(secondsText !== undefined && { seconds: secondsText }),
+                completed: true,
+            });
+            Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => { });
+            startRest(exercise.restSeconds);
+        };
+
+        // A likely typo is asked about, never refused: a big jump can be real.
+        const unlikely = unlikelyOf(exercise, index, parsed);
+        if (unlikely) {
+            Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning).catch(() => { });
+            Alert.alert(t('workout.unlikely.title'), describeUnlikely(unlikely), [
+                { text: t('workout.unlikely.fix'), style: 'cancel' },
+                { text: t('workout.unlikely.confirm'), onPress: markDone },
+            ]);
+            return;
+        }
+        markDone();
     };
 
     /** Starts the countdown of a hold's set. */
@@ -435,6 +527,7 @@ export default function WorkoutScreen() {
 
                 const parsed = parseLog(exercise, log);
                 if (!parsed) {
+                    setInvalidReason(refusedFor(log.weight, log.reps, exercise.hold ? log.seconds ?? '' : undefined));
                     setInvalidSet(`${exercise.key}:${setIndex}`);
                     Alert.alert(
                         t('workout.check.title'),
@@ -904,7 +997,13 @@ export default function WorkoutScreen() {
                         )}
 
                         {invalidSet?.startsWith(`${exercise.key}:`) && (
-                            <Text style={styles.invalidText}>{t(hold ? 'workout.invalidHold' : 'workout.invalid')}</Text>
+                            <Text style={styles.invalidText}>
+                                {invalidReason === 'tooMuch'
+                                    ? t('workout.tooMuch', { weight: `${Math.round(kgToDisplay(MAX_WEIGHT_KG, units))} ${unit}`, reps: MAX_REPS })
+                                    : invalidReason === 'tooLong'
+                                        ? t('workout.tooLong')
+                                        : t(hold ? 'workout.invalidHold' : 'workout.invalid')}
+                            </Text>
                         )}
 
                         {!skipped && <View style={styles.setActions}>

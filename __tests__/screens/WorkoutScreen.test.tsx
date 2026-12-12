@@ -13,9 +13,11 @@ const mockSaveWorkout = jest.fn((_workout: unknown) => Promise.resolve());
 const mockDiscomfortSince = jest.fn((): Promise<unknown[]> => Promise.resolve([]));
 const mockLoggedExercises = jest.fn((): Promise<{ exerciseName: string; date: string }[]> => Promise.resolve([]));
 const mockRecentPerformance = jest.fn((_names: string[]): Promise<Record<string, unknown>> => Promise.resolve({}));
+const mockBestMaxes = jest.fn((): Promise<Record<string, number>> => Promise.resolve({}));
 jest.mock('../../src/repositories/workoutRepository', () => ({
     workoutRepository: {
         getRecentPerformance: (names: string[]) => mockRecentPerformance(names),
+        getBestEstimatedMaxes: () => mockBestMaxes(),
         getLoggedExercisesSince: () => mockLoggedExercises(),
         getDiscomfortSince: () => mockDiscomfortSince(),
         saveWorkout: (workout: unknown) => mockSaveWorkout(workout),
@@ -204,6 +206,113 @@ describe('WorkoutScreen: coming back from a break', () => {
 
         expect(getByText(/^Deload: go lighter than last time/)).toBeTruthy();
         expect(getAllByPlaceholderText('100')).toHaveLength(2);
+    });
+});
+
+describe('WorkoutScreen: the reps progression asks for', () => {
+    beforeEach(() => {
+        useTimerStore.setState({ isRunning: true, startedAtMs: Date.now() - 10 * 60_000, accumulatedMs: 0, warmupMs: 600_000 });
+        // Two sessions back: past the easing-in of a new exercise.
+        const daysAgo = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString();
+        mockRecentPerformance.mockImplementation(() => Promise.resolve({
+            'Pull Up': [
+                { date: daysAgo(4), sets: [{ weight: 0, reps: 10 }, { weight: 0, reps: 9 }] },
+                { date: daysAgo(8), sets: [{ weight: 0, reps: 9 }, { weight: 0, reps: 8 }] },
+            ],
+            'Bench Press': [
+                { date: daysAgo(4), sets: [{ weight: 80, reps: 10 }, { weight: 80, reps: 12 }] },
+                { date: daysAgo(8), sets: [{ weight: 77.5, reps: 10 }, { weight: 77.5, reps: 10 }] },
+            ],
+        }));
+        useWorkoutDraftStore.getState().setDraft({
+            title: 'Upper',
+            week: '2',
+            dayId: 'd1',
+            dayName: 'Day A',
+            mesocycleId: 'm1',
+            progressionModel: 'Linear',
+            exercises: [exercise('u1', 'Pull Up'), exercise('u2', 'Bench Press')],
+        });
+    });
+
+    afterEach(() => {
+        mockRecentPerformance.mockImplementation(() => Promise.resolve({}));
+    });
+
+    it('offers one more rep a set on a bodyweight exercise, and logs it when the set is ticked', async () => {
+        const { getByLabelText, getByText } = await renderScreen();
+
+        expect(getByText('Add a rep per set over last session.')).toBeTruthy();
+        expect(getByLabelText('Pull Up set 1 reps').props.placeholder).toBe('11');
+        expect(getByLabelText('Pull Up set 2 reps').props.placeholder).toBe('10');
+
+        fireEvent.press(getByLabelText('Pull Up set 1 done'));
+        expect(useWorkoutDraftStore.getState().sets.u1[0]).toMatchObject({ reps: '11', completed: true });
+    });
+
+    it('keeps last time\'s reps while a new exercise eases in', async () => {
+        mockRecentPerformance.mockImplementation(() => Promise.resolve({
+            'Pull Up': [{ date: new Date(Date.now() - 4 * 86_400_000).toISOString(), sets: [{ weight: 0, reps: 10 }] }],
+        }));
+        const { getByLabelText, getAllByText } = await renderScreen();
+
+        expect(getAllByText(/^Second session with this exercise\./).length).toBeGreaterThan(0);
+        expect(getByLabelText('Pull Up set 1 reps').props.placeholder).toBe('10');
+    });
+
+    it('keeps last time\'s reps where the weight goes up instead', async () => {
+        const { getByLabelText, getByText } = await renderScreen();
+
+        expect(getByText('Add a small jump in weight over last session.')).toBeTruthy();
+        expect(getByLabelText('Bench Press set 1 reps').props.placeholder).toBe('10');
+        expect(getByLabelText('Bench Press set 2 reps').props.placeholder).toBe('12');
+    });
+});
+
+describe('WorkoutScreen: numbers that cannot be right', () => {
+    beforeEach(() => {
+        jest.spyOn(Alert, 'alert').mockImplementation(() => { });
+        useTimerStore.setState({ isRunning: true, startedAtMs: Date.now() - 10 * 60_000, accumulatedMs: 0, warmupMs: 600_000 });
+        useWorkoutDraftStore.getState().setDraft({
+            title: 'Lower',
+            week: '1',
+            dayId: 'd1',
+            dayName: 'Day A',
+            mesocycleId: 'm1',
+            exercises: [exercise('l1', 'Leg Curl')],
+        });
+        useWorkoutDraftStore.getState().updateSet('l1', 0, { weight: '15', reps: '10', completed: true });
+    });
+
+    it('refuses what no set can hold, and says why', async () => {
+        const { getByLabelText, getByText } = await renderScreen();
+
+        fireEvent.changeText(getByLabelText('Leg Curl set 2 weight in kg'), '1500');
+        fireEvent.changeText(getByLabelText('Leg Curl set 2 reps'), '10');
+        fireEvent.press(getByLabelText('Leg Curl set 2 done'));
+
+        expect(getByText('No set goes past 1000 kg or 300 reps: check the numbers.')).toBeTruthy();
+        expect(useWorkoutDraftStore.getState().sets.l1[1].completed).toBe(false);
+    });
+
+    it('asks about a likely typo, and logs it only when confirmed', async () => {
+        const { getByLabelText } = await renderScreen();
+
+        fireEvent.changeText(getByLabelText('Leg Curl set 2 weight in kg'), '150');
+        fireEvent.changeText(getByLabelText('Leg Curl set 2 reps'), '10');
+        fireEvent.press(getByLabelText('Leg Curl set 2 done'));
+
+        const calls = (Alert.alert as jest.Mock).mock.calls;
+        expect(calls[calls.length - 1].slice(0, 2)).toEqual([
+            'Is this right?',
+            '150 kg is 10 times your heaviest set of this exercise, today or last time (15 kg).',
+        ]);
+        pressAlertButton('Fix it');
+        expect(useWorkoutDraftStore.getState().sets.l1[1].completed).toBe(false);
+
+        fireEvent.press(getByLabelText('Leg Curl set 2 done'));
+        pressAlertButton('Yes, it is right');
+        expect(useWorkoutDraftStore.getState().sets.l1[1]).toMatchObject({ weight: '150', reps: '10', completed: true });
     });
 });
 

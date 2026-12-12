@@ -1,4 +1,4 @@
-import { and, desc, eq, gte, inArray, sql } from 'drizzle-orm';
+import { and, desc, eq, gte, inArray, isNull, sql } from 'drizzle-orm';
 import { db } from '../db/client';
 import { discomfortReports, setEntries, skippedExercises, workoutDayStatus, workoutSessions } from '../db/schema';
 import {
@@ -11,6 +11,7 @@ import {
     NextMorning,
     SavedDiscomfortReport,
 } from '../training/discomfort';
+import { AnalyticsService } from '../services/analyticsService';
 import { LastPerformance, pickRecentPerformances } from '../training/lastPerformance';
 import { LoggedExercise } from '../training/loadRamp';
 import { SkipReason } from '../training/sessionSummary';
@@ -222,6 +223,23 @@ export const workoutRepository = {
             .where(and(inArray(setEntries.exerciseName, exerciseNames), isWorkingSet));
 
         return pickRecentPerformances(rows, sessions);
+    },
+
+    /** The best estimated 1RM ever logged for each of these exercises, from sets counted in reps. */
+    getBestEstimatedMaxes: async (exerciseNames: string[]): Promise<Record<string, number>> => {
+        if (exerciseNames.length === 0) return {};
+
+        const rows = await db
+            .select({ exerciseName: setEntries.exerciseName, weight: setEntries.weight, reps: setEntries.reps })
+            .from(setEntries)
+            .where(and(inArray(setEntries.exerciseName, exerciseNames), isWorkingSet, isNull(setEntries.holdSeconds)));
+
+        const best: Record<string, number> = {};
+        for (const row of rows) {
+            const estimate = AnalyticsService.calculate1RM(row.weight, row.reps);
+            if (estimate > (best[row.exerciseName] ?? 0)) best[row.exerciseName] = estimate;
+        }
+        return best;
     },
 
     /** The discomfort reported in sessions on or after `since` (an ISO timestamp), newest first. */

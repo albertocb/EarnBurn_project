@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const { pickRecentPerformances } = require('../.tmp-test/training/lastPerformance.js');
 const { getCheckIn, isPairedRegion, REGION_SPOTS } = require('../.tmp-test/training/discomfort.js');
 const { getLoadRamp, getLoadRampHint, getRampSet, getVariantDates } = require('../.tmp-test/training/loadRamp.js');
-const { getProgressionHint } = require('../.tmp-test/training/progression.js');
+const { getProgressionHint, getTargetReps } = require('../.tmp-test/training/progression.js');
 const { getRestSeconds, parseRepRange } = require('../.tmp-test/training/rest.js');
 const {
   formatBodyweightLoad,
@@ -351,3 +351,42 @@ test('far from the range, as after changing it, the hint asks to change the load
   assert.match(getProgressionHint('Linear', '15-20', tens, true), /^Deload/);
 });
 
+
+// --- Target reps: the number offered for a set, from the same rule as the hint ---
+
+const reps = (...counts) => counts.map((count) => ({ weight: 20, reps: count }));
+const targets = (model, range, previous, isDeload, load) =>
+  previous.map((_, index) => getTargetReps(model, range, previous, index, isDeload, load));
+
+test('target reps: same load, one more rep, up to the top of the range', () => {
+  // Double progression short of the top: +1 per set, never past 12, never fewer than last time.
+  assert.deepEqual(targets('Double Progression', '8-12', reps(10, 12, 9), false, 'weight'), [11, 12, 10]);
+  assert.deepEqual(targets('Double Progression', '8-12', reps(10, 13), false, 'weight'), [11, 13]);
+  // Topped out: the weight goes up, so last time's reps stand; on bodyweight they keep growing.
+  assert.deepEqual(targets('Double Progression', '8-12', reps(12, 12), false, 'weight'), [12, 12]);
+  assert.deepEqual(targets('Double Progression', '8-12', reps(12, 12), false, 'assisted'), [12, 12]);
+  assert.deepEqual(targets('Double Progression', '8-12', reps(12, 12), false, 'bodyweight'), [13, 13]);
+});
+
+test('target reps: linear adds a rep on bodyweight, and asks for the minimum when it was missed', () => {
+  assert.deepEqual(targets('Linear', '8-12', reps(10, 9), false, 'bodyweight'), [11, 10]);
+  assert.deepEqual(targets('Linear', '8-12', reps(10, 9), false, 'weight'), [10, 9]);
+  assert.deepEqual(targets('Linear', '8-12', reps(9, 7), false, 'bodyweight'), [9, 8]);
+  assert.deepEqual(targets('Linear', '8-12', reps(9, 7), false, 'weight'), [9, 8]);
+  assert.deepEqual(targets('Linear', '8-12', reps(9, 7), false, 'assisted'), [9, 8]);
+});
+
+test('target reps: RPE stop, deloads and loads far from the range keep or ease last time', () => {
+  assert.deepEqual(targets('RPE Stop', '8-12', reps(10, 9), false, 'bodyweight'), [10, 9]);
+  // Deload: 2 fewer on bodyweight; elsewhere the load drops and the reps stand.
+  assert.deepEqual(targets('Double Progression', '8-12', reps(10, 2), true, 'bodyweight'), [8, 1]);
+  assert.deepEqual(targets('Double Progression', '8-12', reps(10, 9), true, 'weight'), [10, 9]);
+  // Far below the range: lighter load (reps stand), or one more rep on bodyweight.
+  assert.deepEqual(targets('Double Progression', '15-20', reps(8, 7), false, 'weight'), [8, 7]);
+  assert.deepEqual(targets('Double Progression', '15-20', reps(8, 7), false, 'bodyweight'), [9, 8]);
+  // Far above it: heavier load, reps stand.
+  assert.deepEqual(targets('Double Progression', '4-6', reps(12, 11), false, 'weight'), [12, 11]);
+  // No range to read, or no set to go on.
+  assert.deepEqual(targets('Double Progression', 'AMRAP', reps(10), false, 'weight'), [10]);
+  assert.equal(getTargetReps('Double Progression', '8-12', reps(10), 1, false, 'weight'), null);
+});

@@ -111,9 +111,10 @@ export const setEntries = sqliteTable('set_entries', {
     exerciseName: text('exercise_name').notNull(),
     setOrder: integer('set_order').notNull(),
     weight: real('weight').notNull(),
-    reps: integer('reps').notNull(),
+    reps: integer('reps').notNull(), // reps, or the contractions of a hold
     rpe: real('rpe'),
     isWarmup: integer('is_warmup', { mode: 'boolean' }).default(false),
+    holdSeconds: integer('hold_seconds'), // seconds of each contraction; null for a set of reps
 });
 
 // An exercise of the session that was marked as not done, and why. Sets done
@@ -123,6 +124,23 @@ export const skippedExercises = sqliteTable('skipped_exercises', {
     workoutSessionId: text('workout_session_id').references(() => workoutSessions.id, { onDelete: 'cascade' }).notNull(),
     exerciseName: text('exercise_name').notNull(),
     reason: text('reason').notNull(), // 'time' | 'equipment' | 'unwell' | 'other'
+});
+
+// Discomfort in a tendon or joint, reported during a session or at its start
+// (src/training/discomfort.ts). `next_morning` is answered at a later session.
+export const discomfortReports = sqliteTable('discomfort_reports', {
+    id: text('id').primaryKey(),
+    workoutSessionId: text('workout_session_id').references(() => workoutSessions.id, { onDelete: 'cascade' }).notNull(),
+    kind: text('kind').notNull(), // 'exercise' | 'morning' | 'spot'
+    exerciseName: text('exercise_name'),
+    region: text('region').notNull(),
+    side: text('side'), // 'left' | 'right'
+    spot: text('spot'),
+    intensity: text('intensity'), // 'mild' | 'moderate' | 'severe'
+    easedWithWarmup: integer('eased_with_warmup', { mode: 'boolean' }),
+    trend: text('trend'), // 'better' | 'same' | 'worse'
+    nextMorning: text('next_morning'), // 'fine' | 'same' | 'worse'
+    note: text('note'),
 });
 
 // Progress of one planned day. Week numbers and day ids repeat in every

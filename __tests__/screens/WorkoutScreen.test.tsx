@@ -6,12 +6,18 @@ import { useTimerStore } from '../../src/store/timerStore';
 import { DraftExercise, useWorkoutDraftStore } from '../../src/store/workoutDraftStore';
 
 const mockNavigate = jest.fn();
-jest.mock('expo-router', () => ({ useRouter: () => ({ navigate: mockNavigate, push: jest.fn() }) }));
+const mockPush = jest.fn();
+jest.mock('expo-router', () => ({ useRouter: () => ({ navigate: mockNavigate, push: mockPush }) }));
 
 const mockSaveWorkout = jest.fn((_workout: unknown) => Promise.resolve());
+const mockDiscomfortSince = jest.fn((): Promise<unknown[]> => Promise.resolve([]));
+const mockLoggedExercises = jest.fn((): Promise<{ exerciseName: string; date: string }[]> => Promise.resolve([]));
+const mockRecentPerformance = jest.fn((_names: string[]): Promise<Record<string, unknown>> => Promise.resolve({}));
 jest.mock('../../src/repositories/workoutRepository', () => ({
     workoutRepository: {
-        getLastPerformance: () => Promise.resolve({}),
+        getRecentPerformance: (names: string[]) => mockRecentPerformance(names),
+        getLoggedExercisesSince: () => mockLoggedExercises(),
+        getDiscomfortSince: () => mockDiscomfortSince(),
         saveWorkout: (workout: unknown) => mockSaveWorkout(workout),
     },
 }));
@@ -63,6 +69,8 @@ const pressAlertButton = (label: string) => {
 
 type SavedWorkout = {
     skipped: { exerciseName: string; reason: string }[];
+    discomfort: Record<string, unknown>[];
+    followUps: { reportId: string; nextMorning: string }[];
     dayStatus: { status: string; totalExercises: number; completedExercises: number; skippedExercises: number };
 };
 const saved = () => mockSaveWorkout.mock.calls[0][0] as SavedWorkout;
@@ -135,5 +143,350 @@ describe('WorkoutScreen: exercises not done and swaps', () => {
         const swapped = useWorkoutDraftStore.getState().draft!.exercises[1];
         expect(swapped.name).not.toBe('Lateral Raise');
         expect(getByText('Swapped today, instead of Lateral Raise')).toBeTruthy();
+    });
+});
+
+describe('WorkoutScreen: coming back from a break', () => {
+    beforeEach(() => {
+        useTimerStore.setState({ isRunning: true, startedAtMs: Date.now() - 10 * 60_000, accumulatedMs: 0, warmupMs: 600_000 });
+        const monthAgo = new Date(Date.now() - 30 * 86_400_000).toISOString();
+        mockRecentPerformance.mockImplementation(() => Promise.resolve({
+            'Bench Press': [{ date: monthAgo, sets: [{ weight: 100, reps: 8 }, { weight: 100, reps: 7 }] }],
+        }));
+        useWorkoutDraftStore.getState().setDraft({
+            title: 'Push',
+            week: '2',
+            dayId: 'd1',
+            dayName: 'Day A',
+            mesocycleId: 'm1',
+            exercises: [exercise('p1', 'Bench Press'), exercise('p2', 'Lateral Raise')],
+        });
+    });
+
+    afterEach(() => {
+        mockRecentPerformance.mockImplementation(() => Promise.resolve({}));
+    });
+
+    it('offers a lighter weight, and logs it when a blank set is ticked', async () => {
+        const { getByText, getAllByPlaceholderText, getAllByText, getByLabelText } = await renderScreen();
+
+        expect(getByText(/^4 weeks without this exercise: start around 80 kg, 20% under your last weight/)).toBeTruthy();
+        expect(getAllByPlaceholderText('80')).toHaveLength(2);
+        // "Previous" still shows what was really lifted.
+        expect(getAllByText(/^100 kg × [78]$/)).toHaveLength(2);
+        // An exercise never logged starts further from failure.
+        expect(getByText(/^New exercise: .* Stop 2 more reps short of failure than planned\.$/)).toBeTruthy();
+
+        fireEvent.press(getByLabelText('Bench Press set 1 done'));
+        expect(useWorkoutDraftStore.getState().sets.p1[0]).toMatchObject({ weight: '80', reps: '8', completed: true });
+    });
+
+    it('starts over after half a year, and spots a variant of a movement trained lately', async () => {
+        const longAgo = new Date(Date.now() - 200 * 86_400_000).toISOString();
+        mockRecentPerformance.mockImplementation(() => Promise.resolve({
+            'Bench Press': [{ date: longAgo, sets: [{ weight: 100, reps: 8 }] }],
+        }));
+        mockLoggedExercises.mockImplementation(() => Promise.resolve([
+            { exerciseName: 'Cable Lateral Raise', date: new Date(Date.now() - 4 * 86_400_000).toISOString() },
+        ]));
+        const { getByText, queryAllByPlaceholderText } = await renderScreen();
+
+        expect(getByText(/^New exercise: .* Stop 2 more reps short of failure than planned\.$/)).toBeTruthy();
+        // The old weight no longer applies, so it is not offered.
+        expect(queryAllByPlaceholderText('100')).toHaveLength(0);
+        expect(getByText('New variant of a movement you already train. Stop 1 more rep short of failure than planned.')).toBeTruthy();
+        mockLoggedExercises.mockImplementation(() => Promise.resolve([]));
+    });
+
+    it('keeps the deload advice on a deload week', async () => {
+        useWorkoutDraftStore.setState((state) => ({ draft: { ...state.draft!, isDeload: true } }));
+        const { getByText, getAllByPlaceholderText } = await renderScreen();
+
+        expect(getByText(/^Deload: go lighter than last time/)).toBeTruthy();
+        expect(getAllByPlaceholderText('100')).toHaveLength(2);
+    });
+});
+
+describe('WorkoutScreen: discomfort', () => {
+    beforeEach(() => {
+        jest.spyOn(Alert, 'alert').mockImplementation(() => { });
+        mockSaveWorkout.mockClear();
+        mockPush.mockClear();
+        useTimerStore.setState({ isRunning: true, startedAtMs: Date.now() - 20 * 60_000, accumulatedMs: 0, warmupMs: 600_000 });
+        useWorkoutDraftStore.getState().setDraft({
+            title: 'Push',
+            week: '1',
+            dayId: 'd1',
+            dayName: 'Day A',
+            mesocycleId: 'm1',
+            exercises: [exercise('p1', 'Bench Press'), exercise('p2', 'Lateral Raise')],
+        });
+        useWorkoutDraftStore.getState().updateSet('p1', 0, { weight: '80', reps: '8', completed: true });
+        useWorkoutDraftStore.getState().updateSet('p2', 0, { weight: '10', reps: '12', completed: true });
+    });
+
+    afterEach(() => {
+        mockDiscomfortSince.mockImplementation(() => Promise.resolve([]));
+    });
+
+    it("opens the figure from an exercise's options", async () => {
+        const { getByTestId } = await renderScreen();
+        fireEvent.press(getByTestId('exercise-options-p2'));
+        fireEvent.press(getByTestId('report-discomfort'));
+
+        expect(mockPush).toHaveBeenCalledWith({ pathname: '/workout/discomfort', params: { kind: 'exercise', exerciseKey: 'p2' } });
+    });
+
+    it('shows a report on its exercise, and saves it with the workout', async () => {
+        useWorkoutDraftStore.getState().saveDiscomfort({
+            id: 'r1', kind: 'exercise', exerciseKey: 'p1', exerciseName: 'Bench Press',
+            region: 'elbow', side: 'left', spot: 'inside', intensity: 'moderate',
+        });
+        const { getByTestId, getByText } = await renderScreen();
+
+        expect(getByText("Left elbow · Inside (golfer's elbow spot) · Moderate")).toBeTruthy();
+        fireEvent.press(getByTestId('discomfort-r1'));
+        expect(mockPush).toHaveBeenCalledWith({ pathname: '/workout/discomfort', params: { id: 'r1' } });
+
+        fireEvent.press(getByText('Finish Workout'));
+        await waitFor(() => expect(mockSaveWorkout).toHaveBeenCalledTimes(1));
+        expect(saved().discomfort).toEqual([{
+            id: 'r1', kind: 'exercise', exerciseName: 'Bench Press', region: 'elbow', side: 'left', spot: 'inside', intensity: 'moderate',
+        }]);
+    });
+
+    it('starts with no questions when nothing was reported lately', async () => {
+        const { queryByTestId } = await renderScreen();
+        expect(queryByTestId('discomfort-check-in')).toBeNull();
+    });
+
+    it('asks how last time went and about the early signs, and saves the answers', async () => {
+        const twoDaysAgo = new Date(Date.now() - 2 * 86_400_000).toISOString();
+        mockDiscomfortSince.mockImplementation(() => Promise.resolve([
+            { id: 'old1', sessionId: 's0', date: twoDaysAgo, kind: 'exercise', exerciseName: 'Squat', region: 'knee', side: 'right' },
+        ]));
+        const { getByTestId, getByText, queryByTestId } = await renderScreen();
+
+        expect(getByText('Right knee, last time: was it back to normal the next morning?')).toBeTruthy();
+        fireEvent.press(getByTestId('follow-up-old1-worse'));
+        fireEvent.press(getByTestId('check-in-morning-no'));
+        fireEvent.press(getByTestId('check-in-spot-yes'));
+        expect(mockPush).toHaveBeenCalledWith({ pathname: '/workout/discomfort', params: { kind: 'spot' } });
+
+        fireEvent.press(getByTestId('check-in-dismiss'));
+        expect(queryByTestId('discomfort-check-in')).toBeNull();
+
+        fireEvent.press(getByText('Finish Workout'));
+        await waitFor(() => expect(mockSaveWorkout).toHaveBeenCalledTimes(1));
+        expect(saved().followUps).toEqual([{ reportId: 'old1', nextMorning: 'worse' }]);
+    });
+});
+
+describe('WorkoutScreen: what discomfort changes', () => {
+    // One clock for the whole test: a report and the sets of its session must share their date to the millisecond.
+    let now = Date.now();
+    const daysAgo = (days: number) => new Date(now - days * 86_400_000).toISOString();
+    const kneeReport = (fields: Record<string, unknown>) => ({
+        id: 'old1', sessionId: 's1', date: daysAgo(3), kind: 'exercise', exerciseName: 'Barbell Squat',
+        region: 'knee', side: 'right', ...fields,
+    });
+
+    beforeEach(() => {
+        now = Date.now();
+        mockSaveWorkout.mockClear();
+        useTimerStore.setState({ isRunning: true, startedAtMs: Date.now() - 10 * 60_000, accumulatedMs: 0, warmupMs: 600_000 });
+        mockRecentPerformance.mockImplementation(() => Promise.resolve({
+            'Barbell Squat': [{ date: daysAgo(3), sets: [{ weight: 100, reps: 8 }, { weight: 100, reps: 8 }] }],
+            'Bench Press': [{ date: daysAgo(3), sets: [{ weight: 60, reps: 8 }, { weight: 60, reps: 8 }] }],
+        }));
+        mockLoggedExercises.mockImplementation(() => Promise.resolve([
+            { exerciseName: 'Barbell Squat', date: daysAgo(3) },
+            { exerciseName: 'Bench Press', date: daysAgo(3) },
+        ]));
+        useWorkoutDraftStore.getState().setDraft({
+            title: 'Full body',
+            week: '2',
+            dayId: 'd1',
+            dayName: 'Day A',
+            mesocycleId: 'm1',
+            exercises: [exercise('l1', 'Barbell Squat'), exercise('p1', 'Bench Press')],
+        });
+    });
+
+    afterEach(() => {
+        mockRecentPerformance.mockImplementation(() => Promise.resolve({}));
+        mockLoggedExercises.mockImplementation(() => Promise.resolve([]));
+        mockDiscomfortSince.mockImplementation(() => Promise.resolve([]));
+    });
+
+    it('takes 20 % off where it hurt a lot, and leaves the rest alone', async () => {
+        mockDiscomfortSince.mockImplementation(() => Promise.resolve([kneeReport({ intensity: 'severe' })]));
+        const { getByTestId, getAllByPlaceholderText, queryByTestId } = await renderScreen();
+
+        expect(getByTestId('advice-l1').props.children).toBe(
+            "Right knee: it hurt a lot last time. Today 20% less load (already filled in), or your usual load with one set fewer. No increases until it's fine 2 sessions in a row."
+        );
+        expect(getAllByPlaceholderText('80')).toHaveLength(2);
+        // The bench press does not load the knee: last time's numbers, and its usual advice.
+        expect(getAllByPlaceholderText('60')).toHaveLength(2);
+        expect(queryByTestId('advice-p1')).toBeNull();
+    });
+
+    it("lowers today's numbers when this morning's answer says it was not fine", async () => {
+        mockDiscomfortSince.mockImplementation(() => Promise.resolve([kneeReport({ intensity: 'mild' })]));
+        const { getByTestId, queryByTestId } = await renderScreen();
+        expect(queryByTestId('advice-l1')).toBeNull();
+
+        fireEvent.press(getByTestId('follow-up-old1-same'));
+        expect(getByTestId('advice-l1').props.children).toMatch(/^Right knee: it wasn't back to normal the next morning\. Today 20% less/);
+    });
+
+    it('holds the weight after moderate discomfort, instead of advising more', async () => {
+        mockDiscomfortSince.mockImplementation(() => Promise.resolve([kneeReport({ intensity: 'moderate', nextMorning: 'fine' })]));
+        const { getByTestId, getAllByPlaceholderText } = await renderScreen();
+
+        expect(getByTestId('advice-l1').props.children).toBe('Right knee: moderate discomfort last time. Today, no more weight than last time.');
+        expect(getAllByPlaceholderText('100')).toHaveLength(2);
+    });
+
+    it('suggests stopping an exercise that hurts a lot today, and marks it as not done on request', async () => {
+        useWorkoutDraftStore.getState().saveDiscomfort({
+            id: 'r1', kind: 'exercise', exerciseKey: 'l1', exerciseName: 'Barbell Squat', region: 'knee', side: 'left', intensity: 'severe',
+        });
+        const { getByTestId, getByText } = await renderScreen();
+
+        expect(getByText('Strong discomfort: better not to go on with this exercise today.')).toBeTruthy();
+        fireEvent.press(getByTestId('stop-skip-l1'));
+        expect(useWorkoutDraftStore.getState().draft!.exercises[0].skipReason).toBe('unwell');
+    });
+
+    it('suggests a physiotherapist when a zone is still there after two weeks of less load', async () => {
+        mockDiscomfortSince.mockImplementation(() => Promise.resolve([
+            kneeReport({ id: 'a', sessionId: 's0', date: daysAgo(18), intensity: 'severe', nextMorning: 'worse' }),
+            kneeReport({ id: 'b', sessionId: 's1', date: daysAgo(3), intensity: 'mild', nextMorning: 'fine' }),
+        ]));
+        const { getByText, getByTestId } = await renderScreen();
+
+        expect(getByTestId('physio-card')).toBeTruthy();
+        expect(getByText('Right knee: still there after 2 weeks with less load.')).toBeTruthy();
+        fireEvent.press(getByText('Warning signs'));
+        expect(getByTestId('red-flags')).toBeTruthy();
+        fireEvent.press(getByTestId('physio-history'));
+        expect(mockPush).toHaveBeenCalledWith('/discomfort/history');
+    });
+});
+
+describe('WorkoutScreen: holds', () => {
+    const daysAgo = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString();
+    const hold = (key: string, name: string): DraftExercise => {
+        const protocol = byName(name).hold!;
+        return { ...exercise(key, name), numSets: protocol.sets, restSeconds: protocol.restSeconds, hold: protocol };
+    };
+    const startDraft = (exercises: DraftExercise[]) => useWorkoutDraftStore.getState().setDraft({
+        title: 'Lower', week: '2', dayId: 'd1', dayName: 'Day A', mesocycleId: 'm1', exercises,
+    });
+    const row = (key: string, index: number) => useWorkoutDraftStore.getState().sets[key][index];
+
+    beforeEach(() => {
+        jest.useFakeTimers();
+        mockSaveWorkout.mockClear();
+        useTimerStore.setState({ isRunning: true, startedAtMs: Date.now() - 10 * 60_000, accumulatedMs: 0, warmupMs: 600_000 });
+        // Two sessions back, so today is past the first ones of a new exercise.
+        const session = (days: number) => ({
+            date: daysAgo(days),
+            sets: Array.from({ length: 4 }, () => ({ weight: 40, reps: 1, seconds: 20 })),
+        });
+        mockRecentPerformance.mockImplementation(() => Promise.resolve({ 'Isometric Knee Extension': [session(3), session(6)] }));
+        mockLoggedExercises.mockImplementation(() => Promise.resolve([
+            { exerciseName: 'Isometric Knee Extension', date: daysAgo(3) },
+            { exerciseName: 'Isometric Knee Extension', date: daysAgo(6) },
+        ]));
+        startDraft([hold('h1', 'Isometric Knee Extension')]);
+    });
+
+    afterEach(() => {
+        jest.useRealTimers();
+        mockRecentPerformance.mockImplementation(() => Promise.resolve({}));
+        mockLoggedExercises.mockImplementation(() => Promise.resolve([]));
+    });
+
+    it('asks for seconds instead of reps, with how to pick the load and what to change', async () => {
+        const { getAllByText, getByLabelText, getByTestId, getByText } = await renderScreen();
+
+        expect(getByText('4 sets • 20 s hold')).toBeTruthy();
+        expect(getByTestId('hold-effort-h1').props.children).toMatch(/one you could hold for about 40 s/);
+        expect(getByText(/^The same 20 s as always/)).toBeTruthy();
+        expect(getAllByText('40 kg × 20 s')).toHaveLength(4);
+        expect(getByLabelText('Isometric Knee Extension set 1 seconds').props.placeholder).toBe('20');
+        expect(getByLabelText('Isometric Knee Extension set 1 weight in kg').props.placeholder).toBe('40');
+    });
+
+    it('counts a set down, ticks it with the seconds held, and shows the weight against last time', async () => {
+        const { getByLabelText, getByTestId, getByText, queryByTestId } = await renderScreen();
+        fireEvent.changeText(getByLabelText('Isometric Knee Extension set 1 weight in kg'), '42.5');
+        fireEvent.press(getByText('Start set 1 · 20 s'));
+
+        expect(getByTestId('hold-timer-label').props.children).toBe('Get ready');
+        act(() => jest.advanceTimersByTime(3500));
+        expect(getByTestId('hold-timer-label').props.children).toBe('Hold');
+        expect(getByTestId('hold-timer-count').props.children).toBe(20);
+
+        act(() => jest.advanceTimersByTime(20_000));
+        expect(queryByTestId('hold-timer')).toBeNull();
+        expect(row('h1', 0)).toEqual({ weight: '42.5', reps: '1', seconds: '20', completed: true });
+        expect(useWorkoutDraftStore.getState().rest?.goalMs).toBe(60_000);
+        expect(getByTestId('hold-vs-last-h1').props.children).toBe('Compared with last time: +2.5 kg');
+        expect(getByText('Start set 2 · 20 s')).toBeTruthy();
+
+        fireEvent.press(getByText('Finish Workout'));
+        await act(async () => { });
+        const sets = (mockSaveWorkout.mock.calls[0][0] as { sets: unknown[] }).sets;
+        expect(sets).toEqual([expect.objectContaining({ exerciseName: 'Isometric Knee Extension', weight: 42.5, reps: 1, holdSeconds: 20 })]);
+    });
+
+    it('keeps what was held when stopped early, and nothing when stopped while getting ready', async () => {
+        const { getByTestId, getByText, queryByTestId } = await renderScreen();
+
+        fireEvent.press(getByText('Start set 1 · 20 s'));
+        act(() => jest.advanceTimersByTime(1000));
+        fireEvent.press(getByTestId('hold-timer-stop'));
+        expect(queryByTestId('hold-timer')).toBeNull();
+        expect(row('h1', 0)).toEqual({ weight: '', reps: '', completed: false });
+
+        fireEvent.press(getByText('Start set 1 · 20 s'));
+        act(() => jest.advanceTimersByTime(3000 + 12_400));
+        fireEvent.press(getByTestId('hold-timer-stop'));
+        expect(row('h1', 0)).toEqual({ weight: '40', reps: '1', seconds: '12', completed: true });
+    });
+
+    it('counts the contractions of the calf protocol, with a pause between them', async () => {
+        startDraft([hold('c1', 'Isometric Calf Raise')]);
+        const { getByTestId, getByText } = await renderScreen();
+        expect(getByText('5 sets • 4 × 3 s, 3 s apart')).toBeTruthy();
+        // Never done before: the first session stays below the effort shown.
+        expect(getByText(/^New exercise: .* Today stay 2 points of RPE below the effort shown\.$/)).toBeTruthy();
+
+        fireEvent.press(getByText('Start set 1 · 4 × 3 s'));
+        act(() => jest.advanceTimersByTime(7000));
+        expect(getByTestId('hold-timer-label').props.children).toBe('Let go');
+        expect(getByText('1 of 4')).toBeTruthy();
+
+        act(() => jest.advanceTimersByTime(6000));
+        fireEvent.press(getByTestId('hold-timer-stop'));
+        // Stopped after the second contraction: two are logged, at 0 kg against the pins.
+        expect(row('c1', 0)).toEqual({ weight: '0', reps: '2', seconds: '3', completed: true });
+    });
+
+    it('brings the sets and rest of a hold swapped in for an exercise of reps', async () => {
+        startDraft([exercise('l1', 'Leg Extension')]);
+        const { getByLabelText, getByTestId } = await renderScreen();
+        fireEvent.press(getByTestId('exercise-options-l1'));
+        fireEvent.press(getByLabelText('Swap for Isometric Knee Extension'));
+        await act(async () => { });
+
+        const swapped = useWorkoutDraftStore.getState().draft!.exercises[0];
+        expect(swapped).toMatchObject({ name: 'Isometric Knee Extension', restSeconds: 60, hold: { seconds: 20 } });
+        expect(useWorkoutDraftStore.getState().sets.l1).toHaveLength(4);
+        expect(getByLabelText('Isometric Knee Extension set 4 seconds')).toBeTruthy();
     });
 });

@@ -68,6 +68,45 @@ Reps: main lifts 8–12 (Hypertrophy) or 4–6 (Strength); compound accessories
 The deload week keeps the exercises, uses 4 RIR (RPE 6), halves week-1 sets
 (`applyDeloadToScheme`: `max(1, floor(sets × 0.5))`) and adds no ramp.
 
+## Holds
+
+Holds are the catalog exercises with a `hold` protocol, counted in seconds
+(`docs/tendon-load.md`, sections 5 to 7). They never fill a slot counted in reps.
+A block gets them when its selection includes them:
+
+- The **Tendon holds** switch on the create screen adds the knee and calf holds,
+  the two with studies behind them.
+- Any hold can be picked in the exercise list (the **Holds** filter). Grip holds
+  are tagged as having no studies.
+- Changing the split re-applies the recommended exercises and keeps the holds.
+
+`planHolds` places them:
+
+- **Days**: the leg days (Legs, Lower, Full Body). Pulling days are left out on
+  purpose: grip work on top of a lot of pulling loads the elbow. At most 4 days a
+  week, as in the studies.
+- **Full Body with 5 or more sessions**: every other session, since some of
+  them fall on consecutive days.
+- **Which**: every tendon hold (knee, calf) goes on each of those days. Grip
+  holds go one a day, in turns that carry on from week to week.
+- **Order**: after the main lifts, before the accessories.
+- **Sets**: the protocol's own (knee 4, calf 5, grip 3), with no ramp. The
+  deload halves them. Seconds and rest come from the catalog.
+- **Reps**: the slot stores an accessory's range (10–15, or 8–12 on Strength)
+  and its prescription. They are used only if the hold is swapped for an
+  exercise counted in reps.
+
+A selection of holds alone plans the exercises counted in reps as if nothing
+was chosen.
+
+Hold days per week; the create screen shows the number:
+
+| Split | 3 | 4 | 5 | 6 | 7 |
+| --- | --- | --- | --- | --- | --- |
+| Full Body | 3 | 4 | 3 | 3 | 4 |
+| Upper/Lower | 1 | 2 | 2 | 3 | 3 |
+| PPL | 1 | 1 | 1 | 2 | 2 |
+
 ## Persistence
 
 Creating a mesocycle writes, in **one transaction**:

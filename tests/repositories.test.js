@@ -213,8 +213,8 @@ test('saveWorkout stores session, sets and day status together', async () => {
   await workoutRepository.saveWorkout(workout('s1', { dayStatus: dayStatus() }));
 
   assert.deepEqual(await workoutRepository.getTrainingLog(), [
-    { exerciseName: 'Bench Press', weight: 80, reps: 8, date: '2026-02-02T18:00:00.000Z' },
-    { exerciseName: 'Bench Press', weight: 80, reps: 7, date: '2026-02-02T18:00:00.000Z' },
+    { exerciseName: 'Bench Press', weight: 80, reps: 8, holdSeconds: null, date: '2026-02-02T18:00:00.000Z' },
+    { exerciseName: 'Bench Press', weight: 80, reps: 7, holdSeconds: null, date: '2026-02-02T18:00:00.000Z' },
   ]);
   assert.deepEqual(await workoutDayStatusRepository.getStatusesForWeek('a', '1'), { 'day-1': dayStatus() });
 });
@@ -236,7 +236,7 @@ test('saveWorkout keeps the exercises marked as not done, and how many there wer
   ]);
   assert.equal((await workoutDayStatusRepository.getStatusesForWeek('a', '1'))['day-1'].skippedExercises, 2);
   // Not doing an exercise is not a performance: last time's numbers stay the ones to beat.
-  assert.deepEqual(Object.keys(await workoutRepository.getLastPerformance(['Lateral Raise', 'Leg Press'])), []);
+  assert.deepEqual(Object.keys(await workoutRepository.getRecentPerformance(['Lateral Raise', 'Leg Press'], 1)), []);
 });
 
 test('saveWorkout stores nothing when a set cannot be written', async () => {
@@ -278,7 +278,7 @@ test('re-logging a day can complete it but never un-complete it', async () => {
   assert.equal(count('workout_sessions'), 3);
 });
 
-test('getLastPerformance returns the sets of the latest session per exercise', async () => {
+test('getRecentPerformance returns the latest sessions per exercise, newest first', async () => {
   await workoutRepository.saveWorkout(workout('old'));
   await workoutRepository.saveWorkout({
     session: { id: 'new', date: '2026-02-09T18:00:00.000Z' },
@@ -290,12 +290,68 @@ test('getLastPerformance returns the sets of the latest session per exercise', a
     ],
   });
 
-  const last = await workoutRepository.getLastPerformance(['Bench Press', 'Pull Up', 'Deadlift']);
-  assert.deepEqual(last, {
-    'Bench Press': { date: '2026-02-09T18:00:00.000Z', sets: [{ weight: 82.5, reps: 8 }, { weight: 82.5, reps: 6 }] },
-    'Pull Up': { date: '2026-02-09T18:00:00.000Z', sets: [{ weight: 0, reps: 9 }] },
+  const newest = { date: '2026-02-09T18:00:00.000Z', sets: [{ weight: 82.5, reps: 8 }, { weight: 82.5, reps: 6 }] };
+  const older = { date: '2026-02-02T18:00:00.000Z', sets: [{ weight: 80, reps: 8 }, { weight: 80, reps: 7 }] };
+  const pullUp = { date: '2026-02-09T18:00:00.000Z', sets: [{ weight: 0, reps: 9 }] };
+
+  const names = ['Bench Press', 'Pull Up', 'Deadlift'];
+  assert.deepEqual(await workoutRepository.getRecentPerformance(names, 1), { 'Bench Press': [newest], 'Pull Up': [pullUp] });
+  assert.deepEqual(await workoutRepository.getRecentPerformance(names, 3), { 'Bench Press': [newest, older], 'Pull Up': [pullUp] });
+  assert.deepEqual(await workoutRepository.getRecentPerformance([], 3), {});
+});
+
+test('getLoggedExercisesSince lists each exercise once per session, from a date on, without warm-ups', async () => {
+  await workoutRepository.saveWorkout(workout('old'));
+  await workoutRepository.saveWorkout({
+    session: { id: 'new', date: '2026-02-09T18:00:00.000Z' },
+    sets: [
+      { id: 'new-0-0', exerciseName: 'Bench Press', setOrder: 0, weight: 82.5, reps: 8, isWarmup: false },
+      { id: 'new-0-1', exerciseName: 'Bench Press', setOrder: 1, weight: 82.5, reps: 6, isWarmup: false },
+      { id: 'new-w', exerciseName: 'Lateral Raise', setOrder: 0, weight: 5, reps: 15, isWarmup: true },
+    ],
   });
-  assert.deepEqual(await workoutRepository.getLastPerformance([]), {});
+
+  assert.deepEqual(await workoutRepository.getLoggedExercisesSince('2026-02-05T00:00:00.000Z'), [
+    { exerciseName: 'Bench Press', date: '2026-02-09T18:00:00.000Z' },
+  ]);
+  assert.equal((await workoutRepository.getLoggedExercisesSince('2026-01-01T00:00:00.000Z')).length, 2);
+});
+
+test('discomfort is saved with its session, and a later session answers how it was the next morning', async () => {
+  await workoutRepository.saveWorkout(workout('s1', {
+    discomfort: [
+      {
+        id: 'r1', kind: 'exercise', exerciseName: 'Bench Press', region: 'elbow', side: 'left', spot: 'inside',
+        intensity: 'moderate', easedWithWarmup: true, note: 'Only at the bottom',
+      },
+      { id: 'r2', kind: 'morning', region: 'knee', side: 'right', trend: 'same' },
+    ],
+  }));
+  await workoutRepository.saveWorkout({
+    session: { id: 's2', date: '2026-02-05T18:00:00.000Z' },
+    sets: [],
+    followUps: [{ reportId: 'r1', nextMorning: 'fine' }],
+    discomfort: [{ id: 'r3', kind: 'spot', region: 'lowerBack' }],
+  });
+
+  const reports = await workoutRepository.getDiscomfortSince('2026-02-01T00:00:00.000Z');
+  assert.deepEqual(reports.map((report) => report.id), ['r3', 'r1', 'r2']);
+  assert.deepEqual(reports[1], {
+    id: 'r1', sessionId: 's1', date: '2026-02-02T18:00:00.000Z', kind: 'exercise', exerciseName: 'Bench Press',
+    region: 'elbow', side: 'left', spot: 'inside', intensity: 'moderate', easedWithWarmup: true,
+    trend: undefined, nextMorning: 'fine', note: 'Only at the bottom',
+  });
+  assert.deepEqual(reports[0], {
+    id: 'r3', sessionId: 's2', date: '2026-02-05T18:00:00.000Z', kind: 'spot', exerciseName: undefined,
+    region: 'lowerBack', side: undefined, spot: undefined, intensity: undefined, easedWithWarmup: undefined,
+    trend: undefined, nextMorning: undefined, note: undefined,
+  });
+  assert.deepEqual((await workoutRepository.getDiscomfortSince('2026-02-04T00:00:00.000Z')).map((report) => report.id), ['r3']);
+  // The history has every report, however old, read the same way.
+  assert.deepEqual(await workoutRepository.getDiscomfortHistory(), reports);
+
+  await resetDatabase();
+  assert.equal(count('discomfort_reports'), 0);
 });
 
 test('the profile is a single row that later saves update', async () => {
@@ -335,4 +391,25 @@ test('resetDatabase empties every table', async () => {
 
   const tables = ['macrocycles', ...PLAN_TABLES, 'workout_day_status', 'workout_sessions', 'set_entries', 'skipped_exercises', 'athlete_profile', 'body_metrics'];
   for (const table of tables) assert.equal(count(table), 0, `${table} was not emptied`);
+});
+
+test('a hold is saved with the seconds of each contraction and read back with them', async () => {
+  await workoutRepository.saveWorkout(workout('s1', {
+    sets: [
+      { id: 's1-0-0', exerciseName: 'Isometric Calf Raise', setOrder: 0, weight: 0, reps: 4, holdSeconds: 3, isWarmup: false },
+      { id: 's1-0-1', exerciseName: 'Isometric Calf Raise', setOrder: 1, weight: 0, reps: 2, holdSeconds: 3, isWarmup: false },
+      { id: 's1-1-0', exerciseName: 'Leg Press', setOrder: 0, weight: 120, reps: 10, isWarmup: false },
+    ],
+  }));
+
+  const recent = await workoutRepository.getRecentPerformance(['Isometric Calf Raise', 'Leg Press'], 1);
+  assert.deepEqual(recent['Isometric Calf Raise'][0].sets, [
+    { weight: 0, reps: 4, seconds: 3 },
+    { weight: 0, reps: 2, seconds: 3 },
+  ]);
+  assert.deepEqual(recent['Leg Press'][0].sets, [{ weight: 120, reps: 10 }], 'a set of reps has no seconds');
+  assert.deepEqual(
+    (await workoutRepository.getTrainingLog()).map((entry) => entry.holdSeconds).sort(),
+    [3, 3, null]
+  );
 });

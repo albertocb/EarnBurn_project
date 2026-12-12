@@ -9,6 +9,8 @@ import m0004 from './0004_powerful_lionheart.sql';
 import m0005 from './0005_planning_fields.sql';
 import m0006 from './0006_status_per_mesocycle.sql';
 import m0007 from './0007_skipped_exercises.sql';
+import m0008 from './0008_discomfort_reports.sql';
+import m0009 from './0009_hold_seconds.sql';
 import journal from './meta/_journal.json';
 
 export default {
@@ -21,6 +23,8 @@ export default {
     m0004,
     m0005,
     m0006,
-    m0007
+    m0007,
+    m0008,
+    m0009
   }
 }

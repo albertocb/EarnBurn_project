@@ -1,3 +1,5 @@
+import { BodyRegion } from '../training/discomfort';
+
 export interface Exercise {
     id: string;
     name: string;
@@ -6,6 +8,14 @@ export interface Exercise {
     equipment: 'Barbell' | 'Dumbbell' | 'Machine' | 'Bodyweight' | 'Cable';
     pattern: 'Push' | 'Pull' | 'Squat' | 'Hinge' | 'Lunge' | 'Carry' | 'Isolation' | 'Cardio';
     primaryMuscles: string[];
+    /** For Push and Pull: pressing or pulling in front of the body, or overhead. */
+    plane?: 'horizontal' | 'vertical';
+    /**
+     * Where the exercise loads tendons and joints (docs/tendon-load.md, section 8).
+     * Discomfort in a primary zone pauses progression on every exercise that has it
+     * as primary; one in a secondary zone only on the exercise it was reported on.
+     */
+    zones: { primary: BodyRegion[]; secondary: BodyRegion[] };
 }
 
 export const exercises: Exercise[] = [
@@ -17,6 +27,7 @@ export const exercises: Exercise[] = [
         equipment: 'Barbell',
         pattern: 'Squat',
         primaryMuscles: ['Quadriceps', 'Glutes'],
+        zones: { primary: ['knee', 'hipThigh', 'lowerBack'], secondary: ['ankleFoot', 'shoulder', 'elbow', 'wristHand'] },
     },
     {
         id: '2',
@@ -26,6 +37,8 @@ export const exercises: Exercise[] = [
         equipment: 'Barbell',
         pattern: 'Push',
         primaryMuscles: ['Chest', 'Triceps', 'Front Delts'],
+        plane: 'horizontal',
+        zones: { primary: ['chest', 'shoulder', 'elbow'], secondary: ['wristHand'] },
     },
     {
         id: '3',
@@ -35,6 +48,7 @@ export const exercises: Exercise[] = [
         equipment: 'Barbell',
         pattern: 'Hinge',
         primaryMuscles: ['Hamstrings', 'Glutes', 'Lower Back'],
+        zones: { primary: ['lowerBack', 'hipThigh'], secondary: ['wristHand', 'elbow', 'upperBack', 'knee'] },
     },
     {
         id: '4',
@@ -44,6 +58,8 @@ export const exercises: Exercise[] = [
         equipment: 'Barbell',
         pattern: 'Push',
         primaryMuscles: ['Shoulders', 'Triceps'],
+        plane: 'vertical',
+        zones: { primary: ['shoulder', 'elbow'], secondary: ['wristHand', 'upperBack', 'lowerBack'] },
     },
     {
         id: '5',
@@ -53,6 +69,8 @@ export const exercises: Exercise[] = [
         equipment: 'Bodyweight',
         pattern: 'Pull',
         primaryMuscles: ['Lats', 'Biceps'],
+        plane: 'vertical',
+        zones: { primary: ['shoulder', 'elbow', 'upperBack'], secondary: ['wristHand'] },
     },
     {
         id: '6',
@@ -62,6 +80,8 @@ export const exercises: Exercise[] = [
         equipment: 'Dumbbell',
         pattern: 'Pull',
         primaryMuscles: ['Lats', 'Biceps', 'Rear Delts'],
+        plane: 'horizontal',
+        zones: { primary: ['upperBack', 'shoulder', 'elbow'], secondary: ['wristHand', 'lowerBack'] },
     },
     {
         id: '7',
@@ -71,6 +91,7 @@ export const exercises: Exercise[] = [
         equipment: 'Machine',
         pattern: 'Squat',
         primaryMuscles: ['Quadriceps', 'Glutes'],
+        zones: { primary: ['knee', 'hipThigh'], secondary: ['lowerBack', 'ankleFoot'] },
     },
     {
         id: '8',
@@ -80,6 +101,7 @@ export const exercises: Exercise[] = [
         equipment: 'Barbell',
         pattern: 'Hinge',
         primaryMuscles: ['Hamstrings', 'Glutes'],
+        zones: { primary: ['lowerBack', 'hipThigh'], secondary: ['wristHand', 'elbow', 'upperBack', 'knee'] },
     },
     {
         id: '9',
@@ -89,6 +111,8 @@ export const exercises: Exercise[] = [
         equipment: 'Dumbbell',
         pattern: 'Push',
         primaryMuscles: ['Upper Chest', 'Triceps', 'Front Delts'],
+        plane: 'horizontal',
+        zones: { primary: ['chest', 'shoulder', 'elbow'], secondary: ['wristHand'] },
     },
     {
         id: '10',
@@ -98,6 +122,8 @@ export const exercises: Exercise[] = [
         equipment: 'Cable',
         pattern: 'Pull',
         primaryMuscles: ['Lats', 'Biceps'],
+        plane: 'vertical',
+        zones: { primary: ['shoulder', 'elbow', 'upperBack'], secondary: ['wristHand'] },
     },
     {
         id: '11',
@@ -107,6 +133,7 @@ export const exercises: Exercise[] = [
         equipment: 'Machine',
         pattern: 'Isolation',
         primaryMuscles: ['Quadriceps'],
+        zones: { primary: ['knee'], secondary: [] },
     },
     {
         id: '12',
@@ -116,6 +143,7 @@ export const exercises: Exercise[] = [
         equipment: 'Machine',
         pattern: 'Isolation',
         primaryMuscles: ['Hamstrings'],
+        zones: { primary: ['hipThigh', 'knee'], secondary: [] },
     },
     {
         id: '13',
@@ -125,6 +153,7 @@ export const exercises: Exercise[] = [
         equipment: 'Dumbbell',
         pattern: 'Isolation',
         primaryMuscles: ['Side Delts'],
+        zones: { primary: ['shoulder'], secondary: ['wristHand'] },
     },
     {
         id: '14',
@@ -134,6 +163,7 @@ export const exercises: Exercise[] = [
         equipment: 'Cable',
         pattern: 'Isolation',
         primaryMuscles: ['Triceps'],
+        zones: { primary: ['elbow'], secondary: ['wristHand'] },
     },
     {
         id: '15',
@@ -143,6 +173,7 @@ export const exercises: Exercise[] = [
         equipment: 'Dumbbell',
         pattern: 'Isolation',
         primaryMuscles: ['Biceps'],
+        zones: { primary: ['elbow', 'shoulder'], secondary: ['wristHand'] },
     },
     {
         id: '16',
@@ -152,6 +183,8 @@ export const exercises: Exercise[] = [
         equipment: 'Cable',
         pattern: 'Pull',
         primaryMuscles: ['Rear Delts', 'Rotator Cuff'],
+        plane: 'horizontal',
+        zones: { primary: ['upperBack', 'shoulder', 'elbow'], secondary: ['wristHand'] },
     },
     {
         id: '17',
@@ -161,6 +194,7 @@ export const exercises: Exercise[] = [
         equipment: 'Machine',
         pattern: 'Isolation',
         primaryMuscles: ['Calves'],
+        zones: { primary: ['lowerLeg', 'ankleFoot'], secondary: [] },
     },
     {
         id: '18',
@@ -170,6 +204,7 @@ export const exercises: Exercise[] = [
         equipment: 'Dumbbell',
         pattern: 'Squat',
         primaryMuscles: ['Quadriceps', 'Glutes'],
+        zones: { primary: ['knee', 'hipThigh'], secondary: ['ankleFoot', 'wristHand'] },
     },
     {
         id: '19',
@@ -179,6 +214,7 @@ export const exercises: Exercise[] = [
         equipment: 'Barbell',
         pattern: 'Hinge',
         primaryMuscles: ['Glutes'],
+        zones: { primary: ['hipThigh'], secondary: ['lowerBack', 'knee'] },
     },
     {
         id: '20',
@@ -188,6 +224,8 @@ export const exercises: Exercise[] = [
         equipment: 'Cable',
         pattern: 'Push',
         primaryMuscles: ['Chest'],
+        plane: 'horizontal',
+        zones: { primary: ['chest', 'shoulder'], secondary: ['elbow', 'wristHand'] },
     },
     {
         id: '21',
@@ -197,6 +235,7 @@ export const exercises: Exercise[] = [
         equipment: 'Cable',
         pattern: 'Isolation',
         primaryMuscles: ['Lats', 'Upper Back'],
+        zones: { primary: ['shoulder', 'upperBack'], secondary: ['wristHand'] },
     },
     {
         id: '22',
@@ -206,6 +245,7 @@ export const exercises: Exercise[] = [
         equipment: 'Machine',
         pattern: 'Squat',
         primaryMuscles: ['Quadriceps', 'Glutes'],
+        zones: { primary: ['knee', 'hipThigh'], secondary: ['lowerBack', 'ankleFoot'] },
     },
     {
         id: '23',
@@ -215,6 +255,8 @@ export const exercises: Exercise[] = [
         equipment: 'Machine',
         pattern: 'Pull',
         primaryMuscles: ['Lats', 'Upper Back', 'Biceps'],
+        plane: 'vertical',
+        zones: { primary: ['shoulder', 'elbow', 'upperBack'], secondary: ['wristHand'] },
     },
     {
         id: '24',
@@ -224,6 +266,8 @@ export const exercises: Exercise[] = [
         equipment: 'Barbell',
         pattern: 'Push',
         primaryMuscles: ['Upper Chest', 'Front Delts', 'Triceps'],
+        plane: 'horizontal',
+        zones: { primary: ['chest', 'shoulder', 'elbow'], secondary: ['wristHand'] },
     },
     {
         id: '25',
@@ -233,6 +277,8 @@ export const exercises: Exercise[] = [
         equipment: 'Barbell',
         pattern: 'Push',
         primaryMuscles: ['Lower Chest', 'Triceps', 'Front Delts'],
+        plane: 'horizontal',
+        zones: { primary: ['chest', 'shoulder', 'elbow'], secondary: ['wristHand'] },
     },
     {
         id: '26',
@@ -242,6 +288,7 @@ export const exercises: Exercise[] = [
         equipment: 'Bodyweight',
         pattern: 'Isolation',
         primaryMuscles: ['Abs', 'Hip Flexors'],
+        zones: { primary: ['lowerBack', 'hipThigh'], secondary: [] },
     },
     // === Gym-based additions (start at 27) ===
     {
@@ -252,6 +299,8 @@ export const exercises: Exercise[] = [
         equipment: 'Barbell',
         pattern: 'Pull',
         primaryMuscles: ['Upper Back', 'Lats', 'Biceps'],
+        plane: 'horizontal',
+        zones: { primary: ['upperBack', 'shoulder', 'elbow'], secondary: ['wristHand', 'lowerBack'] },
     },
     {
         id: '28',
@@ -261,6 +310,8 @@ export const exercises: Exercise[] = [
         equipment: 'Barbell',
         pattern: 'Pull',
         primaryMuscles: ['Upper Back', 'Lats'],
+        plane: 'horizontal',
+        zones: { primary: ['upperBack', 'shoulder', 'elbow'], secondary: ['wristHand', 'lowerBack'] },
     },
     {
         id: '29',
@@ -270,6 +321,7 @@ export const exercises: Exercise[] = [
         equipment: 'Barbell',
         pattern: 'Squat',
         primaryMuscles: ['Quadriceps', 'Glutes'],
+        zones: { primary: ['knee', 'hipThigh', 'lowerBack'], secondary: ['ankleFoot', 'wristHand', 'elbow', 'shoulder'] },
     },
     {
         id: '30',
@@ -279,6 +331,8 @@ export const exercises: Exercise[] = [
         equipment: 'Barbell',
         pattern: 'Push',
         primaryMuscles: ['Triceps', 'Chest', 'Front Delts'],
+        plane: 'horizontal',
+        zones: { primary: ['chest', 'shoulder', 'elbow'], secondary: ['wristHand'] },
     },
     {
         id: '31',
@@ -288,6 +342,7 @@ export const exercises: Exercise[] = [
         equipment: 'Barbell',
         pattern: 'Lunge',
         primaryMuscles: ['Quadriceps', 'Glutes'],
+        zones: { primary: ['knee', 'hipThigh'], secondary: ['ankleFoot', 'lowerBack', 'shoulder', 'wristHand'] },
     },
     {
         id: '32',
@@ -297,6 +352,7 @@ export const exercises: Exercise[] = [
         equipment: 'Barbell',
         pattern: 'Hinge',
         primaryMuscles: ['Hamstrings', 'Glutes', 'Lower Back'],
+        zones: { primary: ['lowerBack', 'hipThigh'], secondary: ['upperBack', 'knee', 'shoulder'] },
     },
     {
         id: '33',
@@ -306,6 +362,7 @@ export const exercises: Exercise[] = [
         equipment: 'Barbell',
         pattern: 'Isolation',
         primaryMuscles: ['Traps'],
+        zones: { primary: ['upperBack', 'neck'], secondary: ['wristHand', 'shoulder'] },
     },
     {
         id: '34',
@@ -315,6 +372,7 @@ export const exercises: Exercise[] = [
         equipment: 'Machine',
         pattern: 'Squat',
         primaryMuscles: ['Quadriceps', 'Glutes'],
+        zones: { primary: ['knee', 'hipThigh', 'lowerBack'], secondary: ['ankleFoot', 'shoulder', 'wristHand'] },
     },
     {
         id: '35',
@@ -324,6 +382,7 @@ export const exercises: Exercise[] = [
         equipment: 'Machine',
         pattern: 'Lunge',
         primaryMuscles: ['Quadriceps', 'Glutes'],
+        zones: { primary: ['knee', 'hipThigh'], secondary: ['ankleFoot', 'shoulder'] },
     },
     {
         id: '36',
@@ -333,6 +392,7 @@ export const exercises: Exercise[] = [
         equipment: 'Machine',
         pattern: 'Hinge',
         primaryMuscles: ['Glutes'],
+        zones: { primary: ['hipThigh'], secondary: ['lowerBack', 'knee'] },
     },
     {
         id: '37',
@@ -342,6 +402,7 @@ export const exercises: Exercise[] = [
         equipment: 'Machine',
         pattern: 'Isolation',
         primaryMuscles: ['Calves'],
+        zones: { primary: ['lowerLeg', 'ankleFoot'], secondary: [] },
     },
     {
         id: '38',
@@ -351,6 +412,7 @@ export const exercises: Exercise[] = [
         equipment: 'Machine',
         pattern: 'Squat',
         primaryMuscles: ['Quadriceps', 'Glutes'],
+        zones: { primary: ['knee', 'hipThigh'], secondary: ['ankleFoot'] },
     },
     {
         id: '39',
@@ -360,6 +422,7 @@ export const exercises: Exercise[] = [
         equipment: 'Bodyweight',
         pattern: 'Isolation',
         primaryMuscles: ['Hamstrings'],
+        zones: { primary: ['hipThigh', 'knee'], secondary: [] },
     },
     {
         id: '40',
@@ -369,6 +432,7 @@ export const exercises: Exercise[] = [
         equipment: 'Bodyweight',
         pattern: 'Isolation',
         primaryMuscles: ['Quadriceps'],
+        zones: { primary: ['knee'], secondary: ['hipThigh'] },
     },
     {
         id: '41',
@@ -378,6 +442,7 @@ export const exercises: Exercise[] = [
         equipment: 'Machine',
         pattern: 'Carry',
         primaryMuscles: ['Quadriceps', 'Glutes', 'Calves'],
+        zones: { primary: ['knee', 'lowerLeg', 'ankleFoot'], secondary: ['hipThigh', 'wristHand'] },
     },
     {
         id: '42',
@@ -387,6 +452,7 @@ export const exercises: Exercise[] = [
         equipment: 'Machine',
         pattern: 'Carry',
         primaryMuscles: ['Quadriceps', 'Calves'],
+        zones: { primary: ['knee', 'lowerLeg', 'ankleFoot'], secondary: ['hipThigh', 'wristHand'] },
     },
     {
         id: '43',
@@ -396,6 +462,8 @@ export const exercises: Exercise[] = [
         equipment: 'Cable',
         pattern: 'Pull',
         primaryMuscles: ['Upper Back', 'Lats', 'Biceps'],
+        plane: 'horizontal',
+        zones: { primary: ['upperBack', 'shoulder', 'elbow'], secondary: ['wristHand', 'lowerBack'] },
     },
     {
         id: '44',
@@ -405,6 +473,8 @@ export const exercises: Exercise[] = [
         equipment: 'Cable',
         pattern: 'Pull',
         primaryMuscles: ['Lats', 'Upper Back'],
+        plane: 'horizontal',
+        zones: { primary: ['upperBack', 'shoulder', 'elbow'], secondary: ['wristHand'] },
     },
     {
         id: '45',
@@ -414,6 +484,7 @@ export const exercises: Exercise[] = [
         equipment: 'Cable',
         pattern: 'Isolation',
         primaryMuscles: ['Lats'],
+        zones: { primary: ['shoulder', 'upperBack'], secondary: ['elbow', 'wristHand'] },
     },
     {
         id: '46',
@@ -423,6 +494,7 @@ export const exercises: Exercise[] = [
         equipment: 'Cable',
         pattern: 'Isolation',
         primaryMuscles: ['Side Delts'],
+        zones: { primary: ['shoulder'], secondary: ['wristHand'] },
     },
     {
         id: '47',
@@ -432,6 +504,7 @@ export const exercises: Exercise[] = [
         equipment: 'Cable',
         pattern: 'Isolation',
         primaryMuscles: ['Rear Delts'],
+        zones: { primary: ['shoulder'], secondary: ['upperBack', 'wristHand'] },
     },
     {
         id: '48',
@@ -441,6 +514,7 @@ export const exercises: Exercise[] = [
         equipment: 'Cable',
         pattern: 'Isolation',
         primaryMuscles: ['Triceps'],
+        zones: { primary: ['elbow'], secondary: ['shoulder', 'wristHand'] },
     },
     {
         id: '49',
@@ -450,6 +524,7 @@ export const exercises: Exercise[] = [
         equipment: 'Cable',
         pattern: 'Isolation',
         primaryMuscles: ['Brachialis', 'Forearms', 'Biceps'],
+        zones: { primary: ['elbow', 'wristHand'], secondary: ['shoulder'] },
     },
     {
         id: '50',
@@ -459,6 +534,7 @@ export const exercises: Exercise[] = [
         equipment: 'Cable',
         pattern: 'Isolation',
         primaryMuscles: ['Abs'],
+        zones: { primary: ['lowerBack'], secondary: [] },
     },
     {
         id: '51',
@@ -468,6 +544,7 @@ export const exercises: Exercise[] = [
         equipment: 'Cable',
         pattern: 'Isolation',
         primaryMuscles: ['Obliques', 'Abs'],
+        zones: { primary: ['lowerBack'], secondary: ['shoulder', 'wristHand'] },
     },
     {
         id: '52',
@@ -477,6 +554,7 @@ export const exercises: Exercise[] = [
         equipment: 'Cable',
         pattern: 'Hinge',
         primaryMuscles: ['Glutes', 'Hamstrings'],
+        zones: { primary: ['hipThigh'], secondary: ['lowerBack', 'knee'] },
     },
     {
         id: '53',
@@ -486,6 +564,7 @@ export const exercises: Exercise[] = [
         equipment: 'Machine',
         pattern: 'Isolation',
         primaryMuscles: ['Biceps'],
+        zones: { primary: ['elbow'], secondary: ['wristHand'] },
     },
     {
         id: '54',
@@ -495,6 +574,7 @@ export const exercises: Exercise[] = [
         equipment: 'Machine',
         pattern: 'Isolation',
         primaryMuscles: ['Triceps'],
+        zones: { primary: ['elbow'], secondary: ['wristHand'] },
     },
     {
         id: '55',
@@ -504,6 +584,8 @@ export const exercises: Exercise[] = [
         equipment: 'Bodyweight',
         pattern: 'Push',
         primaryMuscles: ['Chest', 'Triceps', 'Front Delts'],
+        plane: 'horizontal',
+        zones: { primary: ['chest', 'shoulder', 'elbow'], secondary: ['wristHand'] },
     },
     {
         id: '56',
@@ -513,6 +595,8 @@ export const exercises: Exercise[] = [
         equipment: 'Bodyweight',
         pattern: 'Pull',
         primaryMuscles: ['Lats', 'Biceps'],
+        plane: 'vertical',
+        zones: { primary: ['shoulder', 'elbow', 'upperBack'], secondary: ['wristHand'] },
     },
     {
         id: '57',
@@ -522,6 +606,7 @@ export const exercises: Exercise[] = [
         equipment: 'Bodyweight',
         pattern: 'Isolation',
         primaryMuscles: ['Abs', 'Hip Flexors'],
+        zones: { primary: ['lowerBack', 'hipThigh'], secondary: ['shoulder', 'wristHand'] },
     },
 
     // Optional cardio entries (only if you add pattern: 'Cardio')
@@ -533,6 +618,7 @@ export const exercises: Exercise[] = [
         equipment: 'Machine',
         pattern: 'Cardio',
         primaryMuscles: ['Upper Back', 'Lats', 'Core'],
+        zones: { primary: ['lowerBack', 'upperBack'], secondary: ['shoulder'] },
     },
     {
         id: '59',
@@ -542,6 +628,7 @@ export const exercises: Exercise[] = [
         equipment: 'Machine',
         pattern: 'Cardio',
         primaryMuscles: ['Quadriceps', 'Glutes', 'Calves'],
+        zones: { primary: ['knee'], secondary: ['hipThigh'] },
     },
     {
         id: '60',
@@ -551,6 +638,7 @@ export const exercises: Exercise[] = [
         equipment: 'Machine',
         pattern: 'Cardio',
         primaryMuscles: ['Quadriceps', 'Glutes', 'Calves'],
+        zones: { primary: ['knee', 'lowerLeg', 'ankleFoot'], secondary: ['hipThigh'] },
     },
     {
         id: '61',
@@ -560,6 +648,7 @@ export const exercises: Exercise[] = [
         equipment: 'Machine',
         pattern: 'Cardio',
         primaryMuscles: ['Glutes', 'Quadriceps', 'Calves'],
+        zones: { primary: ['knee', 'lowerLeg', 'ankleFoot'], secondary: ['hipThigh'] },
     },
     {
         id: '62',
@@ -569,6 +658,7 @@ export const exercises: Exercise[] = [
         equipment: 'Machine',
         pattern: 'Cardio',
         primaryMuscles: ['Quadriceps', 'Glutes', 'Calves'],
+        zones: { primary: ['knee'], secondary: ['hipThigh', 'ankleFoot'] },
     },
     {
         id: '63',
@@ -578,6 +668,7 @@ export const exercises: Exercise[] = [
         equipment: 'Machine',
         pattern: 'Cardio',
         primaryMuscles: ['Quadriceps', 'Glutes', 'Upper Back', 'Lats', 'Core'],
+        zones: { primary: ['lowerBack', 'upperBack'], secondary: ['knee'] },
     },
 
 ];

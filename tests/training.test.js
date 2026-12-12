@@ -193,7 +193,7 @@ test('the advice says how much lighter, and to stop at the planned reps', () => 
   );
   assert.equal(
     getLoadRampHint(back, 'weight', 'metric', kg, 'es'),
-    '4 semanas sin este ejercicio: empieza con unos 80 kg, un 20 % menos que la última vez, y recupera tu peso en 3 sesiones. '
+    '4 semanas sin este ejercicio: empieza con unos 80 kg, un 20\u00a0% menos que la última vez, y recupera tu peso en 3 sesiones. '
       + 'Haz las repeticiones planificadas y para ahí, aunque te sobre.'
   );
   assert.match(getLoadRampHint(back, 'bodyweight', 'metric', kg), /start about 20% easier than before \(drop any extra weight first/);

@@ -75,8 +75,8 @@ hace. Esto incluye el que entra con un cambio (*swap*).
 - 2.ª sesión: RIR +1.
 - 3.ª sesión: lo planificado.
 
-Una **variante** (mismo patrón y mismo músculo principal que un ejercicio hecho en
-los últimos 14 días) solo necesita RIR +1 en la primera sesión.
+Una **variante** (mismo patrón, mismo plano en empujes y tracciones, y mismo músculo
+principal que un ejercicio hecho en los últimos 14 días) solo necesita RIR +1 en la primera sesión.
 
 Además está el efecto de la serie repetida (*repeated bout effect*): la primera vez que
 se hace un ejercicio produce más daño muscular, y una primera sesión más suave protege
@@ -165,7 +165,7 @@ si se descarta el entrenamiento, se pierden.
      puede ser una rotura.
    - **La zona está bien 2 sesiones seguidas:** se vuelve a progresar con la rampa
      corta de la sección 1 (−10 % y después el peso anterior).
-3. **Un historial visible** (y una exportación más adelante) para analizarlo a
+3. **Un historial visible** (pendiente; y una exportación más adelante) para analizarlo a
    posteriori.
 
 Para que la regla sepa qué ejercicios cargan una zona, cada ejercicio del catálogo
@@ -244,7 +244,7 @@ Primero lo que protege lo que el usuario ya hace, y después los ejercicios nuev
 | 1 | ✅ Investigación: las reglas finales en `docs/tendon-load.md` | — |
 | 2 | ✅ Vuelta tras un parón y ejercicios nuevos (secciones 1 y 2) | No |
 | 3 | ✅ Recoger las molestias y las señales tempranas (secciones 4 y 5) | Sí |
-| 4 | Zonas explícitas en el catálogo (`zones` en cada ejercicio, y `plane` horizontal o vertical en empujes y tracciones, que también corrige las variantes) y reglas sobre esas señales (sección 6) | No |
+| 4 | ✅ Zonas explícitas en el catálogo (`zones` en cada ejercicio, y `plane` horizontal o vertical en empujes y tracciones, que también corrige las variantes) y reglas sobre esas señales (sección 6) | No |
 | 5 | Series por tiempo y ejercicios nuevos (secciones 7 y 8) | Sí |
 | 6 | Plantilla de bloque en el generador (sección 9) y `docs/planning-consistency.md` | Quizá |
 

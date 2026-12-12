@@ -21,6 +21,7 @@ import { AppScreen } from '../../src/components/AppScreen';
 import { Button } from '../../src/components/common/Button';
 import { Card } from '../../src/components/common/Card';
 import { DiscomfortCheckIn } from '../../src/components/DiscomfortCheckIn';
+import { PhysioCard } from '../../src/components/PhysioCard';
 import { ExerciseOptionsSheet } from '../../src/components/ExerciseOptionsSheet';
 import { RestTimer } from '../../src/components/RestTimer';
 import { SessionRing } from '../../src/components/SessionRing';
@@ -32,11 +33,19 @@ import { useTimerStore } from '../../src/store/timerStore';
 import { useUserStore } from '../../src/store/userStore';
 import { DraftExercise, SetLog, useWorkoutDraftStore } from '../../src/store/workoutDraftStore';
 import { localizeDayName, localizeExerciseName, localizePrescription, localizeTerm } from '../../src/i18n/content';
-import { describeZone } from '../../src/i18n/discomfort';
+import { describeAdvice, describeZone } from '../../src/i18n/discomfort';
 import { useT } from '../../src/i18n/useT';
 import { borderRadius, colors, spacing, typography } from '../../src/theme/theme';
 import { formatBodyweightLoad, getLoadKind, isBodyweightExercise } from '../../src/training/bodyweight';
-import { CHECK_IN_DAYS, getCheckIn, SavedDiscomfortReport } from '../../src/training/discomfort';
+import { getCheckIn, SavedDiscomfortReport } from '../../src/training/discomfort';
+import {
+    DISCOMFORT_HISTORY_SESSIONS,
+    DISCOMFORT_LOOKBACK_DAYS,
+    DiscomfortAdvice,
+    DiscomfortContext,
+    getDiscomfortAdvice,
+    getPhysioAdvice,
+} from '../../src/training/discomfortRules';
 import { LastPerformance, PerformedSet } from '../../src/training/lastPerformance';
 import {
     getLoadRamp,
@@ -46,6 +55,7 @@ import {
     LoadRamp,
     LoggedExercise,
     RAMP_HISTORY_SESSIONS,
+    scaleSet,
     VARIANT_LOOKBACK_DAYS,
 } from '../../src/training/loadRamp';
 import { getProgressionHint } from '../../src/training/progression';
@@ -114,7 +124,7 @@ export default function WorkoutScreen() {
     /** Key of the exercise whose options sheet is open. */
     const [optionsKey, setOptionsKey] = useState<string | null>(null);
     const [ringVisible, setRingVisible] = useState(true);
-    /** Discomfort reported in the last two weeks, for the check-in; null until loaded. */
+    /** Discomfort reported lately, for the check-in and the rules; null until loaded. */
     const [recentDiscomfort, setRecentDiscomfort] = useState<SavedDiscomfortReport[] | null>(null);
     const ringBounds = useRef({ y: 0, height: 0 });
     const scrollRef = useRef<ScrollView>(null);
@@ -131,7 +141,7 @@ export default function WorkoutScreen() {
         setRingVisible(true);
     }, [workoutId]);
 
-    // Discomfort reported lately decides whether the session starts with a few questions.
+    // Discomfort reported lately: whether the session starts with a few questions, and what it changes today.
     useEffect(() => {
         if (workoutId === null) {
             setRecentDiscomfort(null);
@@ -139,7 +149,7 @@ export default function WorkoutScreen() {
         }
 
         let cancelled = false;
-        const since = new Date(Date.now() - CHECK_IN_DAYS * 24 * 60 * 60 * 1000).toISOString();
+        const since = new Date(Date.now() - DISCOMFORT_LOOKBACK_DAYS * 24 * 60 * 60 * 1000).toISOString();
         workoutRepository.getDiscomfortSince(since)
             .then((reports) => {
                 if (!cancelled) setRecentDiscomfort(reports);
@@ -161,9 +171,13 @@ export default function WorkoutScreen() {
         }
 
         let cancelled = false;
-        const since = new Date(Date.now() - VARIANT_LOOKBACK_DAYS * 24 * 60 * 60 * 1000).toISOString();
+        const lookbackDays = Math.max(VARIANT_LOOKBACK_DAYS, DISCOMFORT_LOOKBACK_DAYS);
+        const since = new Date(Date.now() - lookbackDays * 24 * 60 * 60 * 1000).toISOString();
         Promise.all([
-            workoutRepository.getRecentPerformance(exerciseNames.split('\n'), RAMP_HISTORY_SESSIONS),
+            workoutRepository.getRecentPerformance(
+                exerciseNames.split('\n'),
+                Math.max(RAMP_HISTORY_SESSIONS, DISCOMFORT_HISTORY_SESSIONS)
+            ),
             workoutRepository.getLoggedExercisesSince(since),
         ])
             .then(([byName, log]) => {
@@ -202,14 +216,53 @@ export default function WorkoutScreen() {
     };
 
     /**
-     * The numbers offered for a set: reduced on the way back from a break, none
-     * when an exercise starts over (its old numbers no longer apply), otherwise
-     * last session's.
+     * What reported discomfort means today: saved reports with this session's
+     * answers about the next morning, and what was reported before training.
+     * Reports made during this session count from the next one.
      */
-    const suggestedSet = (exercise: DraftExercise, index: number, ramp = rampOf(exercise)): PerformedSet | undefined => {
-        if (ramp?.kind === 'return') return getRampSet(ramp, index, getLoadKind(exercise.id), units) ?? undefined;
+    const todayKey = new Date().toISOString();
+    const discomfortContext: DiscomfortContext | null = recentDiscomfort && recent?.names === exerciseNames
+        ? {
+            reports: [
+                ...recentDiscomfort.map((report) => {
+                    const nextMorning = checkIn.followUps[report.id];
+                    return nextMorning ? { ...report, nextMorning } : report;
+                }),
+                ...discomfort.filter((report) => report.kind !== 'exercise').map((report) => ({ ...report, date: todayKey })),
+            ],
+            log: recent.log,
+            catalogByName,
+            todayKey,
+        }
+        : null;
+
+    const adviceOf = (exercise: DraftExercise): DiscomfortAdvice | null => {
+        const self = catalog.get(exercise.id);
+        if (!discomfortContext || !self) return null;
+        return getDiscomfortAdvice(self, recent?.byName[exercise.name] ?? [], discomfortContext);
+    };
+
+    /**
+     * The numbers offered for a set. With discomfort: 20 % less, or the way back
+     * after it, or last session's with no increase. Otherwise reduced on the way
+     * back from a break, none when an exercise starts over (its old numbers no
+     * longer apply), or last session's.
+     */
+    const suggestedSet = (
+        exercise: DraftExercise,
+        index: number,
+        ramp = rampOf(exercise),
+        advice = adviceOf(exercise)
+    ): PerformedSet | undefined => {
+        const load = getLoadKind(exercise.id);
+        const last = lastOf(exercise);
+        if (advice?.kind === 'reduce') return last ? scaleSet(last, index, advice.fraction, load, units) ?? undefined : undefined;
+        if (advice?.kind === 'return') return scaleSet(advice.reference, index, advice.fraction, load, units) ?? undefined;
+        // Paused: never more than last time, but the first session back from a break is still lighter.
+        if (advice && !(ramp?.kind === 'return' && ramp.step === 0)) return last?.sets[index];
+        if (ramp?.kind === 'return') return getRampSet(ramp, index, load, units) ?? undefined;
         if (ramp && ramp.step === 0) return undefined;
-        return lastOf(exercise)?.sets[index];
+        return last?.sets[index];
     };
 
     /**
@@ -411,6 +464,7 @@ export default function WorkoutScreen() {
         router.push({ pathname: '/workout/discomfort', params });
 
     const checkInState = recentDiscomfort ? getCheckIn(recentDiscomfort, new Date()) : null;
+    const physio = discomfortContext ? getPhysioAdvice(discomfortContext, new Date()) : [];
 
     const optionsExercise = draft?.exercises.find((exercise) => exercise.key === optionsKey) ?? null;
     const optionsHasDoneSets = optionsExercise ? (sets[optionsExercise.key] ?? []).some((log) => log.completed) : false;
@@ -504,11 +558,19 @@ export default function WorkoutScreen() {
                 />
             )}
 
+            {physio.length > 0 && <PhysioCard items={physio} />}
+
             {draft.exercises.map((exercise) => {
                 const exerciseSets = sets[exercise.key] ?? [];
                 const last = lastOf(exercise);
                 const bodyweight = isBodyweightExercise(exercise.id);
                 const ramp = rampOf(exercise);
+                const advice = adviceOf(exercise);
+                const adviceText = advice ? describeAdvice(advice, t) : null;
+                const severeToday = discomfort.some((report) =>
+                    report.kind === 'exercise' && report.intensity === 'severe'
+                    && report.exerciseKey === exercise.key && report.exerciseName === exercise.name
+                );
                 const hint = ramp
                     ? getLoadRampHint(ramp, getLoadKind(exercise.id), units, (kg) => `${formatWeight(kg, units)} ${unit}`, language)
                     : getProgressionHint(
@@ -584,12 +646,29 @@ export default function WorkoutScreen() {
                                     </Text>
                                 </Pressable>
                             ))}
-                        {hint && !skipped && <Text style={styles.hint}>{hint}</Text>}
+                        {severeToday && !skipped && (
+                            <View style={styles.stopCard} testID={`stop-${exercise.key}`}>
+                                <Text style={styles.stopText}>{t('discomfort.advice.stop')}</Text>
+                                <Pressable
+                                    onPress={() => skipExercise(exercise.key, 'unwell')}
+                                    hitSlop={8}
+                                    accessibilityRole="button"
+                                    testID={`stop-skip-${exercise.key}`}
+                                >
+                                    <Text style={styles.stopAction}>{t('discomfort.advice.stopAction')}</Text>
+                                </Pressable>
+                            </View>
+                        )}
+                        {adviceText && !skipped && (
+                            <Text style={styles.adviceText} testID={`advice-${exercise.key}`}>{adviceText}</Text>
+                        )}
+                        {/* A pause replaces the usual advice to add weight or reps; a deload's still applies. */}
+                        {hint && !skipped && (!adviceText || draft.isDeload) && <Text style={styles.hint}>{hint}</Text>}
 
                         {exerciseSets.map((set, index) => {
                             if (skipped && !set.completed) return null;
                             const lastSet = last?.sets[index];
-                            const suggested = suggestedSet(exercise, index, ramp);
+                            const suggested = suggestedSet(exercise, index, ramp, advice);
                             const isInvalid = invalidSet === `${exercise.key}:${index}`;
                             const lastLoad = lastSet
                                 ? bodyweight
@@ -768,6 +847,19 @@ const styles = StyleSheet.create({
         backgroundColor: colors.warningBg,
     },
     discomfortText: { ...typography.caption, color: colors.warning, flexShrink: 1 },
+    adviceText: { ...typography.caption, color: colors.warning, marginBottom: spacing.s },
+    stopCard: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: spacing.m,
+        padding: spacing.m,
+        marginBottom: spacing.s,
+        borderRadius: borderRadius.m,
+        borderWidth: 1,
+        borderColor: colors.error,
+    },
+    stopText: { ...typography.caption, color: colors.error, flex: 1 },
+    stopAction: { ...typography.bodyBold, color: colors.error, fontSize: 14 },
 
     setRow: {
         flexDirection: 'row',

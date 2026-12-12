@@ -111,7 +111,7 @@ Rule:
 | Never logged (including the one that comes in with a swap) | Planned RIR +2 | Planned RIR +1 | As planned | Lighter first session [E]; step sizes [D] |
 | Last logged 180 days ago or more | Same as never logged | | | [D] |
 | Last logged 14–179 days ago | Section 1 table only | | | [D] |
-| Variant: same pattern and same first primary muscle as an exercise logged in the last 14 days | Planned RIR +1 | As planned | — | Partial transfer [E]; steps [D] |
+| Variant: same pattern (and plane, for Push and Pull) and same first primary muscle as an exercise logged in the last 14 days | Planned RIR +1 | As planned | — | Partial transfer [E]; steps [D] |
 
 - **Correction to the roadmap:** "not done in 8 weeks" is not a repeated-bout window
   (muscle protection lasts months). It matches the tendon detraining window, which
@@ -190,6 +190,29 @@ whose **primary** zone (section 8) is the reported one.
 
 Rehabilitation takes 12 weeks to 6 months (Silbernagel 2007), recovery up to a year
 (Silbernagel & Crossley 2015) [E]: the app's job is to send people early, not to treat.
+
+**How the app applies these rules** (`src/training/discomfortRules.ts`). All [D]:
+
+- A zone's sessions are those that logged an exercise with it as a primary zone, plus
+  those with a report on it. Reports and logged exercises of the last 8 weeks are read.
+- "Pause" is the "freeze" above: last time's numbers, and the advice to add weight or
+  reps is replaced by one naming the zone and the reason. On a deload week the deload
+  advice still shows.
+- The 20 % comes off once per exercise, on its first session after the signal (the
+  numbers in the boxes are already lowered; the advice offers one set fewer instead).
+  After that the pause holds the lowered numbers.
+- The answer about the next morning, given at the start of the following session, and
+  a "worse than last week" morning report change that same session's numbers.
+  Reports made during a session count from the next one, except "severe", which shows
+  a card on that exercise to stop it today, with a button that marks it as not done.
+- Two sessions in a row that load the zone with nothing reported end a pause. If the
+  load was reduced, each exercise comes back in two sessions: 10 % below its weight
+  from before the first signal, then that weight.
+- A physiotherapist is suggested when a zone is still reported 14 days or more after
+  its pause began, or when it was worse (the next morning, or in the morning) twice, at
+  least 7 and at most 21 days apart, the last time in the past 14 days. The card
+  shows the warning signs on request; they also show when "severe" is picked.
+- "Somewhere else" is only saved.
 
 ## 4. Early signs
 
@@ -321,8 +344,8 @@ optionally a **spot** (saved for the history and for the "one exact spot" sign).
 | Ankle/foot | L/R | Achilles B; heel and sole; front of ankle F |
 | Other | — | Free text; saved only |
 
-**Default zones by pattern**, from the catalog's `pattern` and `primaryMuscles`
-(each exercise may override them with its own `zones`). [D]
+**Zones by pattern.** Each catalog exercise lists its own primary and secondary
+zones (`zones` in `src/data/exercises.ts`), set from this table and checked by a test. [D]
 
 | Pattern | Primary zones | Secondary zones |
 | --- | --- | --- |
@@ -339,12 +362,14 @@ optionally a **spot** (saved for the history and for the "one exact spot" sign).
 | Isolation | By first primary muscle: Quadriceps → knee; Hamstrings → hip/thigh (back, sit bone) and knee (back); Calves → lower leg and ankle/foot (Achilles); Glutes, Hip Flexors → hip/thigh; Biceps, Brachialis → elbow (front) and shoulder (front); Triceps → elbow (back); Front, Side, Rear Delts, Rotator Cuff → shoulder; Chest → chest and shoulder (front); Lats → shoulder and upper back; Upper Back, Traps → upper back and neck; Forearms → elbow and wrist/hand; Abs, Obliques, Core, Lower Back → lower back | Wrist/hand if held |
 | Cardio | Running, stairs: knee, lower leg, ankle/foot. Bike: knee. Row, ski: lower back, upper back | — |
 
-- The catalog does not tell horizontal from vertical: use the first primary muscle
-  (Shoulders or Front Delts first → vertical). [D]
+- Push and Pull exercises carry `plane` (horizontal or vertical) in the catalog,
+  since the first primary muscle cannot tell a row from a pull-up (both start with
+  the lats). The variant rule of section 2 uses it too. [D]
 - **Freeze** applies when the reported region is **primary** for the exercise. A
   **secondary** region (for example a wrist during back squats) shows a hint (grip,
   bar position) and freezes only that exercise if the report was made on it. [D]
-- Unilateral exercises freeze only the reported side; bilateral ones freeze. [D]
+- Unilateral exercises would freeze only the reported side; bilateral ones freeze. [D]
+  Not implemented: sets are not logged per side, so a pause covers both.
 
 ## Sources
 

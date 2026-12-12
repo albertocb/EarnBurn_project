@@ -1,8 +1,9 @@
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
-import { BodyMap, BodyView } from '../../src/components/BodyMap';
+import { BODY_MAP_RATIO, BodyMap, BodyView } from '../../src/components/BodyMap';
 import { Button } from '../../src/components/common/Button';
+import { RedFlags } from '../../src/components/RedFlags';
 import { localizeExerciseName } from '../../src/i18n/content';
 import { describeRegion, describeSpot } from '../../src/i18n/discomfort';
 import { useT } from '../../src/i18n/useT';
@@ -47,7 +48,7 @@ const Chip = ({ label, selected, onPress, testID }: ChipProps) => (
 export default function DiscomfortScreen() {
     const router = useRouter();
     const { t, language } = useT();
-    const { width } = useWindowDimensions();
+    const { width, height } = useWindowDimensions();
     const params = useLocalSearchParams<{ kind?: string; exerciseKey?: string; id?: string }>();
 
     const draft = useWorkoutDraftStore((state) => state.draft);
@@ -94,7 +95,8 @@ export default function DiscomfortScreen() {
     };
 
     const spots = zone ? REGION_SPOTS[zone.region] : [];
-    const mapWidth = Math.min(width - 2 * spacing.l, 240);
+    // As large as fits, keeping the whole figure and the front/back switch on one screen.
+    const mapWidth = Math.min(width - 2 * spacing.l, 320, ((height - 280) * BODY_MAP_RATIO));
 
     return (
         <ScrollView style={styles.container} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
@@ -172,6 +174,7 @@ export default function DiscomfortScreen() {
                             <Text style={styles.optionHint}>{t(`discomfort.intensity.${level}.hint`)}</Text>
                         </Pressable>
                     ))}
+                    {intensity === 'severe' && <RedFlags />}
 
                     <Text style={styles.section}>{t('discomfort.eased')}</Text>
                     <View style={styles.row}>

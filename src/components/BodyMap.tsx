@@ -1,5 +1,5 @@
 import React from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Insets, Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle, Rect } from 'react-native-svg';
 import { useT } from '../i18n/useT';
 import { colors, typography } from '../theme/theme';
@@ -11,6 +11,8 @@ export type BodyView = 'front' | 'back';
 /** Drawn in a 200 × 370 box. */
 const VIEW_WIDTH = 200;
 const VIEW_HEIGHT = 370;
+/** Width over height of the figure. */
+export const BODY_MAP_RATIO = VIEW_WIDTH / VIEW_HEIGHT;
 
 /** Which half of the screen a part is on. Facing you, a person's right is on your left. */
 type ScreenHalf = 'left' | 'right';
@@ -49,6 +51,16 @@ const LIMBS: Part[] = [
     ...pair((x, half) => rect('lowerLeg', x, 262, 19, 70, half), 78, 19),
     ...pair((x, half) => rect('ankleFoot', x, 336, 23, 22, half), 74, 23),
 ];
+
+/**
+ * Extra touch area, in points, for the small regions. Only towards parts that
+ * cannot be tapped (the arms, the head), so it never takes a tap from a neighbour.
+ */
+const HIT_SLOP: Partial<Record<BodyRegion, Insets>> = {
+    neck: { top: 8, left: 8, right: 8 },
+    elbow: { top: 8, bottom: 8, left: 8, right: 8 },
+    wristHand: { top: 8, bottom: 8, left: 8, right: 8 },
+};
 
 const PARTS: Record<BodyView, Part[]> = {
     front: [
@@ -132,6 +144,7 @@ export const BodyMap = ({ view, selected, onSelect, width }: BodyMapProps) => {
                     <Pressable
                         key={index}
                         onPress={() => onSelect(region, side)}
+                        hitSlop={HIT_SLOP[region]}
                         style={[
                             styles.hit,
                             { left: part.x * scale, top: part.y * scale, width: part.w * scale, height: part.h * scale },

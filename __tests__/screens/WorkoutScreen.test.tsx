@@ -281,3 +281,92 @@ describe('WorkoutScreen: discomfort', () => {
         expect(saved().followUps).toEqual([{ reportId: 'old1', nextMorning: 'worse' }]);
     });
 });
+
+describe('WorkoutScreen: what discomfort changes', () => {
+    const daysAgo = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString();
+    const kneeReport = (fields: Record<string, unknown>) => ({
+        id: 'old1', sessionId: 's1', date: daysAgo(3), kind: 'exercise', exerciseName: 'Barbell Squat',
+        region: 'knee', side: 'right', ...fields,
+    });
+
+    beforeEach(() => {
+        mockSaveWorkout.mockClear();
+        useTimerStore.setState({ isRunning: true, startedAtMs: Date.now() - 10 * 60_000, accumulatedMs: 0, warmupMs: 600_000 });
+        mockRecentPerformance.mockImplementation(() => Promise.resolve({
+            'Barbell Squat': [{ date: daysAgo(3), sets: [{ weight: 100, reps: 8 }, { weight: 100, reps: 8 }] }],
+            'Bench Press': [{ date: daysAgo(3), sets: [{ weight: 60, reps: 8 }, { weight: 60, reps: 8 }] }],
+        }));
+        mockLoggedExercises.mockImplementation(() => Promise.resolve([
+            { exerciseName: 'Barbell Squat', date: daysAgo(3) },
+            { exerciseName: 'Bench Press', date: daysAgo(3) },
+        ]));
+        useWorkoutDraftStore.getState().setDraft({
+            title: 'Full body',
+            week: '2',
+            dayId: 'd1',
+            dayName: 'Day A',
+            mesocycleId: 'm1',
+            exercises: [exercise('l1', 'Barbell Squat'), exercise('p1', 'Bench Press')],
+        });
+    });
+
+    afterEach(() => {
+        mockRecentPerformance.mockImplementation(() => Promise.resolve({}));
+        mockLoggedExercises.mockImplementation(() => Promise.resolve([]));
+        mockDiscomfortSince.mockImplementation(() => Promise.resolve([]));
+    });
+
+    it('takes 20 % off where it hurt a lot, and leaves the rest alone', async () => {
+        mockDiscomfortSince.mockImplementation(() => Promise.resolve([kneeReport({ intensity: 'severe' })]));
+        const { getByTestId, getAllByPlaceholderText, queryByTestId } = await renderScreen();
+
+        expect(getByTestId('advice-l1').props.children).toBe(
+            "Right knee: it hurt a lot last time. Today 20% less load (already filled in), or your usual load with one set fewer. No increases until it's fine 2 sessions in a row."
+        );
+        expect(getAllByPlaceholderText('80')).toHaveLength(2);
+        // The bench press does not load the knee: last time's numbers, and its usual advice.
+        expect(getAllByPlaceholderText('60')).toHaveLength(2);
+        expect(queryByTestId('advice-p1')).toBeNull();
+    });
+
+    it("lowers today's numbers when this morning's answer says it was not fine", async () => {
+        mockDiscomfortSince.mockImplementation(() => Promise.resolve([kneeReport({ intensity: 'mild' })]));
+        const { getByTestId, queryByTestId } = await renderScreen();
+        expect(queryByTestId('advice-l1')).toBeNull();
+
+        fireEvent.press(getByTestId('follow-up-old1-same'));
+        expect(getByTestId('advice-l1').props.children).toMatch(/^Right knee: it wasn't back to normal the next morning\. Today 20% less/);
+    });
+
+    it('holds the weight after moderate discomfort, instead of advising more', async () => {
+        mockDiscomfortSince.mockImplementation(() => Promise.resolve([kneeReport({ intensity: 'moderate', nextMorning: 'fine' })]));
+        const { getByTestId, getAllByPlaceholderText } = await renderScreen();
+
+        expect(getByTestId('advice-l1').props.children).toBe('Right knee: moderate discomfort last time. Today, no more weight than last time.');
+        expect(getAllByPlaceholderText('100')).toHaveLength(2);
+    });
+
+    it('suggests stopping an exercise that hurts a lot today, and marks it as not done on request', async () => {
+        useWorkoutDraftStore.getState().saveDiscomfort({
+            id: 'r1', kind: 'exercise', exerciseKey: 'l1', exerciseName: 'Barbell Squat', region: 'knee', side: 'left', intensity: 'severe',
+        });
+        const { getByTestId, getByText } = await renderScreen();
+
+        expect(getByText('Strong discomfort: better not to go on with this exercise today.')).toBeTruthy();
+        fireEvent.press(getByTestId('stop-skip-l1'));
+        expect(useWorkoutDraftStore.getState().draft!.exercises[0].skipReason).toBe('unwell');
+    });
+
+    it('suggests a physiotherapist when a zone is still there after two weeks of less load', async () => {
+        mockDiscomfortSince.mockImplementation(() => Promise.resolve([
+            kneeReport({ id: 'a', sessionId: 's0', date: daysAgo(18), intensity: 'severe', nextMorning: 'worse' }),
+            kneeReport({ id: 'b', sessionId: 's1', date: daysAgo(3), intensity: 'mild', nextMorning: 'fine' }),
+        ]));
+        const { getByText, getByTestId } = await renderScreen();
+
+        expect(getByTestId('physio-card')).toBeTruthy();
+        expect(getByText('Right knee: still there after 2 weeks with less load.')).toBeTruthy();
+        fireEvent.press(getByText('Warning signs'));
+        expect(getByTestId('red-flags')).toBeTruthy();
+    });
+});

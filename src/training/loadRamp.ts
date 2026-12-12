@@ -68,16 +68,17 @@ export interface LoggedExercise {
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** Calendar days from one moment to a later one, in local time. */
-function daysBetween(earlier: Date, later: Date): number {
+export function daysBetween(earlier: Date, later: Date): number {
     const start = new Date(earlier.getFullYear(), earlier.getMonth(), earlier.getDate());
     const end = new Date(later.getFullYear(), later.getMonth(), later.getDate());
     return Math.round((end.getTime() - start.getTime()) / DAY_MS);
 }
 
-/** Whether two catalog exercises are the same movement: same pattern and same prime mover. */
+/** Whether two catalog exercises are the same movement: same pattern and plane, and same prime mover. */
 export function isVariantOf(exercise: Exercise, other: Exercise): boolean {
     return exercise.id !== other.id
         && exercise.pattern === other.pattern
+        && exercise.plane === other.plane
         && exercise.primaryMuscles[0] === other.primaryMuscles[0];
 }
 
@@ -143,11 +144,18 @@ function roundToLoadable(kg: number, units: Units, direction: 'down' | 'up'): nu
  * bodyweight one drops any extra load first, else does fewer reps.
  */
 export function getRampSet(ramp: ReturnRamp, setIndex: number, load: LoadKind, units: Units): PerformedSet | null {
-    const sets = ramp.reference.sets;
+    return scaleSet(ramp.reference, setIndex, ramp.fraction, load, units);
+}
+
+/**
+ * One set of `reference` (or its last set, for an extra one) at a share of its
+ * load, rounded to what a gym can load. See getRampSet.
+ */
+export function scaleSet(reference: LastPerformance, setIndex: number, fraction: number, load: LoadKind, units: Units): PerformedSet | null {
+    const sets = reference.sets;
     const before = sets[setIndex] ?? sets[sets.length - 1];
     if (!before) return null;
 
-    const { fraction } = ramp;
     if (fraction >= 1) return before;
     switch (load) {
         case 'weight':

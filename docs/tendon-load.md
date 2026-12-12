@@ -10,8 +10,14 @@ balance training).
 Labels: **[E]** Evidence: the number comes from, or is directly supported by, a
 study. **[D]** Design choice: consistent with the evidence, but no study tested it.
 
-Sections 1 and 2 are implemented in `src/training/loadRamp.ts` and shown on the
-workout screen; the rest is planned (see the roadmap's phases).
+Where the rules live: sections 1 and 2 in `src/training/loadRamp.ts`; sections 3,
+4 and 8 in `src/training/discomfort.ts` and `src/training/discomfortRules.ts`; the
+holds of sections 5 to 7 in `src/training/holds.ts`. All are shown on the workout
+screen. The discomfort history (Profile → Discomfort, `app/discomfort/history.tsx`)
+shows every report by session and, per zone, what the section 3 rules apply today.
+The plan generator places the holds a block chooses (section 6's days and order):
+`planHolds` in `src/services/planningService.ts`, described in
+`docs/planning-consistency.md`.
 
 ## 1. Return after a break
 
@@ -111,7 +117,7 @@ Rule:
 | Never logged (including the one that comes in with a swap) | Planned RIR +2 | Planned RIR +1 | As planned | Lighter first session [E]; step sizes [D] |
 | Last logged 180 days ago or more | Same as never logged | | | [D] |
 | Last logged 14–179 days ago | Section 1 table only | | | [D] |
-| Variant: same pattern and same first primary muscle as an exercise logged in the last 14 days | Planned RIR +1 | As planned | — | Partial transfer [E]; steps [D] |
+| Variant: same pattern (and plane, for Push and Pull) and same first primary muscle as an exercise logged in the last 14 days | Planned RIR +1 | As planned | — | Partial transfer [E]; steps [D] |
 
 - **Correction to the roadmap:** "not done in 8 weeks" is not a repeated-bout window
   (muscle protection lasts months). It matches the tendon detraining window, which
@@ -190,6 +196,29 @@ whose **primary** zone (section 8) is the reported one.
 
 Rehabilitation takes 12 weeks to 6 months (Silbernagel 2007), recovery up to a year
 (Silbernagel & Crossley 2015) [E]: the app's job is to send people early, not to treat.
+
+**How the app applies these rules** (`src/training/discomfortRules.ts`). All [D]:
+
+- A zone's sessions are those that logged an exercise with it as a primary zone, plus
+  those with a report on it. Reports and logged exercises of the last 8 weeks are read.
+- "Pause" is the "freeze" above: last time's numbers, and the advice to add weight or
+  reps is replaced by one naming the zone and the reason. On a deload week the deload
+  advice still shows.
+- The 20 % comes off once per exercise, on its first session after the signal (the
+  numbers in the boxes are already lowered; the advice offers one set fewer instead).
+  After that the pause holds the lowered numbers.
+- The answer about the next morning, given at the start of the following session, and
+  a "worse than last week" morning report change that same session's numbers.
+  Reports made during a session count from the next one, except "severe", which shows
+  a card on that exercise to stop it today, with a button that marks it as not done.
+- Two sessions in a row that load the zone with nothing reported end a pause. If the
+  load was reduced, each exercise comes back in two sessions: 10 % below its weight
+  from before the first signal, then that weight.
+- A physiotherapist is suggested when a zone is still reported 14 days or more after
+  its pause began, or when it was worse (the next morning, or in the morning) twice, at
+  least 7 and at most 21 days apart, the last time in the past 14 days. The card
+  shows the warning signs on request; they also show when "severe" is picked.
+- "Somewhere else" is only saved.
 
 ## 4. Early signs
 
@@ -296,6 +325,53 @@ Rule:
 | Progression, A | When the last hold is RPE 7 or less, add the smallest increment. Optional check every 4 weeks: if the load can be held over 45 s, add weight | | [D] |
 | Progression, B against pins | Nothing to weigh: log effort only | | [D] |
 
+### How the app applies sections 5 to 7
+
+- **Catalog.** Five holds carry a `hold` protocol in `src/data/exercises.ts`:
+  - Isometric knee extension: protocol A, 4 × 20 s, 60 s rest. [E]
+  - Isometric calf raise: protocol B, 5 sets of 4 × 3 s, 3 s apart, 90 s rest. [E]
+    The rest is [D].
+  - Dead hang and farmer carry: 3 sets of 20–40 s. Deadlift top hold: 3 sets of
+    10–20 s. Rest 90–120 s. All of these are [D]: they have no studies, and the
+    app says so under the exercise.
+- **Logging.** A hold's row takes weight and seconds. A set is saved with its
+  contractions in `reps` and the seconds of each in `set_entries.hold_seconds`
+  (migration 0009). The plan needs no seconds of its own: they come from the
+  catalog protocol.
+- **Countdown.** It starts with 3 s to get into position, then buzzes when each
+  hold starts and ends. A fixed hold counts down; a grip hold counts up to the top
+  of its range, with a buzz at the bottom of it. At the end the set is ticked and
+  the rest starts. Stopping early keeps what was held: the seconds of a single
+  hold, or the whole contractions of protocol B. [D]
+- **Progression.** A fixed hold keeps its seconds, and the screen compares the
+  heaviest weight today with last time: "+2.5 kg" or "+0 kg". A grip hold adds
+  seconds until every set reaches the top of its range, then adds weight and starts
+  again from the bottom (double progression, as with reps). [D]
+- **First sessions and breaks.** A hold never done before follows section 2. Its
+  extra reps in reserve become points of RPE below the effort shown (RPE = 10 −
+  RIR). A return after a break lowers the weight and keeps the seconds. A
+  bodyweight hold with no extra load is held for less time instead. [D]
+- **In the plan.** A block gets holds through its exercise selection. The
+  "Tendon holds" switch adds the knee and calf holds, and the exercise list offers
+  all five. The generator puts them on the leg days, after the main lifts and
+  before the accessories, on at most 4 days a week. With 5 or more sessions on
+  Full Body they go on every other session. The create screen says how many days
+  that comes to, and that the studies held on 4 (fewer is untested). [D]
+- **Grip holds go on the leg days too.** Their hinge is the main lift that loads
+  the grip, and pulling days already put a lot of load on the elbow. They go one a
+  day, in turns. [D]
+- **Length.** One block lasts 5 to 9 weeks with its deload; the 12 weeks or more of
+  the studies need the switch on in the next blocks too, and the hint says so. [D]
+- **Swaps.** A hold can also come in by swapping an exercise for one of the same
+  muscle, for example a leg extension for the isometric knee extension, in the
+  week view or during the workout. It then brings its own sets (halved on a
+  deload) and its own rest. A planned hold can be swapped out the same way.
+- **Elsewhere.** Holds are left out of the estimated 1RM and of weekly tonnage.
+- **Not in the app: Copenhagen adduction.** It has evidence for preventing groin
+  problems (section 5, class b). The sets and reps of Harøy 2019 could not be
+  checked in the full text, and it is counted in reps, so it would need a slot of
+  its own. Left for later.
+
 ## 8. Body zones and pattern → zone map
 
 **Base:** the 9 regions of the Nordic Musculoskeletal Questionnaire (Kuorinka 1987):
@@ -321,8 +397,8 @@ optionally a **spot** (saved for the history and for the "one exact spot" sign).
 | Ankle/foot | L/R | Achilles B; heel and sole; front of ankle F |
 | Other | — | Free text; saved only |
 
-**Default zones by pattern**, from the catalog's `pattern` and `primaryMuscles`
-(each exercise may override them with its own `zones`). [D]
+**Zones by pattern.** Each catalog exercise lists its own primary and secondary
+zones (`zones` in `src/data/exercises.ts`), set from this table and checked by a test. [D]
 
 | Pattern | Primary zones | Secondary zones |
 | --- | --- | --- |
@@ -339,12 +415,14 @@ optionally a **spot** (saved for the history and for the "one exact spot" sign).
 | Isolation | By first primary muscle: Quadriceps → knee; Hamstrings → hip/thigh (back, sit bone) and knee (back); Calves → lower leg and ankle/foot (Achilles); Glutes, Hip Flexors → hip/thigh; Biceps, Brachialis → elbow (front) and shoulder (front); Triceps → elbow (back); Front, Side, Rear Delts, Rotator Cuff → shoulder; Chest → chest and shoulder (front); Lats → shoulder and upper back; Upper Back, Traps → upper back and neck; Forearms → elbow and wrist/hand; Abs, Obliques, Core, Lower Back → lower back | Wrist/hand if held |
 | Cardio | Running, stairs: knee, lower leg, ankle/foot. Bike: knee. Row, ski: lower back, upper back | — |
 
-- The catalog does not tell horizontal from vertical: use the first primary muscle
-  (Shoulders or Front Delts first → vertical). [D]
+- Push and Pull exercises carry `plane` (horizontal or vertical) in the catalog,
+  since the first primary muscle cannot tell a row from a pull-up (both start with
+  the lats). The variant rule of section 2 uses it too. [D]
 - **Freeze** applies when the reported region is **primary** for the exercise. A
   **secondary** region (for example a wrist during back squats) shows a hint (grip,
   bar position) and freezes only that exercise if the report was made on it. [D]
-- Unilateral exercises freeze only the reported side; bilateral ones freeze. [D]
+- Unilateral exercises would freeze only the reported side; bilateral ones freeze. [D]
+  Not implemented: sets are not logged per side, so a pause covers both.
 
 ## Sources
 

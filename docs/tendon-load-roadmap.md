@@ -75,8 +75,8 @@ hace. Esto incluye el que entra con un cambio (*swap*).
 - 2.ª sesión: RIR +1.
 - 3.ª sesión: lo planificado.
 
-Una **variante** (mismo patrón y mismo músculo principal que un ejercicio hecho en
-los últimos 14 días) solo necesita RIR +1 en la primera sesión.
+Una **variante** (mismo patrón, mismo plano en empujes y tracciones, y mismo músculo
+principal que un ejercicio hecho en los últimos 14 días) solo necesita RIR +1 en la primera sesión.
 
 Además está el efecto de la serie repetida (*repeated bout effect*): la primera vez que
 se hace un ejercicio produce más daño muscular, y una primera sesión más suave protege
@@ -127,12 +127,19 @@ Son fáciles de reconocer:
 **Cómo recogerlas** (con botones y una nota opcional, con un «Saltar» siempre visible):
 
 - **Al empezar la sesión:** «¿Rigidez o dolor esta mañana?» y «¿Dolor en un punto
-  concreto, no como agujetas?». Si la respuesta es sí, se elige la zona.
+  concreto, no como agujetas?». Si la respuesta es sí, se elige la zona en la figura.
+  Solo se pregunta si se apuntó alguna molestia en los últimos 14 días, para no añadir
+  pasos a quien no tiene nada (`docs/tendon-load.md`, sección 8). Una molestia nueva se
+  apunta desde el ejercicio.
 - **Durante la sesión:** la molestia por ejercicio de la sección 4, con «¿Se fue al
   calentar?».
-- **En la sesión siguiente:** si la última vez se apuntó una molestia, «¿Cómo quedó la
-  molestia de la rodilla después? Mejor, igual o peor al enfriar o al día siguiente».
-  Así se completa la señal 3, que ocurre en momentos distintos.
+- **En la sesión siguiente:** si la última vez se apuntó una molestia, «Rodilla
+  derecha, la última vez: ¿estaba bien a la mañana siguiente?», con «Sí», «No, igual» o
+  «No, peor». Se pregunta una vez por zona, aunque molestara en varios ejercicios. Así
+  se completa la señal 3, que ocurre en momentos distintos.
+
+Las molestias y las respuestas se guardan con la sesión, como los ejercicios omitidos:
+si se descarta el entrenamiento, se pierden.
 
 ## 6. ¿Solo guardar los datos o un algoritmo?
 
@@ -158,8 +165,19 @@ Son fáciles de reconocer:
      puede ser una rotura.
    - **La zona está bien 2 sesiones seguidas:** se vuelve a progresar con la rampa
      corta de la sección 1 (−10 % y después el peso anterior).
-3. **Un historial visible** (y una exportación más adelante) para analizarlo a
-   posteriori.
+3. **Un historial visible** para analizarlo a posteriori (hecho): Perfil → Molestias, y
+   desde el aviso del fisioterapeuta en el entreno. Muestra:
+   - **Ahora:** lo que las reglas están aplicando en cada zona (pausa, sin subir esta
+     vez o vuelta al peso de antes) y el aviso del fisioterapeuta si lo hay.
+   - **La figura** de delante y de detrás con las zonas apuntadas: más intensas las de
+     las últimas 8 semanas (la ventana de las reglas), más tenues las anteriores. Al
+     tocar una zona, en la figura o en la lista, se ven solo sus registros y un resumen
+     (cuántas veces, entre qué fechas y la peor intensidad).
+   - **Cada registro por sesión**, de lo más reciente a lo más antiguo: zona y punto, en
+     qué ejercicio o pregunta, intensidad, si se fue al calentar, cómo estaba a la
+     mañana siguiente y la nota.
+
+   Falta la exportación, que queda para más adelante.
 
 Para que la regla sepa qué ejercicios cargan una zona, cada ejercicio del catálogo
 lleva las zonas que carga (por ejemplo: sentadilla, rodilla y cadera; peso muerto,
@@ -170,11 +188,14 @@ espalda baja, cadera y agarre). Si la zona apuntada es «otra», solo se guarda 
 Hoy `planned_set_schemes.target_reps` es un texto como «8-12» y `set_entries` solo
 guarda peso, repeticiones y RPE. No hay duración por serie. Hace falta:
 
-- **En el catálogo:** `measure: 'reps' | 'time'` en cada ejercicio.
-- **Una migración nueva:**
-  - `planned_set_schemes.target_seconds`
+- **En el catálogo:** cada sostén lleva su protocolo (`hold`), en lugar de un campo
+  `measure: 'reps' | 'time'`: series, contracciones, segundos, pausa, descanso y
+  cómo elegir la carga. Un ejercicio sin `hold` se cuenta en repeticiones.
+- **Una migración nueva (la 0009):**
   - `set_entries.hold_seconds`: los segundos de cada contracción. `reps` pasa a ser el
-    número de contracciones: 1 en «4 × 20 s», y 4–5 en las contracciones de 3 s.
+    número de contracciones: 1 en «4 × 20 s», y 4 en las contracciones de 3 s.
+  - `planned_set_schemes.target_seconds` no hizo falta: los segundos salen del
+    protocolo del catálogo. En la fase 6 tampoco hizo falta.
 - **Una cuenta atrás de la serie en la sesión activa**, aprovechando los temporizadores
   que ya existen.
 - **Una progresión con el tiempo fijo que sube el peso.** No hace falta un campo
@@ -197,6 +218,16 @@ guarda peso, repeticiones y RPE. No hay duración por serie. Hace falta:
 
 En el agarre se progresa primero en tiempo y luego en carga, y no se suma mucho trabajo
 de golpe encima de mucho volumen de tracción, porque el punto débil es el codo.
+
+Hecho en la fase 5: los cinco están en el catálogo. Los de agarre llevan 3 series de
+20–40 s (10–20 s el sostén arriba en el peso muerto), una decisión de diseño, y la app
+los marca como extrapolados. Desde la fase 6 entran en el plan (sección 9), y
+también cambiando un ejercicio del mismo músculo, por ejemplo la extensión de
+cuádriceps por la isométrica.
+El ejercicio de aductores de Copenhague tiene evidencia (prevención de lesiones de
+ingle), pero se cuenta en repeticiones y ningún hueco del plan lo usaría. En la fase 6
+se aplazó otra vez: no se pudieron comprobar las series y repeticiones de Harøy 2019
+en el texto completo.
 
 **Candidatos para la fase 1** (se añaden solo si la evidencia lo respalda):
 sentadilla española y sentadilla isométrica contra la pared (rotuliano; estudiadas sobre
@@ -221,6 +252,23 @@ rehabilitación).
   (Rio et al. 2015), y no es lo que buscamos. Los estudios hacían los sostenes solos,
   así que el orden se confirma en la fase 1.
 
+Hecho en la fase 6, sin migración (los sostenes van en la selección de ejercicios del
+bloque):
+
+- Al crear un bloque, el interruptor «Sostenes para tendones» añade los de rodilla y
+  gemelo. La lista de ejercicios ofrece los cinco, con un filtro «Sostenes».
+- Van en los días de pierna, después de los ejercicios principales y antes de los
+  accesorios, como mucho 4 días por semana. En cuerpo completo con 5 sesiones o más,
+  en una sí y en otra no. La pantalla dice cuántos días salen y que en los estudios
+  eran 4.
+- Los de agarre también van en los días de pierna, después del peso muerto, uno por
+  día y por turnos. Así no se suman al volumen de tracción, que ya carga el codo
+  (sección 8).
+- La descarga deja la mitad de las series, y el aumento de volumen no les suma
+  ninguna.
+- Las 12 semanas o más se consiguen dejando el interruptor encendido en los bloques
+  siguientes; el texto de ayuda lo dice.
+
 ## Fuera de la app
 
 - Calcular la capacidad del tendón.
@@ -233,13 +281,13 @@ Primero lo que protege lo que el usuario ya hace, y después los ejercicios nuev
 
 | Fase | Qué | Migración |
 | --- | --- | --- |
-| 0 | Commitear el trabajo pendiente (ejercicios omitidos, anillo de sesión, temporizadores) | Ya existe la 0007 |
+| 0 | ✅ Commitear el trabajo pendiente (ejercicios omitidos, anillo de sesión, temporizadores) | Ya existe la 0007 |
 | 1 | ✅ Investigación: las reglas finales en `docs/tendon-load.md` | — |
 | 2 | ✅ Vuelta tras un parón y ejercicios nuevos (secciones 1 y 2) | No |
-| 3 | Recoger las molestias y las señales tempranas (secciones 4 y 5) | Sí |
-| 4 | Reglas sobre esas señales (sección 6) | No |
-| 5 | Series por tiempo y ejercicios nuevos (secciones 7 y 8) | Sí |
-| 6 | Plantilla de bloque en el generador (sección 9) y `docs/planning-consistency.md` | Quizá |
+| 3 | ✅ Recoger las molestias y las señales tempranas (secciones 4 y 5) | Sí |
+| 4 | ✅ Zonas explícitas en el catálogo (`zones` en cada ejercicio, y `plane` horizontal o vertical en empujes y tracciones, que también corrige las variantes) y reglas sobre esas señales (sección 6) | No |
+| 5 | ✅ Series por tiempo y ejercicios nuevos (secciones 7 y 8) | Sí, la 0009 |
+| 6 | ✅ Plantilla de bloque en el generador (sección 9) y `docs/planning-consistency.md` | No |
 
 Cada fase va en su propio commit o PR, con los textos en `en.ts` y `es.ts`, los tests
 (`npm test` y `npm run test:ui`) y una prueba en el móvil.

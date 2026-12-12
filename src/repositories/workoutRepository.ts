@@ -1,6 +1,16 @@
 import { and, desc, eq, gte, inArray, sql } from 'drizzle-orm';
 import { db } from '../db/client';
-import { setEntries, skippedExercises, workoutDayStatus, workoutSessions } from '../db/schema';
+import { discomfortReports, setEntries, skippedExercises, workoutDayStatus, workoutSessions } from '../db/schema';
+import {
+    BodyRegion,
+    BodySide,
+    DiscomfortIntensity,
+    DiscomfortKind,
+    DiscomfortReport,
+    DiscomfortTrend,
+    NextMorning,
+    SavedDiscomfortReport,
+} from '../training/discomfort';
 import { LastPerformance, pickRecentPerformances } from '../training/lastPerformance';
 import { LoggedExercise } from '../training/loadRamp';
 import { SkipReason } from '../training/sessionSummary';
@@ -21,9 +31,12 @@ export interface SetEntryData {
     exerciseName: string;
     setOrder: number;
     weight: number;
+    /** Reps, or the contractions of a hold. */
     reps: number;
     rpe?: number;
     isWarmup: boolean;
+    /** Only on holds: the seconds of each contraction. */
+    holdSeconds?: number;
 }
 
 export interface SkippedExerciseData {
@@ -36,25 +49,58 @@ export interface TrainingLogEntry {
     exerciseName: string;
     weight: number;
     reps: number;
+    /** Seconds of each contraction on a hold; null for a set of reps. */
+    holdSeconds: number | null;
     /** ISO timestamp of the session the set belongs to. */
     date: string;
 }
 
+/** How a report from an earlier session was the next morning, answered at the start of this one. */
+export interface DiscomfortFollowUpData {
+    reportId: string;
+    nextMorning: NextMorning;
+}
+
 const isWorkingSet = sql`coalesce(${setEntries.isWarmup}, 0) = 0`;
+
+/** SQLite gives null for an empty column; reports use undefined. */
+const orUndefined = <T>(value: T | null): T | undefined => value ?? undefined;
+
+/** A row of `discomfort_reports` with the date of its session. */
+function toSavedReport({ report, date }: { report: typeof discomfortReports.$inferSelect; date: string }): SavedDiscomfortReport {
+    return {
+        id: report.id,
+        sessionId: report.workoutSessionId,
+        date,
+        kind: report.kind as DiscomfortKind,
+        exerciseName: orUndefined(report.exerciseName),
+        region: report.region as BodyRegion,
+        side: orUndefined(report.side) as BodySide | undefined,
+        spot: orUndefined(report.spot),
+        intensity: orUndefined(report.intensity) as DiscomfortIntensity | undefined,
+        easedWithWarmup: orUndefined(report.easedWithWarmup),
+        trend: orUndefined(report.trend) as DiscomfortTrend | undefined,
+        nextMorning: orUndefined(report.nextMorning) as NextMorning | undefined,
+        note: orUndefined(report.note),
+    };
+}
 
 export const workoutRepository = {
     /**
      * Stores a finished workout — the session, its sets, the exercises marked as
-     * not done and the progress of the planned day — in one transaction, so a
-     * failure leaves nothing behind.
+     * not done, the discomfort reported, the answers about earlier reports and
+     * the progress of the planned day — in one transaction, so a failure leaves
+     * nothing behind.
      */
     saveWorkout: async (workout: {
         session: WorkoutSessionData;
         sets: SetEntryData[];
         skipped?: SkippedExerciseData[];
+        discomfort?: DiscomfortReport[];
+        followUps?: DiscomfortFollowUpData[];
         dayStatus?: WorkoutDayStatusData;
     }) => {
-        const { session, sets, skipped = [], dayStatus } = workout;
+        const { session, sets, skipped = [], discomfort = [], followUps = [], dayStatus } = workout;
 
         db.transaction((tx) => {
             tx.insert(workoutSessions).values({
@@ -77,6 +123,7 @@ export const workoutRepository = {
                     reps: set.reps,
                     rpe: set.rpe,
                     isWarmup: set.isWarmup,
+                    holdSeconds: set.holdSeconds,
                 }))).run();
             }
 
@@ -87,6 +134,29 @@ export const workoutRepository = {
                     exerciseName: item.exerciseName,
                     reason: item.reason,
                 }))).run();
+            }
+
+            if (discomfort.length > 0) {
+                tx.insert(discomfortReports).values(discomfort.map((report) => ({
+                    id: report.id,
+                    workoutSessionId: session.id,
+                    kind: report.kind,
+                    exerciseName: report.exerciseName,
+                    region: report.region,
+                    side: report.side,
+                    spot: report.spot,
+                    intensity: report.intensity,
+                    easedWithWarmup: report.easedWithWarmup,
+                    trend: report.trend,
+                    note: report.note,
+                }))).run();
+            }
+
+            for (const followUp of followUps) {
+                tx.update(discomfortReports)
+                    .set({ nextMorning: followUp.nextMorning })
+                    .where(eq(discomfortReports.id, followUp.reportId))
+                    .run();
             }
 
             if (!dayStatus) return;
@@ -124,6 +194,7 @@ export const workoutRepository = {
                 exerciseName: setEntries.exerciseName,
                 weight: setEntries.weight,
                 reps: setEntries.reps,
+                holdSeconds: setEntries.holdSeconds,
                 date: workoutSessions.date,
             })
             .from(setEntries)
@@ -144,12 +215,34 @@ export const workoutRepository = {
                 setOrder: setEntries.setOrder,
                 weight: setEntries.weight,
                 reps: setEntries.reps,
+                holdSeconds: setEntries.holdSeconds,
             })
             .from(setEntries)
             .innerJoin(workoutSessions, eq(setEntries.workoutSessionId, workoutSessions.id))
             .where(and(inArray(setEntries.exerciseName, exerciseNames), isWorkingSet));
 
         return pickRecentPerformances(rows, sessions);
+    },
+
+    /** The discomfort reported in sessions on or after `since` (an ISO timestamp), newest first. */
+    getDiscomfortSince: async (since: string): Promise<SavedDiscomfortReport[]> => {
+        const rows = await db
+            .select({ report: discomfortReports, date: workoutSessions.date })
+            .from(discomfortReports)
+            .innerJoin(workoutSessions, eq(discomfortReports.workoutSessionId, workoutSessions.id))
+            .where(gte(workoutSessions.date, since))
+            .orderBy(desc(workoutSessions.date));
+        return rows.map(toSavedReport);
+    },
+
+    /** Every discomfort report ever saved, newest session first. */
+    getDiscomfortHistory: async (): Promise<SavedDiscomfortReport[]> => {
+        const rows = await db
+            .select({ report: discomfortReports, date: workoutSessions.date })
+            .from(discomfortReports)
+            .innerJoin(workoutSessions, eq(discomfortReports.workoutSessionId, workoutSessions.id))
+            .orderBy(desc(workoutSessions.date));
+        return rows.map(toSavedReport);
     },
 
     /** Every exercise with working sets in a session on or after `since` (an ISO timestamp), once per session. */

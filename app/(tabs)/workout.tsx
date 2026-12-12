@@ -20,7 +20,10 @@ import {
 import { AppScreen } from '../../src/components/AppScreen';
 import { Button } from '../../src/components/common/Button';
 import { Card } from '../../src/components/common/Card';
+import { DiscomfortCheckIn } from '../../src/components/DiscomfortCheckIn';
+import { PhysioCard } from '../../src/components/PhysioCard';
 import { ExerciseOptionsSheet } from '../../src/components/ExerciseOptionsSheet';
+import { HoldRun, HoldTimer } from '../../src/components/HoldTimer';
 import { RestTimer } from '../../src/components/RestTimer';
 import { SessionRing } from '../../src/components/SessionRing';
 import { Exercise, exercises as allExercises } from '../../src/data/exercises';
@@ -31,9 +34,31 @@ import { useTimerStore } from '../../src/store/timerStore';
 import { useUserStore } from '../../src/store/userStore';
 import { DraftExercise, SetLog, useWorkoutDraftStore } from '../../src/store/workoutDraftStore';
 import { localizeDayName, localizeExerciseName, localizePrescription, localizeTerm } from '../../src/i18n/content';
+import { describeAdvice, describeZone } from '../../src/i18n/discomfort';
 import { useT } from '../../src/i18n/useT';
 import { borderRadius, colors, spacing, typography } from '../../src/theme/theme';
 import { formatBodyweightLoad, getLoadKind, isBodyweightExercise } from '../../src/training/bodyweight';
+import { getCheckIn, SavedDiscomfortReport } from '../../src/training/discomfort';
+import {
+    DISCOMFORT_HISTORY_SESSIONS,
+    DISCOMFORT_LOOKBACK_DAYS,
+    DiscomfortAdvice,
+    DiscomfortContext,
+    getDiscomfortAdvice,
+    getPhysioAdvice,
+} from '../../src/training/discomfortRules';
+import {
+    compareHolds,
+    describeHoldComparison,
+    describeHoldEffort,
+    describeHoldPrescription,
+    formatHoldSet,
+    formatHoldTarget,
+    getHoldHint,
+    getNewHoldHint,
+    holdSets,
+    suggestHoldSeconds,
+} from '../../src/training/holds';
 import { LastPerformance, PerformedSet } from '../../src/training/lastPerformance';
 import {
     getLoadRamp,
@@ -43,6 +68,7 @@ import {
     LoadRamp,
     LoggedExercise,
     RAMP_HISTORY_SESSIONS,
+    scaleSet,
     VARIANT_LOOKBACK_DAYS,
 } from '../../src/training/loadRamp';
 import { getProgressionHint } from '../../src/training/progression';
@@ -53,10 +79,12 @@ import { createId } from '../../src/utils/id';
 import { parseDecimal, parseWholeNumber } from '../../src/utils/number';
 import { displayToKg, formatWeight, weightUnit } from '../../src/utils/units';
 
-/** A set as it will be stored: weight in kilograms, whole reps. */
+/** A set as it will be stored: weight in kilograms, whole reps (contractions on a hold). */
 interface ParsedSet {
     weightKg: number;
     reps: number;
+    /** Only on holds: whole seconds of each contraction. */
+    holdSeconds?: number;
 }
 
 const catalog = new Map(allExercises.map((exercise) => [exercise.id, exercise]));
@@ -83,9 +111,14 @@ export default function WorkoutScreen() {
     const startRest = useWorkoutDraftStore((state) => state.startRest);
     const clearDraft = useWorkoutDraftStore((state) => state.clearDraft);
     const rest = useWorkoutDraftStore((state) => state.rest);
+    const clearRest = useWorkoutDraftStore((state) => state.clearRest);
     const swapExercise = useWorkoutDraftStore((state) => state.swapExercise);
     const skipExercise = useWorkoutDraftStore((state) => state.skipExercise);
     const unskipExercise = useWorkoutDraftStore((state) => state.unskipExercise);
+    const discomfort = useWorkoutDraftStore((state) => state.discomfort);
+    const checkIn = useWorkoutDraftStore((state) => state.checkIn);
+    const answerCheckIn = useWorkoutDraftStore((state) => state.answerCheckIn);
+    const answerFollowUp = useWorkoutDraftStore((state) => state.answerFollowUp);
     const warmupEnded = useTimerStore((state) => state.warmupMs !== null);
     const units = useUserStore((state) => state.profile.units);
     const { t, tp, language } = useT();
@@ -107,6 +140,10 @@ export default function WorkoutScreen() {
     /** Key of the exercise whose options sheet is open. */
     const [optionsKey, setOptionsKey] = useState<string | null>(null);
     const [ringVisible, setRingVisible] = useState(true);
+    /** The timed set being held, if any. */
+    const [holdRun, setHoldRun] = useState<(HoldRun & { exerciseKey: string; index: number }) | null>(null);
+    /** Discomfort reported lately, for the check-in and the rules; null until loaded. */
+    const [recentDiscomfort, setRecentDiscomfort] = useState<SavedDiscomfortReport[] | null>(null);
     const ringBounds = useRef({ y: 0, height: 0 });
     const scrollRef = useRef<ScrollView>(null);
 
@@ -122,6 +159,26 @@ export default function WorkoutScreen() {
         setRingVisible(true);
     }, [workoutId]);
 
+    // Discomfort reported lately: whether the session starts with a few questions, and what it changes today.
+    useEffect(() => {
+        if (workoutId === null) {
+            setRecentDiscomfort(null);
+            return;
+        }
+
+        let cancelled = false;
+        const since = new Date(Date.now() - DISCOMFORT_LOOKBACK_DAYS * 24 * 60 * 60 * 1000).toISOString();
+        workoutRepository.getDiscomfortSince(since)
+            .then((reports) => {
+                if (!cancelled) setRecentDiscomfort(reports);
+            })
+            .catch((e) => console.error('Failed to load recent discomfort', e));
+
+        return () => {
+            cancelled = true;
+        };
+    }, [workoutId]);
+
     // What was lifted in the last sessions: the latest for the "Previous" column and
     // one-tap repeats, the ones before it to tell a return from a break or a new exercise.
     const exerciseNames = draft ? draft.exercises.map((exercise) => exercise.name).join('\n') : null;
@@ -132,9 +189,13 @@ export default function WorkoutScreen() {
         }
 
         let cancelled = false;
-        const since = new Date(Date.now() - VARIANT_LOOKBACK_DAYS * 24 * 60 * 60 * 1000).toISOString();
+        const lookbackDays = Math.max(VARIANT_LOOKBACK_DAYS, DISCOMFORT_LOOKBACK_DAYS);
+        const since = new Date(Date.now() - lookbackDays * 24 * 60 * 60 * 1000).toISOString();
         Promise.all([
-            workoutRepository.getRecentPerformance(exerciseNames.split('\n'), RAMP_HISTORY_SESSIONS),
+            workoutRepository.getRecentPerformance(
+                exerciseNames.split('\n'),
+                Math.max(RAMP_HISTORY_SESSIONS, DISCOMFORT_HISTORY_SESSIONS)
+            ),
             workoutRepository.getLoggedExercisesSince(since),
         ])
             .then(([byName, log]) => {
@@ -173,14 +234,66 @@ export default function WorkoutScreen() {
     };
 
     /**
-     * The numbers offered for a set: reduced on the way back from a break, none
-     * when an exercise starts over (its old numbers no longer apply), otherwise
-     * last session's.
+     * What reported discomfort means today: saved reports with this session's
+     * answers about the next morning, and what was reported before training.
+     * Reports made during this session count from the next one.
      */
-    const suggestedSet = (exercise: DraftExercise, index: number, ramp = rampOf(exercise)): PerformedSet | undefined => {
-        if (ramp?.kind === 'return') return getRampSet(ramp, index, getLoadKind(exercise.id), units) ?? undefined;
+    const todayKey = new Date().toISOString();
+    const discomfortContext: DiscomfortContext | null = recentDiscomfort && recent?.names === exerciseNames
+        ? {
+            reports: [
+                ...recentDiscomfort.map((report) => {
+                    const nextMorning = checkIn.followUps[report.id];
+                    return nextMorning ? { ...report, nextMorning } : report;
+                }),
+                ...discomfort.filter((report) => report.kind !== 'exercise').map((report) => ({ ...report, date: todayKey })),
+            ],
+            log: recent.log,
+            catalogByName,
+            todayKey,
+        }
+        : null;
+
+    const adviceOf = (exercise: DraftExercise): DiscomfortAdvice | null => {
+        const self = catalog.get(exercise.id);
+        if (!discomfortContext || !self) return null;
+        return getDiscomfortAdvice(self, recent?.byName[exercise.name] ?? [], discomfortContext);
+    };
+
+    /**
+     * The numbers offered for a set. With discomfort: 20 % less, or the way back
+     * after it, or last session's with no increase. Otherwise reduced on the way
+     * back from a break, none when an exercise starts over (its old numbers no
+     * longer apply), or last session's.
+     */
+    const suggestedSet = (
+        exercise: DraftExercise,
+        index: number,
+        ramp = rampOf(exercise),
+        advice = adviceOf(exercise)
+    ): PerformedSet | undefined => {
+        const base = suggestedLoad(exercise, index, ramp, advice);
+        // A hold always asks for all its contractions, and for its own seconds.
+        return exercise.hold && base
+            ? { ...base, reps: exercise.hold.contractions, seconds: suggestHoldSeconds(exercise.hold, base.seconds) }
+            : base;
+    };
+
+    const suggestedLoad = (
+        exercise: DraftExercise,
+        index: number,
+        ramp: LoadRamp | null,
+        advice: DiscomfortAdvice | null
+    ): PerformedSet | undefined => {
+        const load = getLoadKind(exercise.id);
+        const last = lastOf(exercise);
+        if (advice?.kind === 'reduce') return last ? scaleSet(last, index, advice.fraction, load, units) ?? undefined : undefined;
+        if (advice?.kind === 'return') return scaleSet(advice.reference, index, advice.fraction, load, units) ?? undefined;
+        // Paused: never more than last time, but the first session back from a break is still lighter.
+        if (advice && !(ramp?.kind === 'return' && ramp.step === 0)) return last?.sets[index];
+        if (ramp?.kind === 'return') return getRampSet(ramp, index, load, units) ?? undefined;
         if (ramp && ramp.step === 0) return undefined;
-        return lastOf(exercise)?.sets[index];
+        return last?.sets[index];
     };
 
     /**
@@ -192,19 +305,35 @@ export default function WorkoutScreen() {
         const bodyweight = isBodyweightExercise(exercise.id);
         const suggestedWeight = suggested && !(bodyweight && suggested.weight === 0) ? formatWeight(suggested.weight, units) : null;
         const weightText = log.weight.trim() !== '' ? log.weight : suggestedWeight ?? (bodyweight ? '' : '0');
+        if (exercise.hold) {
+            // On a hold the row takes seconds; the contractions are the protocol's unless the timer stopped early.
+            const repsText = log.reps.trim() !== '' ? log.reps : String(exercise.hold.contractions);
+            const secondsText = log.seconds?.trim() ? log.seconds : String(suggested?.seconds ?? exercise.hold.seconds);
+            return { weightText, repsText, secondsText };
+        }
         const repsText = log.reps.trim() !== '' ? log.reps : suggested ? String(suggested.reps) : '';
-        return { weightText, repsText };
+        return { weightText, repsText, secondsText: undefined };
     };
 
-    /** For bodyweight exercises the weight is extra load, and blank means none. */
-    const parseSet = (weightText: string, repsText: string, bodyweight = false): ParsedSet | null => {
+    /**
+     * For bodyweight exercises the weight is extra load, and blank means none.
+     * `secondsText` is given for holds only.
+     */
+    const parseSet = (weightText: string, repsText: string, bodyweight = false, secondsText?: string): ParsedSet | null => {
         const weight = bodyweight && weightText.trim() === '' ? 0 : parseDecimal(weightText);
         const reps = parseWholeNumber(repsText);
         if (weight === null || reps === null) return null;
 
         const weightKg = displayToKg(weight, units);
-        return isValidLoggedSet(weightKg, reps) ? { weightKg, reps } : null;
+        if (!isValidLoggedSet(weightKg, reps)) return null;
+        if (secondsText === undefined) return { weightKg, reps };
+        const holdSeconds = parseWholeNumber(secondsText);
+        return holdSeconds !== null && holdSeconds >= 1 ? { weightKg, reps, holdSeconds } : null;
     };
+
+    /** A row as it would be saved, or null while its numbers are not valid. */
+    const parseLog = (exercise: DraftExercise, log: SetLog): ParsedSet | null =>
+        parseSet(log.weight, log.reps, isBodyweightExercise(exercise.id), exercise.hold ? log.seconds ?? '' : undefined);
 
     const editSet = (exercise: DraftExercise, index: number, patch: Partial<SetLog>) => {
         updateSet(exercise.key, index, patch);
@@ -223,16 +352,58 @@ export default function WorkoutScreen() {
             return;
         }
 
-        const { weightText, repsText } = resolveSet(exercise, index, log);
-        if (!parseSet(weightText, repsText, isBodyweightExercise(exercise.id))) {
+        const { weightText, repsText, secondsText } = resolveSet(exercise, index, log);
+        if (!parseSet(weightText, repsText, isBodyweightExercise(exercise.id), secondsText)) {
             setInvalidSet(`${exercise.key}:${index}`);
             Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error).catch(() => { });
             return;
         }
 
         setInvalidSet(null);
-        updateSet(exercise.key, index, { weight: weightText, reps: repsText, completed: true });
+        updateSet(exercise.key, index, {
+            weight: weightText,
+            reps: repsText,
+            ...(secondsText !== undefined && { seconds: secondsText }),
+            completed: true,
+        });
         Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => { });
+        startRest(exercise.restSeconds);
+    };
+
+    /** Starts the countdown of a hold's set. */
+    const startHold = (exercise: DraftExercise, index: number) => {
+        if (!exercise.hold) return;
+        Keyboard.dismiss();
+        clearRest();
+        setHoldRun({
+            exerciseKey: exercise.key,
+            index,
+            exerciseName: localizeExerciseName(exercise.name, language),
+            set: index + 1,
+            totalSets: (sets[exercise.key] ?? []).length,
+            protocol: exercise.hold,
+            startedAtMs: Date.now(),
+        });
+    };
+
+    /** A held set ends: it is filled in with what was held and ticked, and the rest starts. */
+    const finishHold = (result: { seconds: number; contractions: number }) => {
+        const run = holdRun;
+        setHoldRun(null);
+        const exercise = draft?.exercises.find((item) => item.key === run?.exerciseKey);
+        const log = run ? sets[run.exerciseKey]?.[run.index] : undefined;
+        if (!run || !exercise || !log) return;
+
+        const { weightText } = resolveSet(exercise, run.index, log);
+        const patch = { weight: weightText, reps: String(result.contractions), seconds: String(result.seconds) };
+        if (!parseSet(weightText, patch.reps, isBodyweightExercise(exercise.id), patch.seconds)) {
+            // The weight typed is not a number: keep the seconds, and let it be fixed before ticking.
+            updateSet(exercise.key, run.index, { seconds: patch.seconds });
+            setInvalidSet(`${exercise.key}:${run.index}`);
+            return;
+        }
+        setInvalidSet(null);
+        updateSet(exercise.key, run.index, { ...patch, completed: true });
         startRest(exercise.restSeconds);
     };
 
@@ -262,7 +433,7 @@ export default function WorkoutScreen() {
             for (const [setIndex, log] of (sets[exercise.key] ?? []).entries()) {
                 if (!log.completed) continue;
 
-                const parsed = parseSet(log.weight, log.reps, isBodyweightExercise(exercise.id));
+                const parsed = parseLog(exercise, log);
                 if (!parsed) {
                     setInvalidSet(`${exercise.key}:${setIndex}`);
                     Alert.alert(
@@ -326,6 +497,8 @@ export default function WorkoutScreen() {
         setSaving(true);
         try {
             await workoutRepository.saveWorkout({
+                discomfort: discomfort.map(({ exerciseKey: _key, ...report }) => report),
+                followUps: Object.entries(checkIn.followUps).map(([reportId, nextMorning]) => ({ reportId, nextMorning })),
                 session: {
                     id: sessionId,
                     date: now,
@@ -339,6 +512,7 @@ export default function WorkoutScreen() {
                     setOrder: setIndex,
                     weight: set.weightKg,
                     reps: set.reps,
+                    holdSeconds: set.holdSeconds,
                     isWarmup: false,
                 })),
                 skipped,
@@ -375,6 +549,13 @@ export default function WorkoutScreen() {
         );
     };
 
+    /** Opens the figure to report discomfort: in an exercise, or for the check-in. */
+    const openDiscomfort = (params: { kind: 'exercise' | 'morning' | 'spot'; exerciseKey?: string } | { id: string }) =>
+        router.push({ pathname: '/workout/discomfort', params });
+
+    const checkInState = recentDiscomfort ? getCheckIn(recentDiscomfort, new Date()) : null;
+    const physio = discomfortContext ? getPhysioAdvice(discomfortContext, new Date()) : [];
+
     const optionsExercise = draft?.exercises.find((exercise) => exercise.key === optionsKey) ?? null;
     const optionsHasDoneSets = optionsExercise ? (sets[optionsExercise.key] ?? []).some((log) => log.completed) : false;
 
@@ -384,7 +565,9 @@ export default function WorkoutScreen() {
             id: alt.id,
             name: alt.name,
             description: alt.description,
-            restSeconds: getRestSeconds(alt.pattern, optionsExercise.targetReps),
+            restSeconds: alt.hold ? alt.hold.restSeconds : getRestSeconds(alt.pattern, optionsExercise.targetReps),
+            hold: alt.hold,
+            setCount: alt.hold ? holdSets(alt.hold, draft?.isDeload) : undefined,
         });
         if (invalidSet?.startsWith(`${optionsExercise.key}:`)) setInvalidSet(null);
         setOptionsKey(null);
@@ -454,21 +637,63 @@ export default function WorkoutScreen() {
                 </Card>
             )}
 
+            {checkInState?.show && !checkIn.dismissed && (
+                <DiscomfortCheckIn
+                    followUps={checkInState.followUps}
+                    checkIn={checkIn}
+                    reports={discomfort}
+                    onFollowUp={answerFollowUp}
+                    onNo={(kind) => answerCheckIn(kind === 'morning' ? { noMorning: true } : { noSpot: true })}
+                    onReport={(kind) => openDiscomfort({ kind })}
+                    onEdit={(id) => openDiscomfort({ id })}
+                    onDismiss={() => answerCheckIn({ dismissed: true })}
+                />
+            )}
+
+            {physio.length > 0 && <PhysioCard items={physio} onHistory={() => router.push('/discomfort/history')} />}
+
             {draft.exercises.map((exercise) => {
                 const exerciseSets = sets[exercise.key] ?? [];
                 const last = lastOf(exercise);
                 const bodyweight = isBodyweightExercise(exercise.id);
                 const ramp = rampOf(exercise);
-                const hint = ramp
-                    ? getLoadRampHint(ramp, getLoadKind(exercise.id), units, (kg) => `${formatWeight(kg, units)} ${unit}`, language)
-                    : getProgressionHint(
-                        draft.progressionModel ?? 'Double Progression',
-                        exercise.targetReps,
-                        last?.sets ?? [],
-                        draft.isDeload,
-                        getLoadKind(exercise.id),
-                        language
-                    );
+                const advice = adviceOf(exercise);
+                const adviceText = advice ? describeAdvice(advice, t) : null;
+                const severeToday = discomfort.some((report) =>
+                    report.kind === 'exercise' && report.intensity === 'severe'
+                    && report.exerciseKey === exercise.key && report.exerciseName === exercise.name
+                );
+                const load = getLoadKind(exercise.id);
+                const formatLoad = (kg: number) => `${formatWeight(kg, units)} ${unit}`;
+                const hold = exercise.hold;
+                let hint: string | null;
+                if (hold) {
+                    hint = ramp?.kind === 'return'
+                        ? getLoadRampHint(ramp, load, units, formatLoad, language, true)
+                        : ramp
+                            ? getNewHoldHint(ramp.kind, ramp.step, ramp.extraRir, language)
+                            : getHoldHint(hold, last?.sets ?? [], draft.isDeload, load, language);
+                } else {
+                    hint = ramp
+                        ? getLoadRampHint(ramp, load, units, formatLoad, language)
+                        : getProgressionHint(
+                            draft.progressionModel ?? 'Double Progression',
+                            exercise.targetReps,
+                            last?.sets ?? [],
+                            draft.isDeload,
+                            load,
+                            language
+                        );
+                }
+                // A hold says how today compares with last time: at a fixed time, the weight is the progress.
+                const heldToday = hold
+                    ? exerciseSets.flatMap((log) => {
+                        const parsed = log.completed ? parseLog(exercise, log) : null;
+                        return parsed ? [{ weight: parsed.weightKg, reps: parsed.reps, seconds: parsed.holdSeconds }] : [];
+                    })
+                    : [];
+                const comparison = hold && last ? compareHolds(heldToday, last.sets) : null;
+                const nextHoldIndex = hold && !exercise.skipReason ? exerciseSets.findIndex((log) => !log.completed) : -1;
                 const exerciseName = localizeExerciseName(exercise.name, language);
                 const skipped = exercise.skipReason !== undefined;
                 const plannedName = exercise.plannedId ? catalog.get(exercise.plannedId)?.name : undefined;
@@ -479,10 +704,20 @@ export default function WorkoutScreen() {
                             <View style={styles.exerciseTitle}>
                                 <Text style={[styles.exerciseName, skipped && styles.exerciseNameSkipped]}>{exerciseName}</Text>
                                 <Text style={styles.targetText}>
-                                    {exercise.prescription
-                                        ? localizePrescription(exercise.prescription, language)
-                                        : t('prescription.reps', { reps: exercise.targetReps })}
+                                    {hold
+                                        ? describeHoldPrescription(hold, holdSets(hold, draft.isDeload), language)
+                                        : exercise.prescription
+                                            ? localizePrescription(exercise.prescription, language)
+                                            : t('prescription.reps', { reps: exercise.targetReps })}
                                 </Text>
+                                {hold && !skipped && (
+                                    <Text style={styles.holdEffort} testID={`hold-effort-${exercise.key}`}>
+                                        {describeHoldEffort(hold, language)}
+                                    </Text>
+                                )}
+                                {hold?.evidence === 'extrapolated' && !skipped && (
+                                    <Text style={styles.holdExtrapolated}>{t('hold.extrapolated')}</Text>
+                                )}
                             </View>
                             {!skipped && (
                                 <Pressable
@@ -516,12 +751,47 @@ export default function WorkoutScreen() {
                                 </Pressable>
                             </View>
                         )}
-                        {hint && !skipped && <Text style={styles.hint}>{hint}</Text>}
+                        {discomfort
+                            .filter((report) => report.exerciseKey === exercise.key && report.exerciseName === exercise.name)
+                            .map((report) => (
+                                <Pressable
+                                    key={report.id}
+                                    onPress={() => openDiscomfort({ id: report.id })}
+                                    style={styles.discomfortChip}
+                                    accessibilityRole="button"
+                                    accessibilityLabel={t('discomfort.a11y.edit', { zone: describeZone(report, t) })}
+                                    testID={`discomfort-${report.id}`}
+                                >
+                                    <Ionicons name="bandage-outline" size={14} color={colors.warning} />
+                                    <Text style={styles.discomfortText} numberOfLines={2}>
+                                        {describeZone(report, t)}
+                                        {report.intensity ? ` · ${t(`discomfort.intensity.${report.intensity}`)}` : ''}
+                                    </Text>
+                                </Pressable>
+                            ))}
+                        {severeToday && !skipped && (
+                            <View style={styles.stopCard} testID={`stop-${exercise.key}`}>
+                                <Text style={styles.stopText}>{t('discomfort.advice.stop')}</Text>
+                                <Pressable
+                                    onPress={() => skipExercise(exercise.key, 'unwell')}
+                                    hitSlop={8}
+                                    accessibilityRole="button"
+                                    testID={`stop-skip-${exercise.key}`}
+                                >
+                                    <Text style={styles.stopAction}>{t('discomfort.advice.stopAction')}</Text>
+                                </Pressable>
+                            </View>
+                        )}
+                        {adviceText && !skipped && (
+                            <Text style={styles.adviceText} testID={`advice-${exercise.key}`}>{adviceText}</Text>
+                        )}
+                        {/* A pause replaces the usual advice to add weight or reps; a deload's still applies. */}
+                        {hint && !skipped && (!adviceText || draft.isDeload) && <Text style={styles.hint}>{hint}</Text>}
 
                         {exerciseSets.map((set, index) => {
                             if (skipped && !set.completed) return null;
                             const lastSet = last?.sets[index];
-                            const suggested = suggestedSet(exercise, index, ramp);
+                            const suggested = suggestedSet(exercise, index, ramp, advice);
                             const isInvalid = invalidSet === `${exercise.key}:${index}`;
                             const lastLoad = lastSet
                                 ? bodyweight
@@ -549,7 +819,7 @@ export default function WorkoutScreen() {
                                     <View style={styles.setData}>
                                         <Text style={styles.label}>{t('workout.previous')}</Text>
                                         <Text style={styles.value} numberOfLines={1}>
-                                            {lastSet ? `${lastLoad} × ${lastSet.reps}` : '—'}
+                                            {lastSet ? `${lastLoad} ${hold ? formatHoldSet(lastSet) : `× ${lastSet.reps}`}` : '—'}
                                         </Text>
                                     </View>
 
@@ -573,17 +843,32 @@ export default function WorkoutScreen() {
                                         />
                                     </View>
 
-                                    <View style={[styles.inputContainer, set.completed && styles.inputContainerCompleted]}>
-                                        <TextInput
-                                            style={[styles.inputValue, set.completed && styles.completedText]}
-                                            value={set.reps}
-                                            onChangeText={(text) => editSet(exercise, index, { reps: text })}
-                                            keyboardType="number-pad"
-                                            placeholder={suggested ? String(suggested.reps) : t('workout.repsPlaceholder')}
-                                            placeholderTextColor={colors.textDim}
-                                            accessibilityLabel={t('workout.a11y.reps', { exercise: exerciseName, set: index + 1 })}
-                                        />
-                                    </View>
+                                    {hold ? (
+                                        <View style={[styles.inputContainer, set.completed && styles.inputContainerCompleted]}>
+                                            <TextInput
+                                                style={[styles.inputValue, styles.inputWithUnit, set.completed && styles.completedText]}
+                                                value={set.seconds ?? ''}
+                                                onChangeText={(text) => editSet(exercise, index, { seconds: text })}
+                                                keyboardType="number-pad"
+                                                placeholder={String(suggested?.seconds ?? hold.seconds)}
+                                                placeholderTextColor={colors.textDim}
+                                                accessibilityLabel={t('workout.a11y.seconds', { exercise: exerciseName, set: index + 1 })}
+                                            />
+                                            <Text style={[styles.inputUnit, set.completed && styles.completedText]}>s</Text>
+                                        </View>
+                                    ) : (
+                                        <View style={[styles.inputContainer, set.completed && styles.inputContainerCompleted]}>
+                                            <TextInput
+                                                style={[styles.inputValue, set.completed && styles.completedText]}
+                                                value={set.reps}
+                                                onChangeText={(text) => editSet(exercise, index, { reps: text })}
+                                                keyboardType="number-pad"
+                                                placeholder={suggested ? String(suggested.reps) : t('workout.repsPlaceholder')}
+                                                placeholderTextColor={colors.textDim}
+                                                accessibilityLabel={t('workout.a11y.reps', { exercise: exerciseName, set: index + 1 })}
+                                            />
+                                        </View>
+                                    )}
 
                                     <TouchableOpacity
                                         style={[styles.checkCircle, set.completed && styles.checkCircleCompleted]}
@@ -599,8 +884,27 @@ export default function WorkoutScreen() {
                             );
                         })}
 
+                        {hold && nextHoldIndex >= 0 && (
+                            <Pressable
+                                onPress={() => startHold(exercise, nextHoldIndex)}
+                                style={styles.holdStart}
+                                accessibilityRole="button"
+                                testID={`hold-start-${exercise.key}`}
+                            >
+                                <Ionicons name="play" size={16} color={colors.background} />
+                                <Text style={styles.holdStartText}>
+                                    {t('hold.start', { set: nextHoldIndex + 1, target: formatHoldTarget(hold) })}
+                                </Text>
+                            </Pressable>
+                        )}
+                        {hold && comparison && (
+                            <Text style={styles.holdComparison} testID={`hold-vs-last-${exercise.key}`}>
+                                {describeHoldComparison(comparison, hold, units, language)}
+                            </Text>
+                        )}
+
                         {invalidSet?.startsWith(`${exercise.key}:`) && (
-                            <Text style={styles.invalidText}>{t('workout.invalid')}</Text>
+                            <Text style={styles.invalidText}>{t(hold ? 'workout.invalidHold' : 'workout.invalid')}</Text>
                         )}
 
                         {!skipped && <View style={styles.setActions}>
@@ -625,6 +929,8 @@ export default function WorkoutScreen() {
                 style={styles.finishButton}
             />
 
+            <HoldTimer run={holdRun} onFinish={finishHold} onCancel={() => setHoldRun(null)} />
+
             <ExerciseOptionsSheet
                 visible={optionsExercise !== null}
                 exerciseName={optionsExercise?.name ?? ''}
@@ -632,6 +938,11 @@ export default function WorkoutScreen() {
                 hasDoneSets={optionsHasDoneSets}
                 onSwap={handleSwap}
                 onSkip={handleSkip}
+                onReportDiscomfort={() => {
+                    if (!optionsExercise) return;
+                    setOptionsKey(null);
+                    openDiscomfort({ kind: 'exercise', exerciseKey: optionsExercise.key });
+                }}
                 onClose={() => setOptionsKey(null)}
             />
         </AppScreen>
@@ -681,6 +992,33 @@ const styles = StyleSheet.create({
     skippedText: { ...typography.body, color: colors.textSecondary, flex: 1, fontSize: 14 },
     targetText: { ...typography.caption, color: colors.textSecondary, marginTop: 2 },
     hint: { ...typography.caption, color: colors.secondary, marginBottom: spacing.s },
+    discomfortChip: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        alignSelf: 'flex-start',
+        gap: spacing.xs,
+        paddingVertical: spacing.xs,
+        paddingHorizontal: spacing.s,
+        marginBottom: spacing.s,
+        borderRadius: borderRadius.round,
+        borderWidth: 1,
+        borderColor: colors.warning,
+        backgroundColor: colors.warningBg,
+    },
+    discomfortText: { ...typography.caption, color: colors.warning, flexShrink: 1 },
+    adviceText: { ...typography.caption, color: colors.warning, marginBottom: spacing.s },
+    stopCard: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: spacing.m,
+        padding: spacing.m,
+        marginBottom: spacing.s,
+        borderRadius: borderRadius.m,
+        borderWidth: 1,
+        borderColor: colors.error,
+    },
+    stopText: { ...typography.caption, color: colors.error, flex: 1 },
+    stopAction: { ...typography.bodyBold, color: colors.error, fontSize: 14 },
 
     setRow: {
         flexDirection: 'row',
@@ -723,6 +1061,23 @@ const styles = StyleSheet.create({
         borderColor: colors.success + '40',
     },
     inputValue: { ...typography.h3, color: colors.text, textAlign: 'center', width: '100%', padding: 0 },
+    inputWithUnit: { width: undefined, flex: 1 },
+    inputUnit: { ...typography.caption, color: colors.textSecondary, marginLeft: 2 },
+
+    holdEffort: { ...typography.caption, color: colors.textSecondary, marginTop: spacing.xs },
+    holdExtrapolated: { ...typography.caption, color: colors.textDim, marginTop: spacing.xs, fontStyle: 'italic' },
+    holdStart: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: spacing.s,
+        paddingVertical: spacing.m,
+        marginBottom: spacing.s,
+        borderRadius: borderRadius.m,
+        backgroundColor: colors.primary,
+    },
+    holdStartText: { ...typography.bodyBold, color: colors.background },
+    holdComparison: { ...typography.caption, color: colors.accent, marginBottom: spacing.s },
 
     checkCircle: {
         width: 32,

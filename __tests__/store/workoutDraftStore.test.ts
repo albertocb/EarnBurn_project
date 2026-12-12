@@ -76,3 +76,31 @@ describe('workout draft: swaps, skips and rests', () => {
         expect(store().rest).toBeNull();
     });
 });
+
+describe('workout draft: discomfort and the check-in', () => {
+    beforeEach(() => store().setDraft(draft()));
+
+    it('adds a report, replaces it by id and removes it', () => {
+        store().saveDiscomfort({ id: 'r1', kind: 'exercise', exerciseKey: 'p1', exerciseName: 'Bench Press', region: 'elbow', side: 'left', intensity: 'mild' });
+        store().saveDiscomfort({ id: 'r2', kind: 'morning', region: 'knee', side: 'right' });
+        store().saveDiscomfort({ id: 'r1', kind: 'exercise', exerciseKey: 'p1', exerciseName: 'Bench Press', region: 'elbow', side: 'left', intensity: 'severe' });
+
+        expect(store().discomfort.map((report) => [report.id, report.intensity])).toEqual([['r1', 'severe'], ['r2', undefined]]);
+        store().removeDiscomfort('r1');
+        expect(store().discomfort.map((report) => report.id)).toEqual(['r2']);
+    });
+
+    it('keeps the check-in answers, the same one for every report of a zone', () => {
+        store().answerFollowUp(['old1', 'old2'], 'worse');
+        store().answerCheckIn({ noMorning: true });
+        expect(store().checkIn).toEqual({ followUps: { old1: 'worse', old2: 'worse' }, noMorning: true });
+    });
+
+    it('starts every workout with no reports and no answers', () => {
+        store().saveDiscomfort({ id: 'r1', kind: 'spot', region: 'lowerBack' });
+        store().answerCheckIn({ dismissed: true });
+        store().setDraft(draft());
+        expect(store().discomfort).toEqual([]);
+        expect(store().checkIn).toEqual({ followUps: {} });
+    });
+});

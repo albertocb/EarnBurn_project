@@ -1,3 +1,4 @@
+import { Ionicons } from '@expo/vector-icons';
 import React, { useEffect, useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
@@ -243,7 +244,23 @@ export default function ProfileScreen() {
                 <TrendCard label={t('profile.leanMass')} unit={weightUnit(units)} color={colors.primary} points={leanPoints} />
             </ScrollView>
 
-            <Card style={{ marginTop: spacing.l }}>
+            <Pressable
+                onPress={() => router.push('/discomfort/history')}
+                accessibilityRole="button"
+                testID="profile-discomfort"
+                style={{ marginTop: spacing.l }}
+            >
+                <Card style={styles.linkCard}>
+                    <Ionicons name="body-outline" size={22} color={colors.secondary} />
+                    <View style={styles.linkText}>
+                        <Text style={styles.settingText}>{t('profile.discomfort')}</Text>
+                        <Text style={styles.linkHint}>{t('profile.discomfort.hint')}</Text>
+                    </View>
+                    <Ionicons name="chevron-forward" size={20} color={colors.textSecondary} />
+                </Card>
+            </Pressable>
+
+            <Card>
                 <View style={styles.settingRow}>
                     <Text style={styles.settingText}>{t('profile.language')}</Text>
                     <View style={styles.languageOptions} accessibilityRole="radiogroup">
@@ -323,6 +340,9 @@ const styles = StyleSheet.create({
     trendValue: { ...typography.bodyBold, color: colors.text },
     trendChange: { ...typography.caption, color: colors.textSecondary },
     settingRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+    linkCard: { flexDirection: 'row', alignItems: 'center', gap: spacing.m },
+    linkText: { flex: 1 },
+    linkHint: { ...typography.caption, color: colors.textSecondary, marginTop: 2 },
     settingText: { ...typography.body, color: colors.text },
     settingHint: { ...typography.caption, color: colors.textDim, marginTop: spacing.s },
     settingDivider: { height: 1, backgroundColor: colors.border, marginVertical: spacing.m },

@@ -26,10 +26,12 @@ interface ExerciseOptionsSheetProps {
     hasDoneSets: boolean;
     onSwap: (exercise: Exercise) => void;
     onSkip: (reason: SkipReason) => void;
+    /** Opens the figure to say where something hurts. */
+    onReportDiscomfort: () => void;
     onClose: () => void;
 }
 
-/** During a workout: swap an exercise for today, or mark it as not done and say why. */
+/** During a workout: report discomfort, swap an exercise for today, or mark it as not done and say why. */
 export const ExerciseOptionsSheet = ({
     visible,
     exerciseName,
@@ -37,6 +39,7 @@ export const ExerciseOptionsSheet = ({
     hasDoneSets,
     onSwap,
     onSkip,
+    onReportDiscomfort,
     onClose,
 }: ExerciseOptionsSheetProps) => {
     const { t, language } = useT();
@@ -56,7 +59,22 @@ export const ExerciseOptionsSheet = ({
                     </View>
 
                     <ScrollView style={styles.body}>
-                        <Text style={styles.section}>{t('workout.options.swap')}</Text>
+                        <Pressable
+                            style={[styles.row, styles.discomfortRow]}
+                            onPress={onReportDiscomfort}
+                            accessibilityRole="button"
+                            testID="report-discomfort"
+                        >
+                            <View style={styles.reasonIcon}>
+                                <Ionicons name="bandage-outline" size={20} color={colors.warning} />
+                            </View>
+                            <View style={styles.rowText}>
+                                <Text style={styles.rowTitle}>{t('workout.options.discomfort')}</Text>
+                                <Text style={styles.rowSub}>{t('workout.options.discomfortNote')}</Text>
+                            </View>
+                        </Pressable>
+
+                        <Text style={[styles.section, { marginTop: spacing.m }]}>{t('workout.options.swap')}</Text>
                         <Text style={styles.note}>
                             {hasDoneSets ? t('workout.options.swapAfterSets') : t('workout.options.swapToday')}
                         </Text>
@@ -129,6 +147,7 @@ const styles = StyleSheet.create({
         borderColor: colors.border,
     },
     rowText: { flex: 1 },
+    discomfortRow: { borderColor: colors.warning },
     rowTitle: { ...typography.bodyBold, color: colors.text, fontSize: 15 },
     rowSub: { ...typography.caption, color: colors.textSecondary },
     reasonIcon: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },

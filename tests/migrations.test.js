@@ -43,6 +43,23 @@ test('a fresh install migrates to the current schema', async () => {
   assert.deepEqual(skippedColumns, ['id', 'workout_session_id', 'exercise_name', 'reason']);
   assert.ok(statusColumns.some((c) => c.name === 'skipped_exercises'));
 
+  const discomfortColumns = all(raw, 'PRAGMA table_info(discomfort_reports)').map((c) => c.name);
+  assert.deepEqual(discomfortColumns, [
+    'id', 'workout_session_id', 'kind', 'exercise_name', 'region', 'side', 'spot',
+    'intensity', 'eased_with_warmup', 'trend', 'next_morning', 'note',
+  ]);
+  // A report belongs to its session and goes with it.
+  raw.exec(`INSERT INTO workout_sessions (id, date) VALUES ('s1', '2026-02-02T18:00:00.000Z')`);
+  raw.exec(`INSERT INTO discomfort_reports (id, workout_session_id, kind, region) VALUES ('r1', 's1', 'morning', 'knee')`);
+  raw.exec(`DELETE FROM workout_sessions WHERE id = 's1'`);
+  assert.equal(all(raw, 'SELECT * FROM discomfort_reports').length, 0);
+
+  // Holds keep the seconds of each contraction; sets of reps leave it empty.
+  const setColumns = all(raw, 'PRAGMA table_info(set_entries)');
+  assert.deepEqual(setColumns.find((c) => c.name === 'hold_seconds'), {
+    cid: setColumns.length - 1, name: 'hold_seconds', type: 'INTEGER', notnull: 0, dflt_value: null, pk: 0,
+  });
+
   // Running again must be a no-op.
   await migrate(db);
 });

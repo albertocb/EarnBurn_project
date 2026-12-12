@@ -1,5 +1,7 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
+import { DiscomfortReport, NextMorning } from '../training/discomfort';
+import { HoldProtocol } from '../training/holds';
 import { RestClock } from '../training/sessionClock';
 import { SkipReason } from '../training/sessionSummary';
 import { persistStorage } from './storage';
@@ -21,6 +23,8 @@ export interface DraftExercise {
     plannedId?: string;
     /** Set when the exercise was marked as not done. */
     skipReason?: SkipReason;
+    /** Holds are counted in seconds: what one set asks for. */
+    hold?: HoldProtocol;
 }
 
 /** What an exercise swapped in during the session brings with it. */
@@ -29,13 +33,38 @@ export interface SwapTarget {
     name: string;
     description: string;
     restSeconds: number;
+    /** The hold's protocol; without it the exercise counts reps. */
+    hold?: HoldProtocol;
+    /**
+     * Sets the new exercise gets, when it counts them its own way (a hold);
+     * otherwise the sets still to do move over.
+     */
+    setCount?: number;
 }
 
 /** One row of the logger. Text is kept as typed so half-entered numbers survive. */
 export interface SetLog {
     weight: string;
+    /** Reps, or on a hold the contractions held; blank there means all of them. */
     reps: string;
+    /** Only on holds: the seconds of each contraction. */
+    seconds?: string;
     completed: boolean;
+}
+
+/** Discomfort reported during this session. One felt in an exercise also keeps that exercise's key. */
+export type DraftDiscomfort = DiscomfortReport & { exerciseKey?: string };
+
+/** Answers to the check-in at the start of the session. */
+export interface DraftCheckIn {
+    /** "No" to "Any stiffness or pain this morning?". */
+    noMorning?: boolean;
+    /** "No" to "Pain in one exact spot, not like normal soreness?". */
+    noSpot?: boolean;
+    /** How reports from an earlier session were the next morning, by report id. */
+    followUps: Record<string, NextMorning>;
+    /** Skipped, or put away once answered. */
+    dismissed?: boolean;
 }
 
 export interface DraftWorkout {
@@ -57,6 +86,8 @@ interface WorkoutDraftState {
     sets: Record<string, SetLog[]>;
     /** Wall-clock start, so the rest keeps counting while the app is in the background. */
     rest: RestClock | null;
+    discomfort: DraftDiscomfort[];
+    checkIn: DraftCheckIn;
 
     /** Starts a workout, replacing any that was in progress. */
     setDraft: (draft: DraftWorkout) => void;
@@ -74,8 +105,16 @@ interface WorkoutDraftState {
     swapExercise: (exerciseKey: string, next: SwapTarget) => void;
     skipExercise: (exerciseKey: string, reason: SkipReason) => void;
     unskipExercise: (exerciseKey: string) => void;
+    /** Adds a report, or replaces the one with the same id. */
+    saveDiscomfort: (report: DraftDiscomfort) => void;
+    removeDiscomfort: (id: string) => void;
+    answerCheckIn: (patch: Omit<Partial<DraftCheckIn>, 'followUps'>) => void;
+    /** The same answer for every report of one zone. */
+    answerFollowUp: (reportIds: string[], answer: NextMorning) => void;
     clearDraft: () => void;
 }
+
+const emptyCheckIn = (): DraftCheckIn => ({ followUps: {} });
 
 const emptySet = (): SetLog => ({ weight: '', reps: '', completed: false });
 
@@ -97,13 +136,15 @@ export const useWorkoutDraftStore = create<WorkoutDraftState>()(
             draft: null,
             sets: {},
             rest: null,
+            discomfort: [],
+            checkIn: emptyCheckIn(),
 
             setDraft: (draft) => {
                 const sets: Record<string, SetLog[]> = {};
                 for (const exercise of draft.exercises) {
                     sets[exercise.key] = Array.from({ length: Math.max(1, exercise.numSets) }, emptySet);
                 }
-                set({ draft, sets, rest: null });
+                set({ draft, sets, rest: null, discomfort: [], checkIn: emptyCheckIn() });
             },
 
             updateSet: (exerciseKey, index, patch) =>
@@ -148,9 +189,12 @@ export const useWorkoutDraftStore = create<WorkoutDraftState>()(
                     const current = state.draft.exercises[index];
                     const logs = state.sets[exerciseKey] ?? [];
                     const done = logs.filter((log) => log.completed);
+                    const { setCount, ...target } = next;
                     const replacement: DraftExercise = {
                         ...current,
-                        ...next,
+                        ...target,
+                        // A hold swapped for an exercise counted in reps stops being one.
+                        hold: target.hold,
                         plannedId: current.plannedId ?? current.id,
                         skipReason: undefined,
                     };
@@ -163,7 +207,10 @@ export const useWorkoutDraftStore = create<WorkoutDraftState>()(
                         exercises[index] = replacement;
                         return {
                             draft: { ...state.draft, exercises },
-                            sets: { ...state.sets, [exerciseKey]: logs.map(emptySet) },
+                            sets: {
+                                ...state.sets,
+                                [exerciseKey]: Array.from({ length: Math.max(1, setCount ?? logs.length) }, emptySet),
+                            },
                         };
                     }
 
@@ -181,7 +228,7 @@ export const useWorkoutDraftStore = create<WorkoutDraftState>()(
                         sets: {
                             ...state.sets,
                             [exerciseKey]: done,
-                            [key]: Array.from({ length: Math.max(1, logs.length - done.length) }, emptySet),
+                            [key]: Array.from({ length: Math.max(1, setCount ?? logs.length - done.length) }, emptySet),
                         },
                     };
                 }),
@@ -192,18 +239,40 @@ export const useWorkoutDraftStore = create<WorkoutDraftState>()(
             unskipExercise: (exerciseKey) =>
                 set((state) => updateExercise(state, exerciseKey, { skipReason: undefined })),
 
-            clearDraft: () => set({ draft: null, sets: {}, rest: null }),
+            saveDiscomfort: (report) =>
+                set((state) => ({
+                    discomfort: state.discomfort.some((item) => item.id === report.id)
+                        ? state.discomfort.map((item) => (item.id === report.id ? report : item))
+                        : [...state.discomfort, report],
+                })),
+
+            removeDiscomfort: (id) =>
+                set((state) => ({ discomfort: state.discomfort.filter((item) => item.id !== id) })),
+
+            answerCheckIn: (patch) => set((state) => ({ checkIn: { ...state.checkIn, ...patch } })),
+
+            answerFollowUp: (reportIds, answer) =>
+                set((state) => {
+                    const followUps = { ...state.checkIn.followUps };
+                    for (const id of reportIds) followUps[id] = answer;
+                    return { checkIn: { ...state.checkIn, followUps } };
+                }),
+
+            clearDraft: () => set({ draft: null, sets: {}, rest: null, discomfort: [], checkIn: emptyCheckIn() }),
         }),
         {
             name: 'earnburn.workout',
             // Version 2: rests count up from a start time instead of down to an end time.
-            version: 2,
+            // Version 3: discomfort reports and the check-in.
+            version: 3,
             storage: persistStorage,
             migrate: (persisted, version) => {
-                const state = persisted as WorkoutDraftState;
-                return version < 2 ? { ...state, rest: null } : state;
+                let state = persisted as WorkoutDraftState;
+                if (version < 2) state = { ...state, rest: null };
+                if (version < 3) state = { ...state, discomfort: [], checkIn: emptyCheckIn() };
+                return state;
             },
-            partialize: ({ draft, sets, rest }) => ({ draft, sets, rest }),
+            partialize: ({ draft, sets, rest, discomfort, checkIn }) => ({ draft, sets, rest, discomfort, checkIn }),
         }
     )
 );

@@ -300,6 +300,29 @@ test('getRecentPerformance returns the latest sessions per exercise, newest firs
   assert.deepEqual(await workoutRepository.getRecentPerformance([], 3), {});
 });
 
+test('getBestEstimatedMaxes keeps the best estimated 1RM per exercise, without warm-ups or holds', async () => {
+  await workoutRepository.saveWorkout({
+    session: { id: 'a', date: '2026-02-02T18:00:00.000Z' },
+    sets: [
+      { id: 'a-0', exerciseName: 'Bench Press', setOrder: 0, weight: 80, reps: 8, isWarmup: false },
+      { id: 'a-w', exerciseName: 'Bench Press', setOrder: 1, weight: 120, reps: 5, isWarmup: true },
+      { id: 'a-h', exerciseName: 'Isometric Knee Extension', setOrder: 0, weight: 60, reps: 1, holdSeconds: 30, isWarmup: false },
+    ],
+  });
+  await workoutRepository.saveWorkout({
+    session: { id: 'b', date: '2026-02-09T18:00:00.000Z' },
+    sets: [
+      { id: 'b-0', exerciseName: 'Bench Press', setOrder: 0, weight: 90, reps: 3, isWarmup: false },
+      { id: 'b-1', exerciseName: 'Bench Press', setOrder: 1, weight: 100, reps: 1, isWarmup: false },
+    ],
+  });
+
+  // 80 × 8 estimates 101 kg (Epley), over 90 × 3 (99) and a single at 100.
+  const names = ['Bench Press', 'Isometric Knee Extension', 'Deadlift'];
+  assert.deepEqual(await workoutRepository.getBestEstimatedMaxes(names), { 'Bench Press': 101 });
+  assert.deepEqual(await workoutRepository.getBestEstimatedMaxes([]), {});
+});
+
 test('getLoggedExercisesSince lists each exercise once per session, from a date on, without warm-ups', async () => {
   await workoutRepository.saveWorkout(workout('old'));
   await workoutRepository.saveWorkout({

@@ -61,6 +61,7 @@ function dayStatus(overrides = {}) {
     status: 'completed',
     totalExercises: 5,
     completedExercises: 5,
+    skippedExercises: 0,
     completedAt: '2026-02-02T19:00:00.000Z',
     ...overrides,
   };
@@ -218,6 +219,26 @@ test('saveWorkout stores session, sets and day status together', async () => {
   assert.deepEqual(await workoutDayStatusRepository.getStatusesForWeek('a', '1'), { 'day-1': dayStatus() });
 });
 
+test('saveWorkout keeps the exercises marked as not done, and how many there were', async () => {
+  await seedMesocycle('a');
+  await workoutRepository.saveWorkout(workout('s1', {
+    skipped: [
+      { id: 's1-skip-0', exerciseName: 'Lateral Raise', reason: 'time' },
+      { id: 's1-skip-1', exerciseName: 'Leg Press', reason: 'equipment' },
+    ],
+    dayStatus: dayStatus({ completedExercises: 3, skippedExercises: 2 }),
+  }));
+
+  const rows = raw.prepare('SELECT workout_session_id, exercise_name, reason FROM skipped_exercises ORDER BY id').all();
+  assert.deepEqual(rows.map((row) => ({ ...row })), [
+    { workout_session_id: 's1', exercise_name: 'Lateral Raise', reason: 'time' },
+    { workout_session_id: 's1', exercise_name: 'Leg Press', reason: 'equipment' },
+  ]);
+  assert.equal((await workoutDayStatusRepository.getStatusesForWeek('a', '1'))['day-1'].skippedExercises, 2);
+  // Not doing an exercise is not a performance: last time's numbers stay the ones to beat.
+  assert.deepEqual(Object.keys(await workoutRepository.getLastPerformance(['Lateral Raise', 'Leg Press'])), []);
+});
+
 test('saveWorkout stores nothing when a set cannot be written', async () => {
   await seedMesocycle('a');
   const broken = workout('s1', { dayStatus: dayStatus() });
@@ -303,12 +324,15 @@ test('body metrics keep one entry per day', async () => {
 
 test('resetDatabase empties every table', async () => {
   await seedMesocycle('a');
-  await workoutRepository.saveWorkout(workout('s1', { dayStatus: dayStatus() }));
+  await workoutRepository.saveWorkout(workout('s1', {
+    skipped: [{ id: 's1-skip-0', exerciseName: 'Leg Press', reason: 'unwell' }],
+    dayStatus: dayStatus(),
+  }));
   await athleteRepository.updateProfile({ name: 'Alba', age: 30, height: 170, weight: 64, bodyFat: 20, units: 'metric' });
   await athleteRepository.saveMetricForDay({ date: '2026-02-03', weight: 64, bodyFat: 20 });
 
   await resetDatabase();
 
-  const tables = ['macrocycles', ...PLAN_TABLES, 'workout_day_status', 'workout_sessions', 'set_entries', 'athlete_profile', 'body_metrics'];
+  const tables = ['macrocycles', ...PLAN_TABLES, 'workout_day_status', 'workout_sessions', 'set_entries', 'skipped_exercises', 'athlete_profile', 'body_metrics'];
   for (const table of tables) assert.equal(count(table), 0, `${table} was not emptied`);
 });

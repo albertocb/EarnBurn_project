@@ -10,6 +10,8 @@ export interface WorkoutDayStatusData {
     status: 'completed' | 'partial';
     totalExercises: number;
     completedExercises: number;
+    /** Exercises marked as not done. Days logged before this existed have none. */
+    skippedExercises: number;
     completedAt: string;
 }
 

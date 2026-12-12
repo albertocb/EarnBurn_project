@@ -1,7 +1,8 @@
 module.exports = {
     preset: 'react-native',
     transform: {
-        '^.+\\.[jt]sx?$': ['babel-jest', { configFile: './babel.config.js' }],
+        // The app is built with the React Compiler (app.json), so tests compile the same way.
+        '^.+\\.[jt]sx?$': ['babel-jest', { configFile: './babel.config.js', caller: { supportsReactCompiler: true } }],
     },
     transformIgnorePatterns: [
         'node_modules/(?!((jest-)?react-native|@react-native(-community)?)|expo(nent)?|@expo(nent)?/.*|@expo-google-fonts/.*|react-navigation|@react-navigation/.*|native-base|react-native-svg)',

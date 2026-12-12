@@ -1,0 +1,139 @@
+import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
+import React from 'react';
+import { Alert } from 'react-native';
+import { exercises } from '../../src/data/exercises';
+import { useTimerStore } from '../../src/store/timerStore';
+import { DraftExercise, useWorkoutDraftStore } from '../../src/store/workoutDraftStore';
+
+const mockNavigate = jest.fn();
+jest.mock('expo-router', () => ({ useRouter: () => ({ navigate: mockNavigate, push: jest.fn() }) }));
+
+const mockSaveWorkout = jest.fn((_workout: unknown) => Promise.resolve());
+jest.mock('../../src/repositories/workoutRepository', () => ({
+    workoutRepository: {
+        getLastPerformance: () => Promise.resolve({}),
+        saveWorkout: (workout: unknown) => mockSaveWorkout(workout),
+    },
+}));
+jest.mock('../../src/store/userStore', () => ({
+    useUserStore: (selector: (state: unknown) => unknown) => selector({ profile: { units: 'metric' } }),
+}));
+
+jest.mock('@expo/vector-icons', () => {
+    const { Text } = require('react-native');
+    return { Ionicons: (props: { name: string }) => <Text>{props.name}</Text> };
+});
+jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }) }));
+jest.mock('expo-linear-gradient', () => ({ LinearGradient: ({ children }: { children?: React.ReactNode }) => children ?? null }));
+jest.mock('expo-haptics', () => ({
+    impactAsync: jest.fn(() => Promise.resolve()),
+    notificationAsync: jest.fn(() => Promise.resolve()),
+    ImpactFeedbackStyle: { Light: 'light', Medium: 'medium' },
+    NotificationFeedbackType: { Success: 'success', Error: 'error' },
+}));
+jest.mock('expo-keep-awake', () => ({
+    activateKeepAwakeAsync: jest.fn(() => Promise.resolve()),
+    deactivateKeepAwake: jest.fn(() => Promise.resolve()),
+}));
+
+import WorkoutScreen from '../../app/(tabs)/workout';
+
+const byName = (name: string) => exercises.find((exercise) => exercise.name === name)!;
+
+const exercise = (key: string, name: string): DraftExercise => ({
+    key,
+    id: byName(name).id,
+    name,
+    description: '',
+    prescription: '',
+    numSets: 2,
+    targetReps: '8-12',
+    restSeconds: 120,
+    plannedExerciseId: key,
+});
+
+/** Presses the button of the last Alert with this label. */
+const pressAlertButton = (label: string) => {
+    const calls = (Alert.alert as jest.Mock).mock.calls;
+    const buttons = calls[calls.length - 1][2] as { text: string; onPress?: () => void }[];
+    act(() => {
+        buttons.find((button) => button.text === label)?.onPress?.();
+    });
+};
+
+type SavedWorkout = {
+    skipped: { exerciseName: string; reason: string }[];
+    dayStatus: { status: string; totalExercises: number; completedExercises: number; skippedExercises: number };
+};
+const saved = () => mockSaveWorkout.mock.calls[0][0] as SavedWorkout;
+
+/** Renders the screen and lets last session's numbers load. */
+const renderScreen = async () => {
+    const screen = render(<WorkoutScreen />);
+    await act(async () => { });
+    return screen;
+};
+
+describe('WorkoutScreen: exercises not done and swaps', () => {
+    beforeEach(() => {
+        jest.spyOn(Alert, 'alert').mockImplementation(() => { });
+        mockSaveWorkout.mockClear();
+        useTimerStore.setState({ isRunning: true, startedAtMs: Date.now() - 40 * 60_000, accumulatedMs: 0, warmupMs: 600_000 });
+        useWorkoutDraftStore.getState().setDraft({
+            title: 'Push',
+            week: '1',
+            dayId: 'd1',
+            dayName: 'Day A',
+            mesocycleId: 'm1',
+            exercises: [exercise('p1', 'Bench Press'), exercise('p2', 'Lateral Raise')],
+        });
+        useWorkoutDraftStore.getState().updateSet('p1', 0, { weight: '80', reps: '8', completed: true });
+    });
+
+    it('asks about exercises left untouched, and saves them as out of time in one tap', async () => {
+        const { getByText } = await renderScreen();
+        fireEvent.press(getByText('Finish Workout'));
+
+        expect(Alert.alert).toHaveBeenLastCalledWith('1 exercise not done', expect.any(String), expect.any(Array));
+        pressAlertButton('Out of time');
+
+        await waitFor(() => expect(mockSaveWorkout).toHaveBeenCalledTimes(1));
+        expect(saved().skipped).toEqual([expect.objectContaining({ exerciseName: 'Lateral Raise', reason: 'time' })]);
+        expect(saved().dayStatus).toMatchObject({ status: 'completed', totalExercises: 2, completedExercises: 1, skippedExercises: 1 });
+    });
+
+    it('can still save the day as incomplete, with no reason', async () => {
+        const { getByText } = await renderScreen();
+        fireEvent.press(getByText('Finish Workout'));
+        pressAlertButton('Save Without Reason');
+
+        await waitFor(() => expect(mockSaveWorkout).toHaveBeenCalledTimes(1));
+        expect(saved().skipped).toEqual([]);
+        expect(saved().dayStatus).toMatchObject({ status: 'partial', skippedExercises: 0 });
+    });
+
+    it('marks an exercise as not done from its options, with the reason picked', async () => {
+        const { getByTestId, getByText } = await renderScreen();
+        fireEvent.press(getByTestId('exercise-options-p2'));
+        fireEvent.press(getByTestId('skip-unwell'));
+
+        expect(getByText('Not done · Discomfort or low energy')).toBeTruthy();
+
+        fireEvent.press(getByText('Finish Workout'));
+        await waitFor(() => expect(mockSaveWorkout).toHaveBeenCalledTimes(1));
+        expect(saved().skipped).toEqual([expect.objectContaining({ exerciseName: 'Lateral Raise', reason: 'unwell' })]);
+        expect(saved().dayStatus.status).toBe('completed');
+    });
+
+    it('swaps an exercise for today from its options', async () => {
+        const { getByTestId, getByLabelText, getByText } = await renderScreen();
+        fireEvent.press(getByTestId('exercise-options-p2'));
+        fireEvent.press(getByLabelText(/^Swap for /));
+        // Last session's numbers load again, for the new exercise.
+        await act(async () => { });
+
+        const swapped = useWorkoutDraftStore.getState().draft!.exercises[1];
+        expect(swapped.name).not.toBe('Lateral Raise');
+        expect(getByText('Swapped today, instead of Lateral Raise')).toBeTruthy();
+    });
+});

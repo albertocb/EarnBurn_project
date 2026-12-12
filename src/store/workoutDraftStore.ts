@@ -1,5 +1,7 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
+import { RestClock } from '../training/sessionClock';
+import { SkipReason } from '../training/sessionSummary';
 import { persistStorage } from './storage';
 import { ProgressionModel } from './types';
 
@@ -15,6 +17,18 @@ export interface DraftExercise {
     targetReps: string;
     restSeconds: number;
     plannedExerciseId?: string;
+    /** The exercise the session started with, when another one took its place today. */
+    plannedId?: string;
+    /** Set when the exercise was marked as not done. */
+    skipReason?: SkipReason;
+}
+
+/** What an exercise swapped in during the session brings with it. */
+export interface SwapTarget {
+    id: string;
+    name: string;
+    description: string;
+    restSeconds: number;
 }
 
 /** One row of the logger. Text is kept as typed so half-entered numbers survive. */
@@ -36,18 +50,13 @@ export interface DraftWorkout {
     exercises: DraftExercise[];
 }
 
-export interface RestTimer {
-    /** Wall-clock time the rest ends, so it keeps counting in the background. */
-    endsAtMs: number;
-    durationMs: number;
-}
-
 interface WorkoutDraftState {
     /** The workout in progress, if any. Persisted: it must outlive the process. */
     draft: DraftWorkout | null;
     /** Logged sets by exercise key. */
     sets: Record<string, SetLog[]>;
-    rest: RestTimer | null;
+    /** Wall-clock start, so the rest keeps counting while the app is in the background. */
+    rest: RestClock | null;
 
     /** Starts a workout, replacing any that was in progress. */
     setDraft: (draft: DraftWorkout) => void;
@@ -55,13 +64,32 @@ interface WorkoutDraftState {
     addSet: (exerciseKey: string) => void;
     /** Drops the last set of an exercise, keeping at least one. */
     removeSet: (exerciseKey: string) => void;
-    startRest: (seconds: number) => void;
-    adjustRest: (deltaSeconds: number) => void;
+    /** Starts counting a rest up from now, with the exercise's suggested rest as the goal. */
+    startRest: (goalSeconds: number) => void;
     clearRest: () => void;
+    /**
+     * Changes an exercise for today only. Sets already done stay with the exercise
+     * they were done on, and the sets still to do move to the new one.
+     */
+    swapExercise: (exerciseKey: string, next: SwapTarget) => void;
+    skipExercise: (exerciseKey: string, reason: SkipReason) => void;
+    unskipExercise: (exerciseKey: string) => void;
     clearDraft: () => void;
 }
 
 const emptySet = (): SetLog => ({ weight: '', reps: '', completed: false });
+
+function updateExercise(state: WorkoutDraftState, exerciseKey: string, patch: Partial<DraftExercise>) {
+    if (!state.draft) return state;
+    return {
+        draft: {
+            ...state.draft,
+            exercises: state.draft.exercises.map((exercise) =>
+                exercise.key === exerciseKey ? { ...exercise, ...patch } : exercise
+            ),
+        },
+    };
+}
 
 export const useWorkoutDraftStore = create<WorkoutDraftState>()(
     persist(
@@ -105,32 +133,76 @@ export const useWorkoutDraftStore = create<WorkoutDraftState>()(
                     return { sets: { ...state.sets, [exerciseKey]: current.slice(0, -1) } };
                 }),
 
-            startRest: (seconds) => {
-                const durationMs = Math.max(0, seconds) * 1000;
-                set({ rest: { endsAtMs: Date.now() + durationMs, durationMs } });
+            startRest: (goalSeconds) => {
+                set({ rest: { startedAtMs: Date.now(), goalMs: Math.max(0, goalSeconds) * 1000 } });
             },
 
-            adjustRest: (deltaSeconds) =>
+            clearRest: () => set({ rest: null }),
+
+            swapExercise: (exerciseKey, next) =>
                 set((state) => {
-                    if (!state.rest) return state;
-                    const deltaMs = deltaSeconds * 1000;
+                    if (!state.draft) return state;
+                    const index = state.draft.exercises.findIndex((exercise) => exercise.key === exerciseKey);
+                    if (index < 0) return state;
+
+                    const current = state.draft.exercises[index];
+                    const logs = state.sets[exerciseKey] ?? [];
+                    const done = logs.filter((log) => log.completed);
+                    const replacement: DraftExercise = {
+                        ...current,
+                        ...next,
+                        plannedId: current.plannedId ?? current.id,
+                        skipReason: undefined,
+                    };
+                    // Swapping back to the planned exercise is undoing the swap.
+                    if (replacement.plannedId === next.id) replacement.plannedId = undefined;
+
+                    const exercises = [...state.draft.exercises];
+                    if (done.length === 0) {
+                        // Numbers typed for the old exercise mean nothing for the new one.
+                        exercises[index] = replacement;
+                        return {
+                            draft: { ...state.draft, exercises },
+                            sets: { ...state.sets, [exerciseKey]: logs.map(emptySet) },
+                        };
+                    }
+
+                    let key = `${exerciseKey}~${next.id}`;
+                    for (let n = 2; exercises.some((exercise) => exercise.key === key); n += 1) {
+                        key = `${exerciseKey}~${next.id}~${n}`;
+                    }
+                    exercises.splice(index + 1, 0, {
+                        ...replacement,
+                        key,
+                        plannedExerciseId: current.plannedExerciseId ?? current.key,
+                    });
                     return {
-                        rest: {
-                            // Extending a rest that already ran out restarts it from now.
-                            endsAtMs: Math.max(state.rest.endsAtMs, Date.now()) + deltaMs,
-                            durationMs: Math.max(0, state.rest.durationMs + deltaMs),
+                        draft: { ...state.draft, exercises },
+                        sets: {
+                            ...state.sets,
+                            [exerciseKey]: done,
+                            [key]: Array.from({ length: Math.max(1, logs.length - done.length) }, emptySet),
                         },
                     };
                 }),
 
-            clearRest: () => set({ rest: null }),
+            skipExercise: (exerciseKey, reason) =>
+                set((state) => updateExercise(state, exerciseKey, { skipReason: reason })),
+
+            unskipExercise: (exerciseKey) =>
+                set((state) => updateExercise(state, exerciseKey, { skipReason: undefined })),
 
             clearDraft: () => set({ draft: null, sets: {}, rest: null }),
         }),
         {
             name: 'earnburn.workout',
-            version: 1,
+            // Version 2: rests count up from a start time instead of down to an end time.
+            version: 2,
             storage: persistStorage,
+            migrate: (persisted, version) => {
+                const state = persisted as WorkoutDraftState;
+                return version < 2 ? { ...state, rest: null } : state;
+            },
             partialize: ({ draft, sets, rest }) => ({ draft, sets, rest }),
         }
     )

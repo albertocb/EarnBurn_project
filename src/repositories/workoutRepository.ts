@@ -1,7 +1,8 @@
 import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 import { db } from '../db/client';
-import { setEntries, workoutDayStatus, workoutSessions } from '../db/schema';
+import { setEntries, skippedExercises, workoutDayStatus, workoutSessions } from '../db/schema';
 import { LastPerformance, pickLastPerformance } from '../training/lastPerformance';
+import { SkipReason } from '../training/sessionSummary';
 import { WorkoutDayStatusData } from './workoutDayStatusRepository';
 
 export interface WorkoutSessionData {
@@ -24,6 +25,12 @@ export interface SetEntryData {
     isWarmup: boolean;
 }
 
+export interface SkippedExerciseData {
+    id: string;
+    exerciseName: string;
+    reason: SkipReason;
+}
+
 export interface TrainingLogEntry {
     exerciseName: string;
     weight: number;
@@ -36,15 +43,17 @@ const isWorkingSet = sql`coalesce(${setEntries.isWarmup}, 0) = 0`;
 
 export const workoutRepository = {
     /**
-     * Stores a finished workout — the session, its sets and the progress of
-     * the planned day — in one transaction, so a failure leaves nothing behind.
+     * Stores a finished workout — the session, its sets, the exercises marked as
+     * not done and the progress of the planned day — in one transaction, so a
+     * failure leaves nothing behind.
      */
     saveWorkout: async (workout: {
         session: WorkoutSessionData;
         sets: SetEntryData[];
+        skipped?: SkippedExerciseData[];
         dayStatus?: WorkoutDayStatusData;
     }) => {
-        const { session, sets, dayStatus } = workout;
+        const { session, sets, skipped = [], dayStatus } = workout;
 
         db.transaction((tx) => {
             tx.insert(workoutSessions).values({
@@ -70,6 +79,15 @@ export const workoutRepository = {
                 }))).run();
             }
 
+            if (skipped.length > 0) {
+                tx.insert(skippedExercises).values(skipped.map((item) => ({
+                    id: item.id,
+                    workoutSessionId: session.id,
+                    exerciseName: item.exerciseName,
+                    reason: item.reason,
+                }))).run();
+            }
+
             if (!dayStatus) return;
 
             const key = and(
@@ -90,6 +108,7 @@ export const workoutRepository = {
                         status: dayStatus.status,
                         totalExercises: dayStatus.totalExercises,
                         completedExercises: dayStatus.completedExercises,
+                        skippedExercises: dayStatus.skippedExercises,
                         completedAt: dayStatus.completedAt,
                     },
                 })

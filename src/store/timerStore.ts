@@ -1,7 +1,15 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import { WARMUP_MS } from '../constants/timer';
 import { persistStorage } from './storage';
+
+/** The clock's running time at `nowMs`. */
+export function elapsedAt(
+    clock: { isRunning: boolean; startedAtMs: number | null; accumulatedMs: number },
+    nowMs: number
+): number {
+    const { isRunning, startedAtMs, accumulatedMs } = clock;
+    return isRunning && startedAtMs !== null ? accumulatedMs + Math.max(0, nowMs - startedAtMs) : accumulatedMs;
+}
 
 interface TimerState {
     isRunning: boolean;
@@ -21,10 +29,6 @@ interface TimerState {
     /** Marks the end of the warm-up: workout time counts from here. */
     endWarmup: () => void;
     getElapsedMs: () => number;
-    /** Length of the warm-up; the standard one until `endWarmup` says otherwise. */
-    getWarmupMs: () => number;
-    /** Elapsed time without the warm-up. */
-    getWorkoutMs: () => number;
 }
 
 export const useTimerStore = create<TimerState>()(
@@ -76,17 +80,7 @@ export const useTimerStore = create<TimerState>()(
                 set({ warmupMs: get().getElapsedMs() });
             },
 
-            getElapsedMs: () => {
-                const { isRunning, startedAtMs, accumulatedMs } = get();
-                if (isRunning && startedAtMs !== null) {
-                    return accumulatedMs + (Date.now() - startedAtMs);
-                }
-                return accumulatedMs;
-            },
-
-            getWarmupMs: () => get().warmupMs ?? WARMUP_MS,
-
-            getWorkoutMs: () => Math.max(0, get().getElapsedMs() - get().getWarmupMs()),
+            getElapsedMs: () => elapsedAt(get(), Date.now()),
         }),
         {
             name: 'earnburn.timer',

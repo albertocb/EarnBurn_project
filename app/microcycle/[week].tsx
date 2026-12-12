@@ -89,7 +89,7 @@ function activeExercise(slot: ExerciseSlot) {
 export default function MicrocycleScreen() {
     const { week, mesocycleId, type } = useLocalSearchParams();
     const router = useRouter();
-    const { t, language } = useT();
+    const { t, tp, language } = useT();
     const setDraft = useWorkoutDraftStore((state) => state.setDraft);
     const activeDraft = useWorkoutDraftStore((state) => state.draft);
     const mesocycle = useProgramStore((state) =>
@@ -380,13 +380,19 @@ export default function MicrocycleScreen() {
                                 {isCompleted && (
                                     <View style={styles.statusBadgeCompleted}>
                                         <Ionicons name="checkmark-circle" size={14} color={colors.textSecondary} />
-                                        <Text style={styles.statusTextCompleted}>{t('week.done')}</Text>
+                                        <Text style={styles.statusTextCompleted}>
+                                            {t('week.done')}
+                                            {statusData?.skippedExercises ? ` · ${tp('week.skipped', statusData.skippedExercises)}` : ''}
+                                        </Text>
                                     </View>
                                 )}
                                 {isPartial && (
                                     <View style={styles.statusBadgePartial}>
                                         <Ionicons name="alert-circle" size={14} color={colors.warning} />
-                                        <Text style={styles.statusTextPartial}>{t('week.partial')}</Text>
+                                        <Text style={styles.statusTextPartial}>
+                                            {t('week.partial')}
+                                            {statusData?.skippedExercises ? ` · ${tp('week.skipped', statusData.skippedExercises)}` : ''}
+                                        </Text>
                                     </View>
                                 )}
                             </View>

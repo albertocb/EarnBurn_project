@@ -2,12 +2,31 @@ import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { useRouter } from 'expo-router';
 import React, { useEffect, useRef, useState } from 'react';
-import { Alert, Keyboard, Pressable, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import {
+    Alert,
+    Keyboard,
+    LayoutChangeEvent,
+    NativeScrollEvent,
+    NativeSyntheticEvent,
+    Pressable,
+    ScrollView,
+    StyleSheet,
+    Text,
+    TextInput,
+    TouchableOpacity,
+    useWindowDimensions,
+    View,
+} from 'react-native';
 import { AppScreen } from '../../src/components/AppScreen';
 import { Button } from '../../src/components/common/Button';
 import { Card } from '../../src/components/common/Card';
+import { ExerciseOptionsSheet } from '../../src/components/ExerciseOptionsSheet';
 import { RestTimer } from '../../src/components/RestTimer';
-import { workoutRepository } from '../../src/repositories/workoutRepository';
+import { SessionRing } from '../../src/components/SessionRing';
+import { Exercise, exercises as allExercises } from '../../src/data/exercises';
+import { useRestAlert } from '../../src/hooks/useRestAlert';
+import { SkippedExerciseData, workoutRepository } from '../../src/repositories/workoutRepository';
+import { PlanningService } from '../../src/services/planningService';
 import { useTimerStore } from '../../src/store/timerStore';
 import { useUserStore } from '../../src/store/userStore';
 import { DraftExercise, SetLog, useWorkoutDraftStore } from '../../src/store/workoutDraftStore';
@@ -17,6 +36,8 @@ import { borderRadius, colors, spacing, typography } from '../../src/theme/theme
 import { formatBodyweightLoad, getLoadKind, isBodyweightExercise } from '../../src/training/bodyweight';
 import { LastPerformance } from '../../src/training/lastPerformance';
 import { getProgressionHint } from '../../src/training/progression';
+import { getRestSeconds } from '../../src/training/rest';
+import { SkipReason, summarizeSession } from '../../src/training/sessionSummary';
 import { isValidLoggedSet } from '../../src/training/setValidation';
 import { createId } from '../../src/utils/id';
 import { parseDecimal, parseWholeNumber } from '../../src/utils/number';
@@ -28,6 +49,19 @@ interface ParsedSet {
     reps: number;
 }
 
+const catalog = new Map(allExercises.map((exercise) => [exercise.id, exercise]));
+
+/** What an exercise can be swapped for today: alternatives to the planned one, and the planned one itself. */
+function swapOptions(exercise: DraftExercise): Exercise[] {
+    const planned = catalog.get(exercise.plannedId ?? exercise.id);
+    if (!planned) return [];
+    const options = [planned, ...PlanningService.findAlternatives(allExercises, planned)];
+    return options.filter((option) => option.id !== exercise.id);
+}
+
+/** Past this share of the ring scrolled away, the rest shows in the bar at the bottom instead. */
+const RING_HIDDEN_SHARE = 0.6;
+
 export default function WorkoutScreen() {
     const router = useRouter();
     const draft = useWorkoutDraftStore((state) => state.draft);
@@ -37,32 +71,47 @@ export default function WorkoutScreen() {
     const removeSet = useWorkoutDraftStore((state) => state.removeSet);
     const startRest = useWorkoutDraftStore((state) => state.startRest);
     const clearDraft = useWorkoutDraftStore((state) => state.clearDraft);
+    const rest = useWorkoutDraftStore((state) => state.rest);
+    const swapExercise = useWorkoutDraftStore((state) => state.swapExercise);
+    const skipExercise = useWorkoutDraftStore((state) => state.skipExercise);
+    const unskipExercise = useWorkoutDraftStore((state) => state.unskipExercise);
     const warmupEnded = useTimerStore((state) => state.warmupMs !== null);
     const units = useUserStore((state) => state.profile.units);
-    const { t, language } = useT();
+    const { t, tp, language } = useT();
+    const { width } = useWindowDimensions();
 
     const [previous, setPrevious] = useState<Record<string, LastPerformance>>({});
     /** `exerciseKey:index` of the row that was ticked without valid numbers. */
     const [invalidSet, setInvalidSet] = useState<string | null>(null);
     const [saving, setSaving] = useState(false);
+    /** Key of the exercise whose options sheet is open. */
+    const [optionsKey, setOptionsKey] = useState<string | null>(null);
+    const [ringVisible, setRingVisible] = useState(true);
+    const ringBounds = useRef({ y: 0, height: 0 });
     const scrollRef = useRef<ScrollView>(null);
 
     const unit = weightUnit(units);
+    const ringSize = Math.min(width - 2 * spacing.l, 300);
+
+    useRestAlert(rest);
 
     // The tab stays mounted, so a new workout would open where the last one was left.
+    const workoutId = draft ? `${draft.mesocycleId}|${draft.week}|${draft.dayId}` : null;
     useEffect(() => {
         scrollRef.current?.scrollTo({ y: 0, animated: false });
-    }, [draft]);
+        setRingVisible(true);
+    }, [workoutId]);
 
     // What was lifted last time, for the "Previous" column and one-tap repeats.
+    const exerciseNames = draft ? draft.exercises.map((exercise) => exercise.name).join('\n') : null;
     useEffect(() => {
-        if (!draft) {
+        if (exerciseNames === null) {
             setPrevious({});
             return;
         }
 
         let cancelled = false;
-        workoutRepository.getLastPerformance(draft.exercises.map((exercise) => exercise.name))
+        workoutRepository.getLastPerformance(exerciseNames.split('\n'))
             .then((result) => {
                 if (!cancelled) setPrevious(result);
             })
@@ -71,7 +120,18 @@ export default function WorkoutScreen() {
         return () => {
             cancelled = true;
         };
-    }, [draft]);
+    }, [exerciseNames]);
+
+    const handleRingLayout = (event: LayoutChangeEvent) => {
+        const { y, height } = event.nativeEvent.layout;
+        ringBounds.current = { y, height };
+    };
+
+    const handleScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+        const { y, height } = ringBounds.current;
+        const visible = event.nativeEvent.contentOffset.y < y + height * RING_HIDDEN_SHARE;
+        setRingVisible((current) => (current === visible ? current : visible));
+    };
 
     /**
      * Reads a row, falling back to last session's numbers for anything left blank.
@@ -139,7 +199,12 @@ export default function WorkoutScreen() {
         ]);
     };
 
-    const handleFinishWorkout = async () => {
+    /**
+     * Saves the workout. Exercises with nothing logged and no reason given are
+     * asked about first; `untouched` is the answer: left as they are, or not
+     * done for lack of time.
+     */
+    const finishWorkout = async (untouched: 'ask' | 'leave' | 'time' = 'ask') => {
         if (!draft || saving) return;
 
         const loggedSets: { exerciseIndex: number; exercise: DraftExercise; setIndex: number; set: ParsedSet }[] = [];
@@ -168,12 +233,45 @@ export default function WorkoutScreen() {
             return;
         }
 
-        const totalExercises = draft.exercises.length;
-        const completedExercises = new Set(loggedSets.map((item) => item.exerciseIndex)).size;
-        const isCompleted = completedExercises === totalExercises;
+        const loggedKeys = new Set(loggedSets.map((item) => item.exercise.key));
+        const before = summarizeSession(draft.exercises, loggedKeys);
+
+        // Running out of time is the usual reason, so it is one tap away.
+        if (untouched === 'ask' && before.untouchedKeys.length > 0) {
+            const count = summarizeSession(
+                draft.exercises.filter((exercise) => before.untouchedKeys.includes(exercise.key)),
+                loggedKeys
+            ).totalExercises;
+            Alert.alert(
+                tp('workout.untouched.title', count),
+                t('workout.untouched.message'),
+                [
+                    { text: t('common.keepGoing'), style: 'cancel' },
+                    { text: t('workout.untouched.noReason'), onPress: () => finishWorkout('leave') },
+                    { text: t('skip.reason.time'), onPress: () => finishWorkout('time') },
+                ]
+            );
+            return;
+        }
+
+        const exercises = untouched === 'time'
+            ? draft.exercises.map((exercise) =>
+                before.untouchedKeys.includes(exercise.key) ? { ...exercise, skipReason: 'time' as const } : exercise
+            )
+            : draft.exercises;
+        const summary = summarizeSession(exercises, loggedKeys);
+
         const now = new Date().toISOString();
-        const durationMs = useTimerStore.getState().getWorkoutMs();
+        // The warm-up is part of the session.
+        const durationMs = useTimerStore.getState().getElapsedMs();
         const sessionId = createId('session');
+        const skipped: SkippedExerciseData[] = exercises
+            .filter((exercise) => exercise.skipReason !== undefined)
+            .map((exercise, index) => ({
+                id: `${sessionId}-skip-${index}`,
+                exerciseName: exercise.name,
+                reason: exercise.skipReason as SkipReason,
+            }));
 
         setSaving(true);
         try {
@@ -193,14 +291,16 @@ export default function WorkoutScreen() {
                     reps: set.reps,
                     isWarmup: false,
                 })),
+                skipped,
                 dayStatus: draft.mesocycleId
                     ? {
                         mesocycleId: draft.mesocycleId,
                         week: draft.week,
                         dayId: draft.dayId,
-                        status: isCompleted ? 'completed' : 'partial',
-                        totalExercises,
-                        completedExercises,
+                        status: summary.isCompleted ? 'completed' : 'partial',
+                        totalExercises: summary.totalExercises,
+                        completedExercises: summary.completedExercises,
+                        skippedExercises: summary.skippedExercises,
                         completedAt: now,
                     }
                     : undefined,
@@ -217,10 +317,34 @@ export default function WorkoutScreen() {
         router.navigate('/');
         Alert.alert(
             t('workout.saved.title'),
-            isCompleted
-                ? t('workout.saved.completed')
-                : t('workout.saved.partial', { done: completedExercises, total: totalExercises })
+            !summary.isCompleted
+                ? t('workout.saved.partial', { done: summary.completedExercises, total: summary.totalExercises })
+                : summary.skippedExercises > 0
+                    ? tp('workout.saved.completedSkipped', summary.skippedExercises)
+                    : t('workout.saved.completed')
         );
+    };
+
+    const optionsExercise = draft?.exercises.find((exercise) => exercise.key === optionsKey) ?? null;
+    const optionsHasDoneSets = optionsExercise ? (sets[optionsExercise.key] ?? []).some((log) => log.completed) : false;
+
+    const handleSwap = (alt: Exercise) => {
+        if (!optionsExercise) return;
+        swapExercise(optionsExercise.key, {
+            id: alt.id,
+            name: alt.name,
+            description: alt.description,
+            restSeconds: getRestSeconds(alt.pattern, optionsExercise.targetReps),
+        });
+        if (invalidSet?.startsWith(`${optionsExercise.key}:`)) setInvalidSet(null);
+        setOptionsKey(null);
+    };
+
+    const handleSkip = (reason: SkipReason) => {
+        if (!optionsExercise) return;
+        skipExercise(optionsExercise.key, reason);
+        if (invalidSet?.startsWith(`${optionsExercise.key}:`)) setInvalidSet(null);
+        setOptionsKey(null);
     };
 
     if (!draft) {
@@ -233,11 +357,24 @@ export default function WorkoutScreen() {
         );
     }
 
-    const allSets = draft.exercises.flatMap((exercise) => sets[exercise.key] ?? []);
+    // Sets left of an exercise marked as not done are no longer to do.
+    const allSets = draft.exercises.flatMap((exercise) =>
+        (sets[exercise.key] ?? []).filter((log) => !exercise.skipReason || log.completed)
+    );
     const doneCount = allSets.filter((log) => log.completed).length;
 
     return (
-        <AppScreen contentContainerStyle={styles.scroll} footer={<RestTimer />} scrollRef={scrollRef}>
+        <AppScreen
+            contentContainerStyle={styles.scroll}
+            footer={<RestTimer hidden={ringVisible} />}
+            scrollRef={scrollRef}
+            onScroll={handleScroll}
+            showTimer={false}
+        >
+            <View style={styles.ring} onLayout={handleRingLayout}>
+                <SessionRing size={ringSize} />
+            </View>
+
             <View style={styles.header}>
                 <View style={styles.headerText}>
                     <Text style={styles.title}>{localizeDayName(draft.dayName, language)}</Text>
@@ -280,20 +417,56 @@ export default function WorkoutScreen() {
                     language
                 );
                 const exerciseName = localizeExerciseName(exercise.name, language);
+                const skipped = exercise.skipReason !== undefined;
+                const plannedName = exercise.plannedId ? catalog.get(exercise.plannedId)?.name : undefined;
 
                 return (
                     <View key={exercise.key} style={styles.exerciseContainer}>
                         <View style={styles.exerciseHeader}>
-                            <Text style={styles.exerciseName}>{exerciseName}</Text>
-                            <Text style={styles.targetText}>
-                                {exercise.prescription
-                                    ? localizePrescription(exercise.prescription, language)
-                                    : t('prescription.reps', { reps: exercise.targetReps })}
-                            </Text>
+                            <View style={styles.exerciseTitle}>
+                                <Text style={[styles.exerciseName, skipped && styles.exerciseNameSkipped]}>{exerciseName}</Text>
+                                <Text style={styles.targetText}>
+                                    {exercise.prescription
+                                        ? localizePrescription(exercise.prescription, language)
+                                        : t('prescription.reps', { reps: exercise.targetReps })}
+                                </Text>
+                            </View>
+                            {!skipped && (
+                                <Pressable
+                                    onPress={() => setOptionsKey(exercise.key)}
+                                    hitSlop={12}
+                                    style={styles.optionsButton}
+                                    accessibilityRole="button"
+                                    accessibilityLabel={t('workout.options.a11y', { exercise: exerciseName })}
+                                    testID={`exercise-options-${exercise.key}`}
+                                >
+                                    <Ionicons name="ellipsis-horizontal" size={22} color={colors.textSecondary} />
+                                </Pressable>
+                            )}
                         </View>
-                        {hint && <Text style={styles.hint}>{hint}</Text>}
+                        {plannedName && (
+                            <View style={styles.swappedBadge}>
+                                <Ionicons name="swap-horizontal" size={13} color={colors.secondary} />
+                                <Text style={styles.swappedText}>
+                                    {t('workout.swappedFrom', { exercise: localizeExerciseName(plannedName, language) })}
+                                </Text>
+                            </View>
+                        )}
+                        {skipped && exercise.skipReason && (
+                            <View style={styles.skippedCard} testID={`skipped-${exercise.key}`}>
+                                <Ionicons name="remove-circle-outline" size={18} color={colors.textSecondary} />
+                                <Text style={styles.skippedText}>
+                                    {t('workout.skipped', { reason: t(`skip.reason.${exercise.skipReason}`) })}
+                                </Text>
+                                <Pressable onPress={() => unskipExercise(exercise.key)} hitSlop={8}>
+                                    <Text style={[styles.linkText, { color: colors.secondary }]}>{t('common.undo')}</Text>
+                                </Pressable>
+                            </View>
+                        )}
+                        {hint && !skipped && <Text style={styles.hint}>{hint}</Text>}
 
                         {exerciseSets.map((set, index) => {
+                            if (skipped && !set.completed) return null;
                             const lastSet = last?.sets[index];
                             const isInvalid = invalidSet === `${exercise.key}:${index}`;
                             const lastLoad = lastSet
@@ -376,7 +549,7 @@ export default function WorkoutScreen() {
                             <Text style={styles.invalidText}>{t('workout.invalid')}</Text>
                         )}
 
-                        <View style={styles.setActions}>
+                        {!skipped && <View style={styles.setActions}>
                             {exerciseSets.length > 1 && !exerciseSets[exerciseSets.length - 1].completed && (
                                 <Pressable onPress={() => removeSet(exercise.key)} hitSlop={8}>
                                     <Text style={styles.linkText}>{t('workout.removeSet')}</Text>
@@ -385,17 +558,27 @@ export default function WorkoutScreen() {
                             <Pressable onPress={() => addSet(exercise.key)} hitSlop={8}>
                                 <Text style={[styles.linkText, { color: colors.secondary }]}>{t('workout.addSet')}</Text>
                             </Pressable>
-                        </View>
+                        </View>}
                     </View>
                 );
             })}
 
             <Button
                 title={t('workout.finish')}
-                onPress={handleFinishWorkout}
+                onPress={() => finishWorkout()}
                 loading={saving}
                 disabled={saving}
                 style={styles.finishButton}
+            />
+
+            <ExerciseOptionsSheet
+                visible={optionsExercise !== null}
+                exerciseName={optionsExercise?.name ?? ''}
+                alternatives={optionsExercise ? swapOptions(optionsExercise) : []}
+                hasDoneSets={optionsHasDoneSets}
+                onSwap={handleSwap}
+                onSkip={handleSkip}
+                onClose={() => setOptionsKey(null)}
             />
         </AppScreen>
     );
@@ -420,9 +603,28 @@ const styles = StyleSheet.create({
     warmupText: { ...typography.caption, color: colors.textSecondary, marginTop: spacing.xs },
     warmupActions: { flexDirection: 'row', justifyContent: 'space-between', marginTop: spacing.m },
 
+    ring: { alignItems: 'center', marginBottom: spacing.l },
+
     exerciseContainer: { marginBottom: spacing.xl },
-    exerciseHeader: { marginBottom: spacing.s },
+    exerciseHeader: { marginBottom: spacing.s, flexDirection: 'row', alignItems: 'flex-start', gap: spacing.m },
+    exerciseTitle: { flex: 1 },
     exerciseName: { ...typography.h2, color: colors.text },
+    exerciseNameSkipped: { color: colors.textSecondary },
+    optionsButton: { paddingTop: spacing.xs },
+    swappedBadge: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, marginBottom: spacing.s },
+    swappedText: { ...typography.caption, color: colors.secondary },
+    skippedCard: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: spacing.s,
+        padding: spacing.m,
+        marginBottom: spacing.s,
+        borderRadius: borderRadius.m,
+        borderWidth: 1,
+        borderColor: colors.border,
+        backgroundColor: colors.surface,
+    },
+    skippedText: { ...typography.body, color: colors.textSecondary, flex: 1, fontSize: 14 },
     targetText: { ...typography.caption, color: colors.textSecondary, marginTop: 2 },
     hint: { ...typography.caption, color: colors.secondary, marginBottom: spacing.s },
 

@@ -116,6 +116,15 @@ export const setEntries = sqliteTable('set_entries', {
     isWarmup: integer('is_warmup', { mode: 'boolean' }).default(false),
 });
 
+// An exercise of the session that was marked as not done, and why. Sets done
+// before it was marked stay in set_entries.
+export const skippedExercises = sqliteTable('skipped_exercises', {
+    id: text('id').primaryKey(),
+    workoutSessionId: text('workout_session_id').references(() => workoutSessions.id, { onDelete: 'cascade' }).notNull(),
+    exerciseName: text('exercise_name').notNull(),
+    reason: text('reason').notNull(), // 'time' | 'equipment' | 'unwell' | 'other'
+});
+
 // Progress of one planned day. Week numbers and day ids repeat in every
 // mesocycle, so the mesocycle is part of the key.
 export const workoutDayStatus = sqliteTable('workout_day_status', {
@@ -125,6 +134,7 @@ export const workoutDayStatus = sqliteTable('workout_day_status', {
     status: text('status').notNull(), // 'completed' | 'partial'
     totalExercises: integer('total_exercises').notNull(),
     completedExercises: integer('completed_exercises').notNull(),
+    skippedExercises: integer('skipped_exercises').notNull().default(0),
     completedAt: text('completed_at').notNull(),
 }, (table) => ({
     pk: primaryKey({ columns: [table.mesocycleId, table.week, table.dayId] }),

@@ -33,6 +33,8 @@
     "src/training/recommendedExercises.ts",
     "src/training/repRanges.ts",
     "src/training/rest.ts",
+    "src/training/sessionClock.ts",
+    "src/training/sessionSummary.ts",
     "src/training/setValidation.ts",
     "src/utils/date.ts",
     "src/utils/number.ts",

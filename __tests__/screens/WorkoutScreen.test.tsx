@@ -9,10 +9,12 @@ const mockNavigate = jest.fn();
 jest.mock('expo-router', () => ({ useRouter: () => ({ navigate: mockNavigate, push: jest.fn() }) }));
 
 const mockSaveWorkout = jest.fn((_workout: unknown) => Promise.resolve());
+const mockLoggedExercises = jest.fn((): Promise<{ exerciseName: string; date: string }[]> => Promise.resolve([]));
 const mockRecentPerformance = jest.fn((_names: string[]): Promise<Record<string, unknown>> => Promise.resolve({}));
 jest.mock('../../src/repositories/workoutRepository', () => ({
     workoutRepository: {
         getRecentPerformance: (names: string[]) => mockRecentPerformance(names),
+        getLoggedExercisesSince: () => mockLoggedExercises(),
         saveWorkout: (workout: unknown) => mockSaveWorkout(workout),
     },
 }));
@@ -172,6 +174,23 @@ describe('WorkoutScreen: coming back from a break', () => {
 
         fireEvent.press(getByLabelText('Bench Press set 1 done'));
         expect(useWorkoutDraftStore.getState().sets.p1[0]).toMatchObject({ weight: '80', reps: '8', completed: true });
+    });
+
+    it('starts over after half a year, and spots a variant of a movement trained lately', async () => {
+        const longAgo = new Date(Date.now() - 200 * 86_400_000).toISOString();
+        mockRecentPerformance.mockImplementation(() => Promise.resolve({
+            'Bench Press': [{ date: longAgo, sets: [{ weight: 100, reps: 8 }] }],
+        }));
+        mockLoggedExercises.mockImplementation(() => Promise.resolve([
+            { exerciseName: 'Cable Lateral Raise', date: new Date(Date.now() - 4 * 86_400_000).toISOString() },
+        ]));
+        const { getByText, queryAllByPlaceholderText } = await renderScreen();
+
+        expect(getByText(/^New exercise: .* Stop 2 more reps short of failure than planned\.$/)).toBeTruthy();
+        // The old weight no longer applies, so it is not offered.
+        expect(queryAllByPlaceholderText('100')).toHaveLength(0);
+        expect(getByText('New variant of a movement you already train. Stop 1 more rep short of failure than planned.')).toBeTruthy();
+        mockLoggedExercises.mockImplementation(() => Promise.resolve([]));
     });
 
     it('keeps the deload advice on a deload week', async () => {

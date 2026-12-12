@@ -34,8 +34,17 @@ import { localizeDayName, localizeExerciseName, localizePrescription, localizeTe
 import { useT } from '../../src/i18n/useT';
 import { borderRadius, colors, spacing, typography } from '../../src/theme/theme';
 import { formatBodyweightLoad, getLoadKind, isBodyweightExercise } from '../../src/training/bodyweight';
-import { LastPerformance } from '../../src/training/lastPerformance';
-import { getLoadRamp, getLoadRampHint, getRampWeight, LoadRamp, RAMP_HISTORY_SESSIONS } from '../../src/training/loadRamp';
+import { LastPerformance, PerformedSet } from '../../src/training/lastPerformance';
+import {
+    getLoadRamp,
+    getLoadRampHint,
+    getRampSet,
+    getVariantDates,
+    LoadRamp,
+    LoggedExercise,
+    RAMP_HISTORY_SESSIONS,
+    VARIANT_LOOKBACK_DAYS,
+} from '../../src/training/loadRamp';
 import { getProgressionHint } from '../../src/training/progression';
 import { getRestSeconds } from '../../src/training/rest';
 import { SkipReason, summarizeSession } from '../../src/training/sessionSummary';
@@ -51,6 +60,7 @@ interface ParsedSet {
 }
 
 const catalog = new Map(allExercises.map((exercise) => [exercise.id, exercise]));
+const catalogByName = new Map(allExercises.map((exercise) => [exercise.name, exercise]));
 
 /** What an exercise can be swapped for today: alternatives to the planned one, and the planned one itself. */
 function swapOptions(exercise: DraftExercise): Exercise[] {
@@ -81,8 +91,16 @@ export default function WorkoutScreen() {
     const { t, tp, language } = useT();
     const { width } = useWindowDimensions();
 
-    /** The last sessions of each exercise of the draft, newest first, and which exercises they were loaded for. */
-    const [recent, setRecent] = useState<{ names: string; byName: Record<string, LastPerformance[]> } | null>(null);
+    /**
+     * The last sessions of each exercise of the draft, newest first; every
+     * exercise logged lately, to spot variants; and which exercises they were
+     * loaded for.
+     */
+    const [recent, setRecent] = useState<{
+        names: string;
+        byName: Record<string, LastPerformance[]>;
+        log: LoggedExercise[];
+    } | null>(null);
     /** `exerciseKey:index` of the row that was ticked without valid numbers. */
     const [invalidSet, setInvalidSet] = useState<string | null>(null);
     const [saving, setSaving] = useState(false);
@@ -114,9 +132,13 @@ export default function WorkoutScreen() {
         }
 
         let cancelled = false;
-        workoutRepository.getRecentPerformance(exerciseNames.split('\n'), RAMP_HISTORY_SESSIONS)
-            .then((byName) => {
-                if (!cancelled) setRecent({ names: exerciseNames, byName });
+        const since = new Date(Date.now() - VARIANT_LOOKBACK_DAYS * 24 * 60 * 60 * 1000).toISOString();
+        Promise.all([
+            workoutRepository.getRecentPerformance(exerciseNames.split('\n'), RAMP_HISTORY_SESSIONS),
+            workoutRepository.getLoggedExercisesSince(since),
+        ])
+            .then(([byName, log]) => {
+                if (!cancelled) setRecent({ names: exerciseNames, byName, log });
             })
             .catch((e) => console.error('Failed to load previous performance', e));
 
@@ -145,15 +167,20 @@ export default function WorkoutScreen() {
      */
     const rampOf = (exercise: DraftExercise): LoadRamp | null => {
         if (!draft || draft.isDeload || recent?.names !== exerciseNames) return null;
-        return getLoadRamp(recent.byName[exercise.name] ?? [], new Date());
+        const self = catalog.get(exercise.id);
+        const variantDates = self ? getVariantDates(self, recent.log, catalogByName) : [];
+        return getLoadRamp(recent.byName[exercise.name] ?? [], new Date(), variantDates);
     };
 
-    /** The weight offered for a set: reduced on the way back from a break, otherwise last session's. */
-    const suggestedWeight = (exercise: DraftExercise, index: number, ramp = rampOf(exercise)): number | undefined => {
-        if (ramp?.kind === 'return' && getLoadKind(exercise.id) === 'weight') {
-            return getRampWeight(ramp, index, units) ?? undefined;
-        }
-        return lastOf(exercise)?.sets[index]?.weight;
+    /**
+     * The numbers offered for a set: reduced on the way back from a break, none
+     * when an exercise starts over (its old numbers no longer apply), otherwise
+     * last session's.
+     */
+    const suggestedSet = (exercise: DraftExercise, index: number, ramp = rampOf(exercise)): PerformedSet | undefined => {
+        if (ramp?.kind === 'return') return getRampSet(ramp, index, getLoadKind(exercise.id), units) ?? undefined;
+        if (ramp && ramp.step === 0) return undefined;
+        return lastOf(exercise)?.sets[index];
     };
 
     /**
@@ -161,12 +188,11 @@ export default function WorkoutScreen() {
      * A bodyweight row with no extra load stays blank, so it keeps showing "BW".
      */
     const resolveSet = (exercise: DraftExercise, index: number, log: SetLog) => {
-        const last = lastOf(exercise)?.sets[index];
+        const suggested = suggestedSet(exercise, index);
         const bodyweight = isBodyweightExercise(exercise.id);
-        const weight = suggestedWeight(exercise, index);
-        const suggested = weight !== undefined && !(bodyweight && weight === 0) ? formatWeight(weight, units) : null;
-        const weightText = log.weight.trim() !== '' ? log.weight : suggested ?? (bodyweight ? '' : '0');
-        const repsText = log.reps.trim() !== '' ? log.reps : last ? String(last.reps) : '';
+        const suggestedWeight = suggested && !(bodyweight && suggested.weight === 0) ? formatWeight(suggested.weight, units) : null;
+        const weightText = log.weight.trim() !== '' ? log.weight : suggestedWeight ?? (bodyweight ? '' : '0');
+        const repsText = log.reps.trim() !== '' ? log.reps : suggested ? String(suggested.reps) : '';
         return { weightText, repsText };
     };
 
@@ -495,7 +521,7 @@ export default function WorkoutScreen() {
                         {exerciseSets.map((set, index) => {
                             if (skipped && !set.completed) return null;
                             const lastSet = last?.sets[index];
-                            const suggested = suggestedWeight(exercise, index, ramp);
+                            const suggested = suggestedSet(exercise, index, ramp);
                             const isInvalid = invalidSet === `${exercise.key}:${index}`;
                             const lastLoad = lastSet
                                 ? bodyweight
@@ -504,8 +530,8 @@ export default function WorkoutScreen() {
                                 : null;
                             // Bodyweight rows take only optional extra load, so "BW" until something is typed.
                             const weightPlaceholder = bodyweight
-                                ? lastSet && lastSet.weight > 0 ? `+${formatWeight(lastSet.weight, units)}` : t('load.bodyweight')
-                                : suggested !== undefined ? formatWeight(suggested, units) : unit;
+                                ? suggested && suggested.weight > 0 ? `+${formatWeight(suggested.weight, units)}` : t('load.bodyweight')
+                                : suggested ? formatWeight(suggested.weight, units) : unit;
 
                             return (
                                 <View
@@ -553,7 +579,7 @@ export default function WorkoutScreen() {
                                             value={set.reps}
                                             onChangeText={(text) => editSet(exercise, index, { reps: text })}
                                             keyboardType="number-pad"
-                                            placeholder={lastSet ? String(lastSet.reps) : t('workout.repsPlaceholder')}
+                                            placeholder={suggested ? String(suggested.reps) : t('workout.repsPlaceholder')}
                                             placeholderTextColor={colors.textDim}
                                             accessibilityLabel={t('workout.a11y.reps', { exercise: exerciseName, set: index + 1 })}
                                         />

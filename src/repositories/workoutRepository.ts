@@ -1,7 +1,8 @@
-import { and, desc, eq, inArray, sql } from 'drizzle-orm';
+import { and, desc, eq, gte, inArray, sql } from 'drizzle-orm';
 import { db } from '../db/client';
 import { setEntries, skippedExercises, workoutDayStatus, workoutSessions } from '../db/schema';
 import { LastPerformance, pickRecentPerformances } from '../training/lastPerformance';
+import { LoggedExercise } from '../training/loadRamp';
 import { SkipReason } from '../training/sessionSummary';
 import { WorkoutDayStatusData } from './workoutDayStatusRepository';
 
@@ -149,5 +150,15 @@ export const workoutRepository = {
             .where(and(inArray(setEntries.exerciseName, exerciseNames), isWorkingSet));
 
         return pickRecentPerformances(rows, sessions);
+    },
+
+    /** Every exercise with working sets in a session on or after `since` (an ISO timestamp), once per session. */
+    getLoggedExercisesSince: async (since: string): Promise<LoggedExercise[]> => {
+        return await db
+            .selectDistinct({ exerciseName: setEntries.exerciseName, date: workoutSessions.date })
+            .from(setEntries)
+            .innerJoin(workoutSessions, eq(setEntries.workoutSessionId, workoutSessions.id))
+            .where(and(gte(workoutSessions.date, since), isWorkingSet))
+            .orderBy(desc(workoutSessions.date));
     },
 };

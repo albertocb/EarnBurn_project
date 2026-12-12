@@ -300,6 +300,23 @@ test('getRecentPerformance returns the latest sessions per exercise, newest firs
   assert.deepEqual(await workoutRepository.getRecentPerformance([], 3), {});
 });
 
+test('getLoggedExercisesSince lists each exercise once per session, from a date on, without warm-ups', async () => {
+  await workoutRepository.saveWorkout(workout('old'));
+  await workoutRepository.saveWorkout({
+    session: { id: 'new', date: '2026-02-09T18:00:00.000Z' },
+    sets: [
+      { id: 'new-0-0', exerciseName: 'Bench Press', setOrder: 0, weight: 82.5, reps: 8, isWarmup: false },
+      { id: 'new-0-1', exerciseName: 'Bench Press', setOrder: 1, weight: 82.5, reps: 6, isWarmup: false },
+      { id: 'new-w', exerciseName: 'Lateral Raise', setOrder: 0, weight: 5, reps: 15, isWarmup: true },
+    ],
+  });
+
+  assert.deepEqual(await workoutRepository.getLoggedExercisesSince('2026-02-05T00:00:00.000Z'), [
+    { exerciseName: 'Bench Press', date: '2026-02-09T18:00:00.000Z' },
+  ]);
+  assert.equal((await workoutRepository.getLoggedExercisesSince('2026-01-01T00:00:00.000Z')).length, 2);
+});
+
 test('the profile is a single row that later saves update', async () => {
   assert.equal(await athleteRepository.getProfile(), null);
 

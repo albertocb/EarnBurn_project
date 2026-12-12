@@ -7,6 +7,7 @@ installAppMocks();
 const { exercises } = require('../.tmp-test/data/exercises.js');
 const { PlanningService } = require('../.tmp-test/services/planningService.js');
 const { getRecommendedExerciseIds } = require('../.tmp-test/training/recommendedExercises.js');
+const { getHoldDays, getSplitTemplate } = require('../.tmp-test/services/planningService.js');
 
 const byId = new Map(exercises.map((exercise) => [exercise.id, exercise]));
 const SPLITS = ['Full Body', 'Upper/Lower', 'PPL'];
@@ -299,7 +300,7 @@ test('findAlternatives only offers exercises for the same muscles', () => {
   // Closest match first: another chest-led press before a triceps-led one.
   assert.equal(forBench[0].name, 'Incline Dumbbell Press');
 
-  // Holds of the same muscle are offered too: a swap is how they come into a plan.
+  // Holds of the same muscle are offered too.
   assert.deepEqual(names('17'), ['Smith Machine Calf Raise', 'Isometric Calf Raise']);
   assert.deepEqual(names('11'), ['Reverse Nordic Curl', 'Isometric Knee Extension', 'Barbell Squat', 'Leg Press']);
   assert.equal(names('2', 2).length, 2);
@@ -308,4 +309,101 @@ test('findAlternatives only offers exercises for the same muscles', () => {
 test('findAlternatives falls back to pattern when muscles are unknown', () => {
   const alternatives = PlanningService.findAlternatives(bareCatalog, bareCatalog[2]);
   assert.deepEqual(alternatives.map((exercise) => exercise.id), ['ohp']);
+});
+
+// --- Holds (docs/tendon-load.md, section 6) ---
+
+const KNEE_HOLD = '64';
+const CALF_HOLD = '65';
+const GRIP_HOLDS = ['66', '67', '68'];
+const HOLD_IDS = new Set([KNEE_HOLD, CALF_HOLD, ...GRIP_HOLDS]);
+
+const ids = (session) => session.exercises.map((exercise) => exercise.exerciseId);
+const holdDays = (splitStrategy, sessionsPerWeek, kind = 'tendon') =>
+  getHoldDays(getSplitTemplate({ splitStrategy, sessionsPerWeek }), kind);
+
+test('holds only come into a plan when the block chooses them', () => {
+  for (const { plan } of everyPlan()) {
+    for (const micro of plan) {
+      for (const session of micro.sessions) {
+        assert.ok(ids(session).every((id) => !HOLD_IDS.has(id)), `${session.name} planned a hold nobody chose`);
+      }
+    }
+  }
+});
+
+test('tendon holds go on the leg days, after the main lifts and before the accessories', () => {
+  const recommended = getRecommendedExerciseIds({ splitStrategy: 'Upper/Lower', sessionsPerWeek: 4 });
+  const meso = { ...baseMesocycle, splitStrategy: 'Upper/Lower', sessionsPerWeek: 4, exercises: [...recommended, KNEE_HOLD, CALF_HOLD] };
+  const plan = PlanningService.buildPersistedPlan(meso, exercises);
+  const [upperA, lowerA, upperB, lowerB] = plan[0].sessions;
+
+  for (const upper of [upperA, upperB]) {
+    assert.ok(ids(upper).every((id) => !HOLD_IDS.has(id)), `${upper.name} has no holds`);
+  }
+  for (const lower of [lowerA, lowerB]) {
+    // Squat and hinge, then the holds, then the accessories.
+    assert.deepEqual(ids(lower).slice(2, 4), [KNEE_HOLD, CALF_HOLD], lower.name);
+    assert.ok(ids(lower).length > 4, `${lower.name} keeps its accessories`);
+    assert.deepEqual(lower.exercises.map((exercise) => exercise.order), ids(lower).map((_, index) => index));
+    const [knee, calf] = lower.exercises.slice(2, 4);
+    // The protocols: 4 × 20 s and 5 sets of 4 × 3 s. The reps are an accessory's, for a swap.
+    assert.equal(knee.numSets, 4);
+    assert.equal(calf.numSets, 5);
+    assert.equal(knee.targetReps, '10-15');
+  }
+
+  // The ramp adds no sets to a hold; the deload halves them.
+  const last = plan[meso.weeks - 1].sessions[1].exercises;
+  assert.deepEqual(last.slice(2, 4).map((exercise) => exercise.numSets), [4, 5]);
+  const deload = plan[meso.weeks].sessions[1].exercises;
+  assert.deepEqual(deload.slice(2, 4).map((exercise) => [exercise.exerciseId, exercise.numSets]), [[KNEE_HOLD, 2], [CALF_HOLD, 2]]);
+});
+
+test('hold days: at most 4 a week, spaced out when sessions fall on consecutive days', () => {
+  // Full Body: every session while the week leaves rest days, every other one from 5 on.
+  assert.deepEqual(holdDays('Full Body', 3), [0, 1, 2]);
+  assert.deepEqual(holdDays('Full Body', 4), [0, 1, 2, 3]);
+  assert.deepEqual(holdDays('Full Body', 5), [0, 2, 4]);
+  assert.deepEqual(holdDays('Full Body', 6), [0, 2, 4]);
+  assert.deepEqual(holdDays('Full Body', 7), [0, 2, 4, 6]);
+  // The other splits: the leg days, which never come two in a row.
+  assert.deepEqual(holdDays('Upper/Lower', 4), [1, 3]);
+  assert.deepEqual(holdDays('Upper/Lower', 7), [1, 3, 5]);
+  assert.deepEqual(holdDays('PPL', 3), [2]);
+  assert.deepEqual(holdDays('PPL', 6), [2, 5]);
+
+  for (const splitStrategy of SPLITS) {
+    for (const sessionsPerWeek of SESSION_COUNTS) {
+      const days = holdDays(splitStrategy, sessionsPerWeek);
+      const label = `${splitStrategy} ×${sessionsPerWeek}`;
+      assert.ok(days.length >= 1 && days.length <= 4, label);
+      // From 5 sessions a week some fall on consecutive days: no two hold sessions in a row then.
+      if (sessionsPerWeek >= 5) {
+        assert.ok(days.every((day, i) => i === 0 || day > days[i - 1] + 1), label);
+      }
+    }
+  }
+});
+
+test('grip holds go on the pulling days, one a day, taking turns across weeks', () => {
+  const meso = { ...baseMesocycle, splitStrategy: 'PPL', sessionsPerWeek: 6, exercises: [...GRIP_HOLDS] };
+  const plan = PlanningService.buildPersistedPlan(meso, exercises);
+  const gripOf = (week) => plan[week].sessions.map((session) => ids(session).filter((id) => HOLD_IDS.has(id)));
+
+  assert.deepEqual(gripOf(0), [[], ['66'], [], [], ['67'], []]);
+  assert.deepEqual(gripOf(1), [[], ['68'], [], [], ['66'], []]);
+  // After the two main pulls, with its own sets (3 × 20–40 s).
+  const pullA = plan[0].sessions[1];
+  assert.equal(ids(pullA)[2], '66');
+  assert.equal(pullA.exercises[2].numSets, 3);
+});
+
+test('a selection of holds alone still plans every exercise counted in reps', () => {
+  const meso = { ...baseMesocycle, splitStrategy: 'PPL', sessionsPerWeek: 3, exercises: [KNEE_HOLD] };
+  const [push, pull, legs] = PlanningService.buildPersistedPlan(meso, exercises)[0].sessions;
+
+  assert.ok(push.exercises.length > 2 && pull.exercises.length > 2, 'accessories as if nothing was chosen');
+  assert.equal(ids(legs)[2], KNEE_HOLD);
+  assert.ok(ids(push).every((id) => !HOLD_IDS.has(id)));
 });

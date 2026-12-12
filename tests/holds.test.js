@@ -167,17 +167,19 @@ test('coming back from a break lowers the weight of a hold and keeps its seconds
   assert.deepEqual(scaleSet(hangs(0), 0, 0.7, 'bodyweight', 'metric'), { weight: 0, reps: 1, seconds: 28 });
 });
 
-test('holds are swapped in, never planned in a slot of reps, and have no rep ranges', () => {
+test('holds never take a slot of reps, can be swapped in, and have no rep ranges', () => {
   const ids = exercises.map((exercise) => exercise.id);
+  const repIds = exercises.filter((exercise) => !exercise.hold).map((exercise) => exercise.id);
+  const repsOnly = (plan) => plan.map((week) => week.sessions.map((session) =>
+    session.exercises.filter((planned) => !byName(planned.name).hold).map((planned) => planned.exerciseId)));
   for (const splitStrategy of ['Full Body', 'Upper/Lower', 'PPL']) {
-    const meso = { weeks: 4, splitStrategy, sessionsPerWeek: 4, volumePreset: 'Hypertrophy', volumeRamp: false, exercises: ids };
-    for (const week of PlanningService.buildPersistedPlan(meso, exercises)) {
-      for (const session of week.sessions) {
-        for (const planned of session.exercises) {
-          assert.equal(byName(planned.name).hold, undefined, `${planned.name} planned in ${session.name}`);
-        }
-      }
-    }
+    const meso = { weeks: 4, splitStrategy, sessionsPerWeek: 4, volumePreset: 'Hypertrophy', volumeRamp: false };
+    // Choosing the holds adds them; the exercises counted in reps stay the same.
+    assert.deepEqual(
+      repsOnly(PlanningService.buildPersistedPlan({ ...meso, exercises: ids }, exercises)),
+      repsOnly(PlanningService.buildPersistedPlan({ ...meso, exercises: repIds }, exercises)),
+      splitStrategy
+    );
   }
 
   const swaps = (name) => PlanningService.findAlternatives(exercises, byName(name)).map((exercise) => exercise.name);

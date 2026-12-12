@@ -1,4 +1,5 @@
 import { Mesocycle, SplitStrategy } from '../store/types';
+import { HoldProtocol, holdSets } from '../training/holds';
 import { formatPrescription } from '../training/repRanges';
 
 export const DELOAD_EXTRA_WEEKS = 1;
@@ -18,8 +19,8 @@ export interface ExerciseRef {
     pattern: string;
     /** Prime mover first. Optional so partial catalogs still plan. */
     primaryMuscles?: string[];
-    /** Set on holds, counted in seconds: they come in by a swap, not in a slot of their own. */
-    hold?: object;
+    /** Set on holds, counted in seconds: they never fill a slot; see `planHolds`. */
+    hold?: HoldProtocol;
 }
 
 export interface SplitDay {
@@ -381,18 +382,19 @@ function buildSessionExercises(
     sessionsOfFocusPerWeek: number,
     allCatalog: ExerciseRef[],
     meso: PlanMesocycle,
-    scheme: WeekScheme
+    scheme: WeekScheme,
+    holds: ExerciseRef[] = []
 ): PlannedExerciseDraft[] {
-    // Slots are counted in reps. Holds have their own sets and seconds, so they only
-    // come in by a swap until the plan has a place for them.
+    // Slots are counted in reps. Holds have their own sets and seconds: `planHolds` places them.
     const plannable = allCatalog.filter((exercise) => !exercise.hold);
     const selectedIds = meso.exercises ?? [];
-    const selected = selectedIds.length > 0
-        ? plannable.filter((exercise) => selectedIds.includes(exercise.id))
-        : plannable;
+    // With nothing chosen, or only holds, everything counted in reps may be planned.
+    const chosen = plannable.filter((exercise) => selectedIds.includes(exercise.id));
+    const selected = chosen.length > 0 ? chosen : plannable;
     const slots = SESSION_SLOTS[day.focus] ?? SESSION_SLOTS['Full Body'];
     const used = new Set<string>();
     const exercises: PlannedExerciseDraft[] = [];
+    let mainCount = 0;
 
     for (const slot of slots) {
         // Accessories respect the user's selection; a main lift is too
@@ -404,6 +406,7 @@ function buildSessionExercises(
 
         const numSets = setsFor(slot, meso, scheme, sessionsOfFocusPerWeek);
         const targetReps = repsFor(slot, picked, meso.volumePreset);
+        if (slot.role === 'main') mainCount++;
 
         exercises.push({
             order: exercises.length,
@@ -418,7 +421,86 @@ function buildSessionExercises(
         });
     }
 
-    return exercises;
+    // Holds go after the main lifts, before the accessories: a heavy hold would tire
+    // the muscle the main lift needs, and at the very end a tired muscle pulls less.
+    const held = holds.flatMap((exercise): PlannedExerciseDraft[] => {
+        if (!exercise.hold) return [];
+        const numSets = holdSets(exercise.hold, scheme.isDeload);
+        // The hold brings its own seconds. The reps are an accessory's, for when the
+        // slot is swapped for an exercise counted in reps.
+        const targetReps = meso.volumePreset === 'Strength' ? '8-12' : '10-15';
+        return [{
+            order: 0,
+            exerciseId: exercise.id,
+            originalExerciseId: exercise.id,
+            name: exercise.name,
+            description: exercise.description,
+            targetRpe: scheme.targetRpe,
+            numSets,
+            targetReps,
+            prescription: formatPrescription(numSets, targetReps, scheme.rir),
+        }];
+    });
+    exercises.splice(mainCount, 0, ...held);
+
+    return exercises.map((exercise, order) => ({ ...exercise, order }));
+}
+
+// --- Holds ---
+
+/** Tendon holds (knee, Achilles) have studies behind them; grip holds are extrapolated. */
+export type HoldKind = 'tendon' | 'grip';
+
+export function holdKind(hold: HoldProtocol): HoldKind {
+    return hold.effort === 'grip' ? 'grip' : 'tendon';
+}
+
+/**
+ * The days that train what each kind of hold loads: the legs for the knee and
+ * the Achilles, pulling for the grip (it already holds the bar there).
+ */
+const HOLD_FOCUSES: Record<HoldKind, string[]> = {
+    tendon: ['Legs', 'Lower', 'Full Body'],
+    grip: ['Pull', 'Upper', 'Full Body'],
+};
+/** The studies held 4 days a week; no more than that. */
+const MAX_HOLD_DAYS = 4;
+
+/**
+ * The days of the week (`dayIndex`) that carry holds of a kind. With 5 or more
+ * sessions a week some of them fall on consecutive days, so on Full Body,
+ * where every session qualifies, the holds take every other session: one rest
+ * day between holds for the same tendon where the week allows. The other
+ * splits never put two days of the same focus next to each other.
+ */
+export function getHoldDays(split: SplitTemplate, kind: HoldKind): number[] {
+    const fitting = split.days.filter((day) => HOLD_FOCUSES[kind].includes(day.focus));
+    const spaced = split.id === 'fb' && split.daysPerWeek >= 5
+        ? fitting.filter((_, index) => index % 2 === 0)
+        : fitting;
+    return spaced.slice(0, MAX_HOLD_DAYS).map((day) => day.dayIndex);
+}
+
+/**
+ * The holds of each day in one week, from those chosen for the block. Every
+ * tendon hold goes on each of its days, as in the studies. Grip holds have no
+ * studies to follow: one a day, taking turns that carry on from week to week.
+ */
+export function planHolds(split: SplitTemplate, chosen: ExerciseRef[], weekOrder: number): Map<number, ExerciseRef[]> {
+    const ofKind = (kind: HoldKind) => chosen.filter((exercise) => exercise.hold && holdKind(exercise.hold) === kind);
+    const tendon = ofKind('tendon');
+    const grip = ofKind('grip');
+    const byDay = new Map<number, ExerciseRef[]>();
+    const add = (day: number, exercise: ExerciseRef) => byDay.set(day, [...(byDay.get(day) ?? []), exercise]);
+
+    if (tendon.length > 0) {
+        for (const day of getHoldDays(split, 'tendon')) tendon.forEach((exercise) => add(day, exercise));
+    }
+    if (grip.length > 0) {
+        const days = getHoldDays(split, 'grip');
+        days.forEach((day, index) => add(day, grip[(weekOrder * days.length + index) % grip.length]));
+    }
+    return byDay;
 }
 
 /**
@@ -471,6 +553,7 @@ export const PlanningService = {
 
     buildPersistedPlan: (meso: PlanMesocycle, catalog: ExerciseRef[]): PlannedMicrocycleDraft[] => {
         const split = getSplitTemplate(meso);
+        const chosenHolds = catalog.filter((exercise) => exercise.hold && (meso.exercises ?? []).includes(exercise.id));
 
         const sessionsPerFocus = new Map<string, number>();
         const variants = split.days.map((day) => {
@@ -481,6 +564,7 @@ export const PlanningService = {
 
         return PlanningService.generateMicrocycles(meso).map((micro) => {
             const scheme = getWeekScheme(meso, micro.order);
+            const holdsByDay = planHolds(split, chosenHolds, micro.order);
             const sessions = split.days.map((day, index) => ({
                 dayOfWeek: day.dayIndex,
                 name: day.name + (micro.isDeload ? ' (Deload)' : ''),
@@ -491,7 +575,8 @@ export const PlanningService = {
                     sessionsPerFocus.get(day.focus) ?? 1,
                     catalog,
                     meso,
-                    scheme
+                    scheme,
+                    holdsByDay.get(day.dayIndex)
                 ),
             }));
 

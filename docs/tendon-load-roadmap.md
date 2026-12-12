@@ -1,8 +1,9 @@
 # Carga de tendones y articulaciones: plan de funciones
 
 Resumen de lo decidido el 2026-12-12, a partir del chat «Entrenamiento de tendones».
-Los números marcados como **provisionales** se confirman en la fase 1 (investigación)
-antes de programarlos.
+La investigación (fase 1) está en `docs/tendon-load.md`, con cada número marcado como
+evidencia o decisión de diseño y sus fuentes. Donde los dos documentos difieren,
+manda ese.
 
 ## Principios
 
@@ -36,25 +37,29 @@ pero el tendón pierde rigidez sin carga. Es el escenario típico de dolor tendi
 de un umbral, la sugerencia de progresión propone empezar con menos peso y volver al de
 antes en 2–3 sesiones.
 
-| Días sin hacer el ejercicio | 1.ª sesión | 2.ª sesión | 3.ª sesión |
-| --- | --- | --- | --- |
-| Menos de 14 | Normal | — | — |
-| 14–27 | −10 % | Peso anterior | — |
-| 28–55 | −20 % | −10 % | Peso anterior |
-| 56 o más | −30 % y RIR +2 | −15 % | Peso anterior |
+| Días sin hacer el ejercicio | 1.ª sesión | 2.ª | 3.ª | 4.ª |
+| --- | --- | --- | --- | --- |
+| Menos de 14 | Normal | — | — | — |
+| 14–27 | −10 % | Peso anterior | — | — |
+| 28–55 | −20 % | −10 % | Peso anterior | — |
+| 56–179 | −30 % | −20 % | −10 % | Peso anterior |
+| 180 o más | Se trata como ejercicio nuevo (sección 2) | | | |
 
-Números **provisionales**. Lo que los respalda:
+Durante toda la rampa se hacen las repeticiones planificadas y se para ahí, aunque
+sobren. Los umbrales y porcentajes son decisiones de diseño: ningún estudio ha probado
+una reducción para volver a levantar. Lo que los respalda:
 
-- Dideriksen et al. 2017: tras 2 semanas inmovilizados, la rigidez del tendón casi no
-  cambió. Por eso no se toca nada por debajo de 14 días.
-- La fuerza máxima se mantiene unas 3 semanas sin entrenar en personas entrenadas
-  (a confirmar).
-- Los estudios de descarga total (reposo en cama, pierna suspendida) muestran pérdidas
-  de rigidez en semanas. Un parón de gimnasio no es descarga total (sigues andando),
-  así que esos datos son el peor caso.
+- La fuerza se mantiene unas 3 semanas sin entrenar (McMaster 2013), y la ganancia de
+  rigidez del tendón desaparece en 1–2 meses (Kubo 2010 y 2012). Ese desfase es el
+  riesgo: el peso de antes parece posible antes de que el tendón esté listo.
+- Los clínicos señalan las ausencias de más de 2–3 semanas (Malliaras 2015).
+- Un parón de gimnasio no es descarga total (sigues andando). Los estudios de reposo
+  en cama o inmovilización son el peor caso.
 
-En ejercicios con el peso corporal no se puede quitar peso: se pide más margen (RIR +2)
-o menos repeticiones. En una máquina asistida se añade asistencia.
+En los ejercicios con el peso corporal se quita primero el peso extra y después
+repeticiones; en una máquina asistida se añade el mismo porcentaje de asistencia.
+
+**Hecho (fase 2):** `src/training/loadRamp.ts`.
 
 **Sin migración:** `LastPerformance` ya guarda la fecha de la última sesión.
 
@@ -63,12 +68,15 @@ o menos repeticiones. En una máquina asistida se añade asistencia.
 Un ejercicio o una variante nuevos (otro agarre, otro ángulo, más profundidad) cargan
 el tendón de una forma a la que no está acostumbrado.
 
-**Regla (provisional):** cuenta como nuevo si nunca se hizo o si no se hizo en las
-últimas 8 semanas. Esto incluye el que entra con un cambio (*swap*).
+**Regla:** cuenta como nuevo si no tiene historial, o si hace 180 días o más que no se
+hace. Esto incluye el que entra con un cambio (*swap*).
 
 - 1.ª sesión: RIR +2 sobre lo planificado.
 - 2.ª sesión: RIR +1.
 - 3.ª sesión: lo planificado.
+
+Una **variante** (mismo patrón y mismo músculo principal que un ejercicio hecho en
+los últimos 14 días) solo necesita RIR +1 en la primera sesión.
 
 Además está el efecto de la serie repetida (*repeated bout effect*): la primera vez que
 se hace un ejercicio produce más daño muscular, y una primera sesión más suave protege
@@ -90,8 +98,12 @@ Es opcional y va **por ejercicio**, no por día.
 - Si se pulsa, se apuntan tres cosas:
   - **La zona, tocándola en una figura humana.** Es una pantalla propia, porque la
     figura necesita espacio: de frente y de espaldas, con lado izquierdo y derecho, y
-    con la zona elegida resaltada. La lista de zonas sale de la fase 1.
-  - **La intensidad:** leve, moderada o fuerte.
+    con la zona elegida resaltada. Primero se toca la región (las 9 del cuestionario
+    nórdico, más pecho y pierna, con lado) y después, si se quiere, el punto
+    concreto (por ejemplo, debajo de la rótula). La lista está en
+    `docs/tendon-load.md`, sección 8.
+  - **La intensidad:** leve (1–3 de 10), moderada (4–5) o fuerte (6–10), con una
+    frase bajo cada botón para que se entienda igual.
   - **Una nota de texto libre.**
 - La zona no se limita a lo que trabaja el ejercicio. Una sentadilla puede molestar en
   la muñeca por cómo se sujeta la barra, y eso también se apunta.
@@ -128,19 +140,24 @@ Son fáciles de reconocer:
 
 1. **Guardar los datos estructurados desde el primer día.** Sin eso no hay ni análisis
    ni reglas.
-2. **Reglas simples y explicadas, no un modelo opaco.** La base candidata es el
-   *pain-monitoring model* (Silbernagel et al. 2007, a verificar en la fase 1). Se
-   puede seguir entrenando si el dolor durante el ejercicio es moderado como mucho,
-   desaparece a la mañana siguiente y no aumenta de una semana a otra. Las reglas
-   (umbrales **provisionales**):
-   - **Una señal aislada:** se guarda y se muestra un aviso suave.
-   - **Se repite en la misma zona en 2 sesiones seguidas, vuelve peor al día siguiente
-     o la rigidez de la mañana va a más:** se congela la progresión (no subir peso) en
-     los ejercicios que cargan esa zona, se sugiere bajar la carga (por ejemplo, −20 %
-     o una serie menos) y se explica por qué.
-   - **Dura 2–3 semanas o empeora:** se recomienda ver a un fisioterapeuta.
-   - **Desaparece durante 2 sesiones:** se vuelve a progresar con la rampa de la
-     sección 1.
+2. **Reglas simples y explicadas, no un modelo opaco.** La base es el
+   *pain-monitoring model* (Silbernagel et al. 2007, confirmado en la fase 1): se
+   puede seguir entrenando si el dolor durante el ejercicio no pasa de 5 sobre 10,
+   ha desaparecido a la mañana siguiente y no aumenta de una semana a otra. Las
+   reglas (detalle en `docs/tendon-load.md`, sección 3):
+   - **Leve, o moderada que a la mañana siguiente está bien:** se guarda. Con
+     moderada, no se sube peso la próxima vez en esa zona.
+   - **Fuerte, no se ha ido a la mañana siguiente, la rigidez de la mañana va a más
+     o la misma zona se repite 2 sesiones seguidas:** se congela la progresión en los
+     ejercicios que cargan esa zona como principal, y se sugiere −20 % o una serie
+     menos.
+   - **Sigue tras 14 días con menos carga, o empeora 2 semanas seguidas:** se
+     recomienda ver a un fisioterapeuta.
+   - **Señales de alarma** (dolor súbito con chasquido, hinchazón con calor o fiebre,
+     dolor en reposo o de noche): parar y buscar atención médica, el mismo día si
+     puede ser una rotura.
+   - **La zona está bien 2 sesiones seguidas:** se vuelve a progresar con la rampa
+     corta de la sección 1 (−10 % y después el peso anterior).
 3. **Un historial visible** (y una exportación más adelante) para analizarlo a
    posteriori.
 
@@ -162,16 +179,18 @@ guarda peso, repeticiones y RPE. No hay duración por serie. Hace falta:
   que ya existen.
 - **Una progresión con el tiempo fijo que sube el peso.** No hace falta un campo
   «¿subió el peso?»: la app compara con la última vez y muestra «+2,5 kg» o «+0 kg».
-- **Intensidad sin dinamómetro, por RPE:**
-  - 20 s: «una carga con la que 20 s cuestan mucho (RPE ~8) sin perder el ángulo».
-  - 3 s: «casi máxima (RPE ~9)».
+- **Intensidad sin dinamómetro:** el RPE solo tiende a quedarse corto en los
+  sostenes pesados, así que se ancla en el tiempo:
+  - 20 s: «una carga que podrías aguantar unos 40 s», con un RPE de 7 al final del
+    primer sostén y de 8 en el último, sin temblar.
+  - 3 s: casi máxima, RPE 9–10, sin perder el ángulo.
 
 ## 8. Ejercicios
 
 | Ejercicio | Zona | Evidencia | Protocolo |
 | --- | --- | --- | --- |
 | Extensión de rodilla isométrica (máquina) | Tendón rotuliano y cuadricipital | Kubo et al. 2001, en personas sanas | 4 × 20 s |
-| Elevación de talones isométrica (máquina o Smith) | Aquiles | Arampatzis et al.; Albracht y Arampatzis 2013 | 4–5 contracciones de 3 s con 3 s de pausa, casi máximas |
+| Elevación de talones isométrica (máquina o Smith) | Aquiles | Arampatzis et al.; Bohm 2014; Albracht y Arampatzis 2013 | 5 series de 4 contracciones de 3 s con 3 s de pausa, casi máximas |
 | Colgarse de la barra | Agarre: flexores del antebrazo y poleas | Extrapolación | Por tiempo |
 | Paseo del granjero | Agarre y tronco | Extrapolación | Por tiempo |
 | Sostén arriba en el peso muerto | Agarre | Extrapolación | Por tiempo |
@@ -188,13 +207,15 @@ rehabilitación).
 ## 9. Plantilla de bloque
 
 - 4 series de 20 s, o 4–5 contracciones muy pesadas de 3 s.
-- 2–4 días por semana, a ser posible sin repetir el mismo tendón en días seguidos.
+- 4 días por semana en todos los estudios; 2–3 días no se han probado. A ser posible,
+  sin repetir el mismo tendón en días seguidos y nunca 3 días seguidos.
 - **12 semanas o más**, así que abarca varios mesociclos seguidos (por ejemplo, tres
   bloques de 4 + 1 semanas). Es justo como se usa la app.
 - En el generador: una opción por mesociclo para incluir los sostenes, colocados en los
   días que trabajan esa zona. La descarga reduce sus series a la mitad, como en el resto.
-- **¿Antes o después del ejercicio?** **Después** del ejercicio principal de esa zona,
-  o al final de la sesión. Un sostén pesado fatiga el mismo músculo y restaría
+- **¿Antes o después del ejercicio?** **Después** del ejercicio principal de esa zona
+  y antes de sus accesorios (al final de la sesión, el músculo cansado da menos
+  estímulo). Un sostén pesado fatiga el mismo músculo y restaría
   rendimiento al ejercicio principal. Un isométrico suave antes de entrenar es otra
   cosa: es un calentamiento, o se usa para aliviar el dolor en la tendinopatía
   (Rio et al. 2015), y no es lo que buscamos. Los estudios hacían los sostenes solos,
@@ -213,8 +234,8 @@ Primero lo que protege lo que el usuario ya hace, y después los ejercicios nuev
 | Fase | Qué | Migración |
 | --- | --- | --- |
 | 0 | Commitear el trabajo pendiente (ejercicios omitidos, anillo de sesión, temporizadores) | Ya existe la 0007 |
-| 1 | Investigación: confirmar números, ejercicios y orden; las reglas finales en `docs/tendon-load.md` | — |
-| 2 | Vuelta tras un parón y ejercicios nuevos (secciones 1 y 2) | No |
+| 1 | ✅ Investigación: las reglas finales en `docs/tendon-load.md` | — |
+| 2 | ✅ Vuelta tras un parón y ejercicios nuevos (secciones 1 y 2) | No |
 | 3 | Recoger las molestias y las señales tempranas (secciones 4 y 5) | Sí |
 | 4 | Reglas sobre esas señales (sección 6) | No |
 | 5 | Series por tiempo y ejercicios nuevos (secciones 7 y 8) | Sí |

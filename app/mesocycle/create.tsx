@@ -10,13 +10,19 @@ import { useProgramStore } from '../../src/store/programStore';
 import { useSelectionStore } from '../../src/store/selectionStore';
 import { Focus, Mesocycle, ProgressionModel, SplitStrategy, VolumePreset } from '../../src/store/types';
 import { createId } from '../../src/utils/id';
-import { PlanningService } from '../../src/services/planningService';
+import { getHoldDays, getSplitTemplate, PlanningService } from '../../src/services/planningService';
+import { exercises } from '../../src/data/exercises';
 import { useT } from '../../src/i18n/useT';
 import { borderRadius, colors, spacing, typography } from '../../src/theme/theme';
 
+/** The holds with studies behind them (knee and calf): what the switch adds. */
+const TENDON_HOLD_IDS = exercises
+    .filter((exercise) => exercise.hold?.evidence === 'studied')
+    .map((exercise) => exercise.id);
+
 export default function CreateMesocycle() {
     const router = useRouter();
-    const { t } = useT();
+    const { t, tp } = useT();
     const { activeMacrocycleId, addMesocycle } = useProgramStore();
     const {
         selectedExerciseIds,
@@ -24,6 +30,7 @@ export default function CreateMesocycle() {
         autoKey,
         hasManualEdits,
         applyRecommendedDefaults,
+        setHolds,
         resetSelectionState,
     } = useSelectionStore();
 
@@ -73,6 +80,9 @@ export default function CreateMesocycle() {
     const rirByWeek = Array.from({ length: weeks }, (_, weekIndex) =>
         PlanningService.getWeekScheme({ weeks, volumeRamp, targetRir: rir }, weekIndex).rir
     ).join(' · ');
+
+    const withHolds = TENDON_HOLD_IDS.some((id) => selectedExerciseIds.includes(id));
+    const holdDays = getHoldDays(getSplitTemplate({ splitStrategy, sessionsPerWeek })).length;
 
     const handleSave = async () => {
         if (saving) return;
@@ -207,6 +217,24 @@ export default function CreateMesocycle() {
                 />
             </View>
 
+            <View style={styles.row}>
+                <View style={{ flex: 1, marginRight: spacing.m }}>
+                    <Text style={styles.rowTitle}>{t('meso.holds')}</Text>
+                    <Text style={styles.rowHint}>{t('meso.holds.hint')}</Text>
+                </View>
+                <Switch
+                    testID="meso-holds"
+                    value={withHolds}
+                    onValueChange={(on) => setHolds(TENDON_HOLD_IDS, on)}
+                    trackColor={{ false: colors.surfaceHighlight, true: colors.primary }}
+                />
+            </View>
+            {withHolds && (
+                <Text style={styles.helperText} testID="meso-holds-days">
+                    {holdDays >= 4 ? t('meso.holds.daysStudied') : tp('meso.holds.days', holdDays)}
+                </Text>
+            )}
+            <Text style={styles.helperText}>{t('meso.holds.grip')}</Text>
             <SectionHeader title={t('meso.progression')} variant="pillDivider" icon="📈" />
             <Select
                 label=""

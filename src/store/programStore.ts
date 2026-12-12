@@ -12,6 +12,8 @@ const exerciseCatalog: ExerciseRef[] = exercises.map((exercise) => ({
     group: exercise.group,
     pattern: exercise.pattern,
     primaryMuscles: exercise.primaryMuscles,
+    // Without it a hold would look like any exercise and could fill a slot of reps.
+    hold: exercise.hold,
 }));
 
 interface ProgramState {

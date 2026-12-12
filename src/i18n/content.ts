@@ -72,6 +72,11 @@ export const ES_EXERCISE_NAMES: Record<string, string> = {
     'Stair Stepper': 'Escaladora',
     'Elliptical': 'Elíptica',
     'Row Machine': 'Remoergómetro',
+    'Isometric Knee Extension': 'Extensión de cuádriceps isométrica',
+    'Isometric Calf Raise': 'Elevación de gemelos isométrica',
+    'Dead Hang': 'Colgarse de la barra',
+    'Farmer Carry': 'Paseo del granjero',
+    'Deadlift Top Hold': 'Sostén arriba en peso muerto',
 };
 
 /**
@@ -82,6 +87,7 @@ export const ES_TERMS: Record<string, string> = {
     // Kind of exercise
     'Compound': 'Compuesto',
     'Isolation': 'Aislamiento',
+    'Isometric': 'Isométrico',
     'Core': 'Core',
     'Carry': 'Acarreo',
     'Cardio': 'Cardio',
@@ -107,6 +113,7 @@ export const ES_TERMS: Record<string, string> = {
     'Forearms': 'Antebrazos',
     'Front Delts': 'Deltoides anterior',
     'Glutes': 'Glúteos',
+    'Grip': 'Agarre',
     'Hamstrings': 'Isquiotibiales',
     'Hip Flexors': 'Flexores de cadera',
     'Lats': 'Dorsales',

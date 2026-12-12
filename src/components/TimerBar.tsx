@@ -1,155 +1,84 @@
-import React, { useEffect, useState } from 'react';
-import { StyleSheet, Text, TouchableOpacity } from 'react-native';
-import { useTimerStore } from '../store/timerStore';
-import { colors, typography } from '../theme/theme';
-
+import * as Haptics from 'expo-haptics';
+import React from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import Svg from 'react-native-svg';
 import { WARMUP_MS } from '../constants/timer';
+import { useNow } from '../hooks/useNow';
+import { useT } from '../i18n/useT';
+import { elapsedAt, useTimerStore } from '../store/timerStore';
+import { colors, typography } from '../theme/theme';
+import { formatHms, getRingSegments, RING_LAP_MS } from '../training/sessionClock';
+import { Arc, HourTicks, RING_BOX } from './RingParts';
 
+const RING_SIZE = 44;
+
+/**
+ * The session clock in small, for the screens other than the workout itself:
+ * the same one-hour dial as the big ring, next to the time. Hidden when no
+ * session is running. A long press pauses or resumes.
+ */
 export const TimerBar = () => {
-    const { isRunning, toggle, getElapsedMs, warmupMs, accumulatedMs, startedAtMs } = useTimerStore();
-    const [displayTime, setDisplayTime] = useState('00:00:00');
-    // Mirrors the store's elapsed time so the colours change when the warm-up ends.
-    const [elapsedMs, setElapsedMs] = useState(0);
+    const { t } = useT();
+    const { isRunning, startedAtMs, accumulatedMs, warmupMs, toggle } = useTimerStore();
+    const now = useNow(isRunning);
 
-    // The warm-up lasts WARMUP_MS unless it was skipped or ended late.
+    const elapsedMs = elapsedAt({ isRunning, startedAtMs, accumulatedMs }, now);
+    if (!isRunning && elapsedMs === 0) return null;
+
     const warmupLimitMs = warmupMs ?? WARMUP_MS;
+    const segments = getRingSegments(elapsedMs, warmupLimitMs);
+    const isWarmup = elapsedMs < warmupLimitMs;
+    const overtimeMinutes = Math.floor(Math.max(0, elapsedMs - RING_LAP_MS) / 60000);
+    const opacity = isRunning ? 1 : 0.35;
 
-    useEffect(() => {
-        let interval: NodeJS.Timeout;
-
-        const updateTime = () => {
-            const ms = getElapsedMs();
-            setElapsedMs(ms);
-
-            // During the warm-up show its own clock; afterwards, time spent lifting.
-            const displayMs = (ms < warmupLimitMs) ? ms : Math.max(0, ms - warmupLimitMs);
-
-            const totalSeconds = Math.floor(displayMs / 1000);
-            const hours = Math.floor(totalSeconds / 3600);
-            const minutes = Math.floor((totalSeconds % 3600) / 60);
-            const seconds = totalSeconds % 60;
-
-            const pad = (n: number) => n.toString().padStart(2, '0');
-            setDisplayTime(`${pad(hours)}:${pad(minutes)}:${pad(seconds)}`);
-        };
-
-        // Initial update
-        updateTime();
-
-        if (isRunning) {
-            interval = setInterval(updateTime, 500) as unknown as NodeJS.Timeout;
-        }
-
-        return () => {
-            if (interval) clearInterval(interval);
-        };
-        // accumulatedMs and startedAtMs are listed so a reset while paused repaints too.
-    }, [isRunning, getElapsedMs, warmupLimitMs, accumulatedMs, startedAtMs]);
-
-    const PAUSED_NEON = '#39FF14';
-    const WARMUP_RUNNING = colors.warning ?? '#FFB000'; // Warm orange/amber
-    const NORMAL_RUNNING = colors.primary;
-
-    const hasStarted = isRunning || elapsedMs > 0;
-    const isWarmup = hasStarted && elapsedMs < warmupLimitMs;
-    const isIdle = !isRunning && elapsedMs === 0;
-
-    let accent: string;
-    let backgroundColor: string;
-
-    if (isIdle) {
-        accent = colors.border; // Neutral
-        backgroundColor = colors.surface; // Default surface
-    } else if (isWarmup) {
-        // Warm-up phase
-        if (isRunning) {
-            accent = WARMUP_RUNNING;
-            backgroundColor = 'rgba(255, 176, 0, 0.12)'; // Warm tint
-        } else {
-            accent = PAUSED_NEON;
-            backgroundColor = 'rgba(57, 255, 20, 0.12)'; // Neon tint
-        }
-    } else {
-        // Normal phase (after 10 mins)
-        if (isRunning) {
-            accent = NORMAL_RUNNING;
-            backgroundColor = colors.surface; // Back to normal surface
-        } else {
-            accent = PAUSED_NEON;
-            backgroundColor = 'rgba(57, 255, 20, 0.12)'; // Neon tint
-        }
-    }
+    const label = !isRunning ? t('session.paused') : isWarmup ? t('session.warmup') : t('session.label');
+    const labelColor = !isRunning ? colors.textSecondary : isWarmup ? colors.warning : colors.primary;
 
     return (
-        <TouchableOpacity
-            style={[
-                styles.square,
-                {
-                    borderColor: accent,
-                    backgroundColor: backgroundColor,
-                    borderWidth: isIdle ? 1 : (isRunning ? 1 : 2), // Keep logic consistent: thicker border when paused (unless idle)
-                }
-            ]}
-            onPress={toggle}
-            activeOpacity={0.8}
+        <Pressable
+            style={styles.container}
+            onLongPress={() => {
+                toggle();
+                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => { });
+            }}
+            delayLongPress={600}
+            accessibilityRole="button"
+            accessibilityLabel={`${label} ${formatHms(elapsedMs)}`}
+            accessibilityHint={t(isRunning ? 'session.a11y.pause' : 'session.a11y.resume')}
+            accessibilityActions={[{ name: 'activate' }, { name: 'longpress' }]}
+            onAccessibilityAction={toggle}
+            testID="timer-bar"
         >
-            {isWarmup && (
-                <Text style={[styles.warmupSymbol, { color: accent }]}>
-                    🔥
+            <Svg width={RING_SIZE} height={RING_SIZE} viewBox={`0 0 ${RING_BOX} ${RING_BOX}`}>
+                <HourTicks minutes={Math.min(60, elapsedMs / 60000)} quartersOnly />
+                <Arc radius={72} width={22} color={colors.surfaceHighlight} to={1} />
+                <Arc radius={72} width={22} color={colors.warning} to={segments.warmupEnd} opacity={opacity} />
+                <Arc radius={72} width={22} color={colors.primary} from={segments.warmupEnd} to={segments.workEnd} opacity={opacity} />
+                {segments.overtime > 0 && (
+                    <Arc radius={48} width={14} color={colors.secondary} to={segments.overtime} opacity={opacity} />
+                )}
+            </Svg>
+            <View>
+                <Text style={[styles.label, { color: labelColor }]}>
+                    {label}
+                    {overtimeMinutes > 0 && (
+                        <Text style={{ color: colors.secondary }}>{` · ${t('session.overtime', { minutes: overtimeMinutes })}`}</Text>
+                    )}
                 </Text>
-            )}
-            <Text
-                style={[styles.timeText, { color: accent }]}
-                adjustsFontSizeToFit
-                numberOfLines={1}
-            >
-                {displayTime}
-            </Text>
-        </TouchableOpacity>
+                <Text style={styles.time} testID="timer-bar-time">{formatHms(elapsedMs)}</Text>
+            </View>
+        </Pressable>
     );
-
 };
 
 const styles = StyleSheet.create({
-    container: {
-        position: 'absolute',
-        right: 150,
-        alignItems: 'flex-end',
-        zIndex: 9999,
-    },
-    square: {
-        width: 84,
-        height: 26,
-        justifyContent: 'center',
-        alignItems: 'center',
-        padding: 0, // Minimized padding
-        borderRadius: 5,
-        borderWidth: 1,
-        // Shadow
-        shadowColor: '#000',
-        shadowOffset: { width: 0, height: 2 },
-        shadowOpacity: 0.2,
-        shadowRadius: 3,
-        elevation: 4,
-    },
-    timeText: {
-        ...typography.bodyBold,
-        fontSize: 20, // Slightly larger
-        lineHeight: 21, // Tight line height, close to font size
-        textAlign: 'center',
-        textAlignVertical: 'center', // Android vertical center
-        includeFontPadding: false,   // Android remove extra padding
+    container: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+    label: { ...typography.caption, fontWeight: '600' },
+    time: {
+        ...typography.h3,
+        fontSize: 22,
+        color: colors.text,
         fontVariant: ['tabular-nums'],
-        width: '100%',
-    },
-    warmupSymbol: {
-        position: 'absolute',
-        top: 2,
-        right: -19,
-        fontSize: 14,
-        fontWeight: 'bold',
-        opacity: 0.9,
+        includeFontPadding: false,
     },
 });
-
-

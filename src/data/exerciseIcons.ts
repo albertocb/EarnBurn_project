@@ -750,6 +750,54 @@ const ICONS: Record<string, IconDef> = {
             ring([42, j.hip[1] - 4], 4),
         ],
     },
+
+    // ── Holds: a stop in front of what would move ──
+    // Isometric Knee Extension: the pad held against a pin, knee bent
+    '64': {
+        pose: seated([[95, 60]], [[0, 50]]),
+        gear: (j) => {
+            const pad = add(j.feet[0], 1.6, -1.9);
+            return [ring(pad, 1.8), line(add(pad, 3.4, -4.5), add(pad, 3.4, 4.5)), ...seat(j)];
+        },
+    },
+    // Isometric Calf Raise: on the toes, bar on the back pushing up into the pins
+    '65': {
+        pose: { torso: -90, arms: barOnBack(-90), legs: CALF_LEGS },
+        gear: (j) => {
+            const bar = backBar(j);
+            const top = j.feet[0][1] + 2.6;
+            return [
+                line(add(bar, -6, -5.5), add(bar, 6, -5.5)),
+                rail(bar[0], j.head[1] - 9, top + 4),
+                ...plate(bar),
+                line([j.feet[0][0] - 2, top], [j.feet[0][0] + 7, top], [j.feet[0][0] + 7, top + 4]),
+                line([j.feet[0][0] - 12, top + 4], [j.feet[0][0] + 12, top + 4]),
+            ];
+        },
+    },
+    // Dead Hang: from the front, arms straight up beside the head
+    '66': {
+        pose: { torso: -90, span: 4, arms: [[-100, -100], [-80, -80]], legs: [[96, 92], [84, 88]] },
+        gear: (j) => [line(add(j.hands[0], -5, 0), add(j.hands[1], 5, 0))],
+    },
+    // Farmer Carry: from the front, a dumbbell hanging in each hand
+    '67': {
+        pose: { torso: -90, span: 4, arms: [[112, 104], [68, 76]], legs: STAND_FRONT },
+        gear: (j) => [...dumbbell(add(j.hands[0], 0, 1), 0), ...dumbbell(add(j.hands[1], 0, 1), 0), floor(j)],
+    },
+    // Deadlift Top Hold: standing tall, the bar lifted off the pins
+    '68': {
+        pose: { torso: -90, arms: [[95, 88]], legs: STAND_SIDE },
+        gear: (j) => {
+            const bar = j.hands[0];
+            return [
+                post(bar[0] + 7, bar[1] - 10, floorY(j)),
+                line(add(bar, 2, 5.5), [bar[0] + 7, bar[1] + 5.5]),
+                ...plate(bar),
+                floor(j),
+            ];
+        },
+    },
 };
 
 // ── Public API ─────────────────────────────────────────────────

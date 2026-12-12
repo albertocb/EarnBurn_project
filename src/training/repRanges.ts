@@ -49,9 +49,13 @@ export function getRepRangeCategory(exerciseId: string): RepRangeCategory | null
     return FREE_EQUIPMENT.includes(exercise.equipment) ? 'freeCompound' : 'machineCompound';
 }
 
-/** The preset ranges for an exercise; every preset when the catalog does not know it, none for cardio. */
+/**
+ * The preset ranges for an exercise; every preset when the catalog does not
+ * know it, none for cardio or for holds, which are counted in seconds.
+ */
 export function getRepRangeOptions(exerciseId: string): RepRangeOption[] {
-    if (catalog.get(exerciseId)?.group === 'Cardio') return [];
+    const exercise = catalog.get(exerciseId);
+    if (exercise?.group === 'Cardio' || exercise?.hold) return [];
     const category = getRepRangeCategory(exerciseId);
     const ranges = category ? RANGES[category] : Object.keys(GOALS);
     return ranges.map((targetReps) => ({ targetReps, goal: GOALS[targetReps] }));

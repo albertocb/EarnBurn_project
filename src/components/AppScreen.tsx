@@ -1,6 +1,6 @@
 import { HeaderShownContext } from '@react-navigation/elements';
 import React, { ReactNode, Ref, useContext } from 'react';
-import { ScrollView, StyleProp, StyleSheet, View, ViewStyle } from 'react-native';
+import { NativeScrollEvent, NativeSyntheticEvent, ScrollView, StyleProp, StyleSheet, View, ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors, spacing } from '../theme/theme';
 import { TimerBar } from './TimerBar';
@@ -16,6 +16,9 @@ interface AppScreenProps {
     footer?: ReactNode;
     /** The scroll view, for screens that move it themselves. */
     scrollRef?: Ref<ScrollView>;
+    onScroll?: (event: NativeSyntheticEvent<NativeScrollEvent>) => void;
+    /** The small session clock on top; off for screens that draw their own. */
+    showTimer?: boolean;
 }
 
 export const AppScreen = ({
@@ -27,6 +30,8 @@ export const AppScreen = ({
     paddingBottom = spacing.xl,
     footer,
     scrollRef,
+    onScroll,
+    showTimer = true,
 }: AppScreenProps) => {
     const insets = useSafeAreaInsets();
     // A navigation header already covers the status bar. Without one (the tabs),
@@ -42,9 +47,11 @@ export const AppScreen = ({
 
     const commonContent = (
         <>
-            <View style={timerContainerStyle}>
-                <TimerBar />
-            </View>
+            {showTimer && (
+                <View style={timerContainerStyle}>
+                    <TimerBar />
+                </View>
+            )}
             {children}
         </>
     );
@@ -62,6 +69,8 @@ export const AppScreen = ({
                     showsVerticalScrollIndicator={false}
                     // Without this, the first tap on a button only closes the keyboard.
                     keyboardShouldPersistTaps="handled"
+                    onScroll={onScroll}
+                    scrollEventThrottle={onScroll ? 32 : undefined}
                 >
                     {commonContent}
                 </ScrollView>

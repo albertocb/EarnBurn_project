@@ -12,7 +12,7 @@ import { localizeDescription, localizeExerciseName, localizeTerm } from '../../s
 import { useT } from '../../src/i18n/useT';
 import { borderRadius, colors, spacing, typography } from '../../src/theme/theme';
 
-const FILTERS = ['All', 'Upper', 'Lower', 'Push', 'Pull', 'Legs', 'Full Body', 'Cardio'];
+const FILTERS = ['All', 'Upper', 'Lower', 'Push', 'Pull', 'Legs', 'Full Body', 'Cardio', 'Holds'];
 
 export default function ExerciseSelection() {
     const router = useRouter();
@@ -69,6 +69,7 @@ export default function ExerciseSelection() {
             || localizeExerciseName(ex.name, language).toLowerCase().includes(query);
         const matchesFilter =
             activeFilter === 'All' ||
+            (activeFilter === 'Holds' && ex.hold !== undefined) ||
             ex.group === activeFilter ||
             ex.pattern === activeFilter ||
             (activeFilter === 'Legs' && ex.group === 'Lower'); // Simple mapping
@@ -113,7 +114,9 @@ export default function ExerciseSelection() {
                                     activeFilter === filter ? styles.chipTextActive : null,
                                 ]}
                             >
-                                {filter === 'All' ? t('exercises.all') : localizeTerm(filter, language)}
+                                {filter === 'All'
+                                    ? t('exercises.all')
+                                    : filter === 'Holds' ? t('exercises.holds') : localizeTerm(filter, language)}
                             </Text>
                         </Pressable>
                     ))}
@@ -147,6 +150,14 @@ export default function ExerciseSelection() {
                                             <Text style={styles.tag}>{localizeTerm(item.group, language)}</Text>
                                             <Text style={styles.tagSeparator}>•</Text>
                                             <Text style={styles.tag}>{localizeTerm(item.equipment, language)}</Text>
+                                            {item.hold && (
+                                                <>
+                                                    <Text style={styles.tagSeparator}>•</Text>
+                                                    <Text style={styles.tag}>
+                                                        {t(item.hold.evidence === 'studied' ? 'exercises.tag.hold' : 'exercises.tag.extrapolated')}
+                                                    </Text>
+                                                </>
+                                            )}
                                         </View>
                                     </View>
                                 </View>

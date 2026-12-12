@@ -2,6 +2,7 @@ import { db } from './client';
 import {
     athleteProfile,
     bodyMetrics,
+    discomfortReports,
     macrocycles,
     mesocycles,
     microcycles,
@@ -9,6 +10,7 @@ import {
     plannedSessions,
     plannedSetSchemes,
     setEntries,
+    skippedExercises,
     workoutDayStatus,
     workoutSessions
 } from './schema';
@@ -18,6 +20,8 @@ export const resetDatabase = async () => {
     db.transaction((tx) => {
         // Children before parents, so the order holds with foreign keys on.
         tx.delete(setEntries).run();
+        tx.delete(discomfortReports).run();
+        tx.delete(skippedExercises).run();
         tx.delete(workoutSessions).run();
         tx.delete(workoutDayStatus).run();
 

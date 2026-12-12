@@ -39,6 +39,27 @@ test('a fresh install migrates to the current schema', async () => {
   const mesoColumns = all(raw, 'PRAGMA table_info(mesocycles)').map((c) => c.name);
   assert.ok(mesoColumns.includes('target_rir'));
 
+  const skippedColumns = all(raw, 'PRAGMA table_info(skipped_exercises)').map((c) => c.name);
+  assert.deepEqual(skippedColumns, ['id', 'workout_session_id', 'exercise_name', 'reason']);
+  assert.ok(statusColumns.some((c) => c.name === 'skipped_exercises'));
+
+  const discomfortColumns = all(raw, 'PRAGMA table_info(discomfort_reports)').map((c) => c.name);
+  assert.deepEqual(discomfortColumns, [
+    'id', 'workout_session_id', 'kind', 'exercise_name', 'region', 'side', 'spot',
+    'intensity', 'eased_with_warmup', 'trend', 'next_morning', 'note',
+  ]);
+  // A report belongs to its session and goes with it.
+  raw.exec(`INSERT INTO workout_sessions (id, date) VALUES ('s1', '2026-02-02T18:00:00.000Z')`);
+  raw.exec(`INSERT INTO discomfort_reports (id, workout_session_id, kind, region) VALUES ('r1', 's1', 'morning', 'knee')`);
+  raw.exec(`DELETE FROM workout_sessions WHERE id = 's1'`);
+  assert.equal(all(raw, 'SELECT * FROM discomfort_reports').length, 0);
+
+  // Holds keep the seconds of each contraction; sets of reps leave it empty.
+  const setColumns = all(raw, 'PRAGMA table_info(set_entries)');
+  assert.deepEqual(setColumns.find((c) => c.name === 'hold_seconds'), {
+    cid: setColumns.length - 1, name: 'hold_seconds', type: 'INTEGER', notnull: 0, dflt_value: null, pk: 0,
+  });
+
   // Running again must be a no-op.
   await migrate(db);
 });
@@ -92,4 +113,29 @@ test('upgrading with statuses but no mesocycle left drops the orphaned statuses'
 
   await migrate(db);
   assert.equal(all(raw, 'SELECT * FROM workout_day_status').length, 0);
+});
+
+test('upgrading keeps day statuses, with no exercise skipped', async () => {
+  const { raw, db } = openDb();
+  await migrate(db, 6);
+
+  raw.exec(`
+    INSERT INTO macrocycles (id, name, start_date) VALUES ('macro', 'Plan', '2026-01-01');
+    INSERT INTO mesocycles (id, macrocycle_id, "order", name, focus, weeks, progression_model)
+      VALUES ('meso', 'macro', 0, 'Block 1', 'Hypertrophy', 4, 'Linear');
+    INSERT INTO workout_day_status (mesocycle_id, week, day_id, status, total_exercises, completed_exercises, completed_at)
+      VALUES ('meso', '1', 'day-1', 'partial', 4, 3, '2026-01-05T10:00:00.000Z');
+    INSERT INTO workout_sessions (id, date) VALUES ('s1', '2026-01-05T10:00:00.000Z');
+  `);
+
+  await migrate(db);
+
+  assert.deepEqual(all(raw, 'SELECT status, completed_exercises, skipped_exercises FROM workout_day_status'), [
+    { status: 'partial', completed_exercises: 3, skipped_exercises: 0 },
+  ]);
+
+  // A skipped exercise belongs to its session and goes with it.
+  raw.exec(`INSERT INTO skipped_exercises (id, workout_session_id, exercise_name, reason) VALUES ('k1', 's1', 'Leg Press', 'time')`);
+  raw.exec(`DELETE FROM workout_sessions WHERE id = 's1'`);
+  assert.equal(all(raw, 'SELECT * FROM skipped_exercises').length, 0);
 });

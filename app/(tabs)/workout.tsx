@@ -20,6 +20,7 @@ import {
 import { AppScreen } from '../../src/components/AppScreen';
 import { Button } from '../../src/components/common/Button';
 import { Card } from '../../src/components/common/Card';
+import { DiscomfortCheckIn } from '../../src/components/DiscomfortCheckIn';
 import { ExerciseOptionsSheet } from '../../src/components/ExerciseOptionsSheet';
 import { RestTimer } from '../../src/components/RestTimer';
 import { SessionRing } from '../../src/components/SessionRing';
@@ -31,9 +32,11 @@ import { useTimerStore } from '../../src/store/timerStore';
 import { useUserStore } from '../../src/store/userStore';
 import { DraftExercise, SetLog, useWorkoutDraftStore } from '../../src/store/workoutDraftStore';
 import { localizeDayName, localizeExerciseName, localizePrescription, localizeTerm } from '../../src/i18n/content';
+import { describeZone } from '../../src/i18n/discomfort';
 import { useT } from '../../src/i18n/useT';
 import { borderRadius, colors, spacing, typography } from '../../src/theme/theme';
 import { formatBodyweightLoad, getLoadKind, isBodyweightExercise } from '../../src/training/bodyweight';
+import { CHECK_IN_DAYS, getCheckIn, SavedDiscomfortReport } from '../../src/training/discomfort';
 import { LastPerformance, PerformedSet } from '../../src/training/lastPerformance';
 import {
     getLoadRamp,
@@ -86,6 +89,10 @@ export default function WorkoutScreen() {
     const swapExercise = useWorkoutDraftStore((state) => state.swapExercise);
     const skipExercise = useWorkoutDraftStore((state) => state.skipExercise);
     const unskipExercise = useWorkoutDraftStore((state) => state.unskipExercise);
+    const discomfort = useWorkoutDraftStore((state) => state.discomfort);
+    const checkIn = useWorkoutDraftStore((state) => state.checkIn);
+    const answerCheckIn = useWorkoutDraftStore((state) => state.answerCheckIn);
+    const answerFollowUp = useWorkoutDraftStore((state) => state.answerFollowUp);
     const warmupEnded = useTimerStore((state) => state.warmupMs !== null);
     const units = useUserStore((state) => state.profile.units);
     const { t, tp, language } = useT();
@@ -107,6 +114,8 @@ export default function WorkoutScreen() {
     /** Key of the exercise whose options sheet is open. */
     const [optionsKey, setOptionsKey] = useState<string | null>(null);
     const [ringVisible, setRingVisible] = useState(true);
+    /** Discomfort reported in the last two weeks, for the check-in; null until loaded. */
+    const [recentDiscomfort, setRecentDiscomfort] = useState<SavedDiscomfortReport[] | null>(null);
     const ringBounds = useRef({ y: 0, height: 0 });
     const scrollRef = useRef<ScrollView>(null);
 
@@ -120,6 +129,26 @@ export default function WorkoutScreen() {
     useEffect(() => {
         scrollRef.current?.scrollTo({ y: 0, animated: false });
         setRingVisible(true);
+    }, [workoutId]);
+
+    // Discomfort reported lately decides whether the session starts with a few questions.
+    useEffect(() => {
+        if (workoutId === null) {
+            setRecentDiscomfort(null);
+            return;
+        }
+
+        let cancelled = false;
+        const since = new Date(Date.now() - CHECK_IN_DAYS * 24 * 60 * 60 * 1000).toISOString();
+        workoutRepository.getDiscomfortSince(since)
+            .then((reports) => {
+                if (!cancelled) setRecentDiscomfort(reports);
+            })
+            .catch((e) => console.error('Failed to load recent discomfort', e));
+
+        return () => {
+            cancelled = true;
+        };
     }, [workoutId]);
 
     // What was lifted in the last sessions: the latest for the "Previous" column and
@@ -326,6 +355,8 @@ export default function WorkoutScreen() {
         setSaving(true);
         try {
             await workoutRepository.saveWorkout({
+                discomfort: discomfort.map(({ exerciseKey: _key, ...report }) => report),
+                followUps: Object.entries(checkIn.followUps).map(([reportId, nextMorning]) => ({ reportId, nextMorning })),
                 session: {
                     id: sessionId,
                     date: now,
@@ -374,6 +405,12 @@ export default function WorkoutScreen() {
                     : t('workout.saved.completed')
         );
     };
+
+    /** Opens the figure to report discomfort: in an exercise, or for the check-in. */
+    const openDiscomfort = (params: { kind: 'exercise' | 'morning' | 'spot'; exerciseKey?: string } | { id: string }) =>
+        router.push({ pathname: '/workout/discomfort', params });
+
+    const checkInState = recentDiscomfort ? getCheckIn(recentDiscomfort, new Date()) : null;
 
     const optionsExercise = draft?.exercises.find((exercise) => exercise.key === optionsKey) ?? null;
     const optionsHasDoneSets = optionsExercise ? (sets[optionsExercise.key] ?? []).some((log) => log.completed) : false;
@@ -454,6 +491,19 @@ export default function WorkoutScreen() {
                 </Card>
             )}
 
+            {checkInState?.show && !checkIn.dismissed && (
+                <DiscomfortCheckIn
+                    followUps={checkInState.followUps}
+                    checkIn={checkIn}
+                    reports={discomfort}
+                    onFollowUp={answerFollowUp}
+                    onNo={(kind) => answerCheckIn(kind === 'morning' ? { noMorning: true } : { noSpot: true })}
+                    onReport={(kind) => openDiscomfort({ kind })}
+                    onEdit={(id) => openDiscomfort({ id })}
+                    onDismiss={() => answerCheckIn({ dismissed: true })}
+                />
+            )}
+
             {draft.exercises.map((exercise) => {
                 const exerciseSets = sets[exercise.key] ?? [];
                 const last = lastOf(exercise);
@@ -516,6 +566,24 @@ export default function WorkoutScreen() {
                                 </Pressable>
                             </View>
                         )}
+                        {discomfort
+                            .filter((report) => report.exerciseKey === exercise.key && report.exerciseName === exercise.name)
+                            .map((report) => (
+                                <Pressable
+                                    key={report.id}
+                                    onPress={() => openDiscomfort({ id: report.id })}
+                                    style={styles.discomfortChip}
+                                    accessibilityRole="button"
+                                    accessibilityLabel={t('discomfort.a11y.edit', { zone: describeZone(report, t) })}
+                                    testID={`discomfort-${report.id}`}
+                                >
+                                    <Ionicons name="bandage-outline" size={14} color={colors.warning} />
+                                    <Text style={styles.discomfortText} numberOfLines={2}>
+                                        {describeZone(report, t)}
+                                        {report.intensity ? ` · ${t(`discomfort.intensity.${report.intensity}`)}` : ''}
+                                    </Text>
+                                </Pressable>
+                            ))}
                         {hint && !skipped && <Text style={styles.hint}>{hint}</Text>}
 
                         {exerciseSets.map((set, index) => {
@@ -632,6 +700,11 @@ export default function WorkoutScreen() {
                 hasDoneSets={optionsHasDoneSets}
                 onSwap={handleSwap}
                 onSkip={handleSkip}
+                onReportDiscomfort={() => {
+                    if (!optionsExercise) return;
+                    setOptionsKey(null);
+                    openDiscomfort({ kind: 'exercise', exerciseKey: optionsExercise.key });
+                }}
                 onClose={() => setOptionsKey(null)}
             />
         </AppScreen>
@@ -681,6 +754,20 @@ const styles = StyleSheet.create({
     skippedText: { ...typography.body, color: colors.textSecondary, flex: 1, fontSize: 14 },
     targetText: { ...typography.caption, color: colors.textSecondary, marginTop: 2 },
     hint: { ...typography.caption, color: colors.secondary, marginBottom: spacing.s },
+    discomfortChip: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        alignSelf: 'flex-start',
+        gap: spacing.xs,
+        paddingVertical: spacing.xs,
+        paddingHorizontal: spacing.s,
+        marginBottom: spacing.s,
+        borderRadius: borderRadius.round,
+        borderWidth: 1,
+        borderColor: colors.warning,
+        backgroundColor: colors.warningBg,
+    },
+    discomfortText: { ...typography.caption, color: colors.warning, flexShrink: 1 },
 
     setRow: {
         flexDirection: 'row',

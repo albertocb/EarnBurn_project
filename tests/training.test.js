@@ -1,6 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { pickRecentPerformances } = require('../.tmp-test/training/lastPerformance.js');
+const { getCheckIn, isPairedRegion, REGION_SPOTS } = require('../.tmp-test/training/discomfort.js');
 const { getLoadRamp, getLoadRampHint, getRampSet, getVariantDates } = require('../.tmp-test/training/loadRamp.js');
 const { getProgressionHint } = require('../.tmp-test/training/progression.js');
 const { getRestSeconds, parseRepRange } = require('../.tmp-test/training/rest.js');
@@ -205,6 +206,53 @@ test('the advice says how much lighter, and to stop at the planned reps', () => 
     getLoadRampHint(getLoadRamp([daysAgo(3), daysAgo(40)], NOW), 'weight', 'metric', kg),
     `Coming back from a break: today around 90 kg, 10% under your weight before it. ${CEILING}`
   );
+});
+
+// --- Discomfort check-in (docs/tendon-load.md, sections 3 and 4) ---
+
+const report = (id, sessionId, days, fields) => ({ id, sessionId, date: daysAgo(days).date, kind: 'exercise', region: 'knee', ...fields });
+
+test('the check-in shows only while some discomfort was reported in the last two weeks', () => {
+  assert.deepEqual(getCheckIn([], NOW), { show: false, followUps: [] });
+  assert.deepEqual(getCheckIn([report('r1', 's1', 15, { side: 'left' })], NOW), { show: false, followUps: [] });
+  assert.deepEqual(getCheckIn([report('r1', 's1', 14, { kind: 'morning' })], NOW), { show: true, followUps: [] });
+});
+
+test('it asks how each zone of the latest session was the next morning, once per zone', () => {
+  const reports = [
+    report('r1', 's2', 2, { side: 'left', exerciseName: 'Squat' }),
+    report('r2', 's2', 2, { side: 'left', exerciseName: 'Leg Press' }),
+    report('r3', 's2', 2, { region: 'lowerBack', exerciseName: 'Squat' }),
+    report('r4', 's2', 2, { region: 'elbow', side: 'right', nextMorning: 'fine' }),
+    report('r5', 's1', 6, { region: 'shoulder', side: 'right' }),
+    report('r6', 's2', 2, { kind: 'morning', region: 'ankleFoot', side: 'left' }),
+  ];
+  assert.deepEqual(getCheckIn(reports, NOW).followUps, [
+    { zone: { region: 'knee', side: 'left' }, reportIds: ['r1', 'r2'] },
+    { zone: { region: 'lowerBack', side: undefined }, reportIds: ['r3'] },
+  ]);
+});
+
+test('paired regions have sides, and spots belong to their region', () => {
+  assert.equal(isPairedRegion('knee'), true);
+  assert.equal(isPairedRegion('lowerBack'), false);
+  assert.ok(REGION_SPOTS.knee.includes('belowKneecap'));
+  assert.ok(REGION_SPOTS.ankleFoot.includes('achilles'));
+});
+
+test('every zone and spot has a text in both languages', () => {
+  const { en } = require('../.tmp-test/i18n/en.js');
+  const { es } = require('../.tmp-test/i18n/es.js');
+  const { BODY_REGIONS } = require('../.tmp-test/training/discomfort.js');
+  const keys = BODY_REGIONS.flatMap((region) => [
+    `zone.${region}`,
+    ...(isPairedRegion(region) ? [`zone.${region}.left`, `zone.${region}.right`] : []),
+    ...REGION_SPOTS[region].map((spot) => `spot.${region}.${spot}`),
+  ]);
+  for (const key of keys) {
+    assert.ok(en[key], `missing English text for ${key}`);
+    assert.ok(es[key], `missing Spanish text for ${key}`);
+  }
 });
 
 test('bodyweight exercises are told apart from loaded ones and assisted machines', () => {

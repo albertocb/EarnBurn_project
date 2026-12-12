@@ -6,15 +6,18 @@ import { useTimerStore } from '../../src/store/timerStore';
 import { DraftExercise, useWorkoutDraftStore } from '../../src/store/workoutDraftStore';
 
 const mockNavigate = jest.fn();
-jest.mock('expo-router', () => ({ useRouter: () => ({ navigate: mockNavigate, push: jest.fn() }) }));
+const mockPush = jest.fn();
+jest.mock('expo-router', () => ({ useRouter: () => ({ navigate: mockNavigate, push: mockPush }) }));
 
 const mockSaveWorkout = jest.fn((_workout: unknown) => Promise.resolve());
+const mockDiscomfortSince = jest.fn((): Promise<unknown[]> => Promise.resolve([]));
 const mockLoggedExercises = jest.fn((): Promise<{ exerciseName: string; date: string }[]> => Promise.resolve([]));
 const mockRecentPerformance = jest.fn((_names: string[]): Promise<Record<string, unknown>> => Promise.resolve({}));
 jest.mock('../../src/repositories/workoutRepository', () => ({
     workoutRepository: {
         getRecentPerformance: (names: string[]) => mockRecentPerformance(names),
         getLoggedExercisesSince: () => mockLoggedExercises(),
+        getDiscomfortSince: () => mockDiscomfortSince(),
         saveWorkout: (workout: unknown) => mockSaveWorkout(workout),
     },
 }));
@@ -66,6 +69,8 @@ const pressAlertButton = (label: string) => {
 
 type SavedWorkout = {
     skipped: { exerciseName: string; reason: string }[];
+    discomfort: Record<string, unknown>[];
+    followUps: { reportId: string; nextMorning: string }[];
     dayStatus: { status: string; totalExercises: number; completedExercises: number; skippedExercises: number };
 };
 const saved = () => mockSaveWorkout.mock.calls[0][0] as SavedWorkout;
@@ -199,5 +204,80 @@ describe('WorkoutScreen: coming back from a break', () => {
 
         expect(getByText(/^Deload: go lighter than last time/)).toBeTruthy();
         expect(getAllByPlaceholderText('100')).toHaveLength(2);
+    });
+});
+
+describe('WorkoutScreen: discomfort', () => {
+    beforeEach(() => {
+        jest.spyOn(Alert, 'alert').mockImplementation(() => { });
+        mockSaveWorkout.mockClear();
+        mockPush.mockClear();
+        useTimerStore.setState({ isRunning: true, startedAtMs: Date.now() - 20 * 60_000, accumulatedMs: 0, warmupMs: 600_000 });
+        useWorkoutDraftStore.getState().setDraft({
+            title: 'Push',
+            week: '1',
+            dayId: 'd1',
+            dayName: 'Day A',
+            mesocycleId: 'm1',
+            exercises: [exercise('p1', 'Bench Press'), exercise('p2', 'Lateral Raise')],
+        });
+        useWorkoutDraftStore.getState().updateSet('p1', 0, { weight: '80', reps: '8', completed: true });
+        useWorkoutDraftStore.getState().updateSet('p2', 0, { weight: '10', reps: '12', completed: true });
+    });
+
+    afterEach(() => {
+        mockDiscomfortSince.mockImplementation(() => Promise.resolve([]));
+    });
+
+    it("opens the figure from an exercise's options", async () => {
+        const { getByTestId } = await renderScreen();
+        fireEvent.press(getByTestId('exercise-options-p2'));
+        fireEvent.press(getByTestId('report-discomfort'));
+
+        expect(mockPush).toHaveBeenCalledWith({ pathname: '/workout/discomfort', params: { kind: 'exercise', exerciseKey: 'p2' } });
+    });
+
+    it('shows a report on its exercise, and saves it with the workout', async () => {
+        useWorkoutDraftStore.getState().saveDiscomfort({
+            id: 'r1', kind: 'exercise', exerciseKey: 'p1', exerciseName: 'Bench Press',
+            region: 'elbow', side: 'left', spot: 'inside', intensity: 'moderate',
+        });
+        const { getByTestId, getByText } = await renderScreen();
+
+        expect(getByText("Left elbow · Inside (golfer's elbow spot) · Moderate")).toBeTruthy();
+        fireEvent.press(getByTestId('discomfort-r1'));
+        expect(mockPush).toHaveBeenCalledWith({ pathname: '/workout/discomfort', params: { id: 'r1' } });
+
+        fireEvent.press(getByText('Finish Workout'));
+        await waitFor(() => expect(mockSaveWorkout).toHaveBeenCalledTimes(1));
+        expect(saved().discomfort).toEqual([{
+            id: 'r1', kind: 'exercise', exerciseName: 'Bench Press', region: 'elbow', side: 'left', spot: 'inside', intensity: 'moderate',
+        }]);
+    });
+
+    it('starts with no questions when nothing was reported lately', async () => {
+        const { queryByTestId } = await renderScreen();
+        expect(queryByTestId('discomfort-check-in')).toBeNull();
+    });
+
+    it('asks how last time went and about the early signs, and saves the answers', async () => {
+        const twoDaysAgo = new Date(Date.now() - 2 * 86_400_000).toISOString();
+        mockDiscomfortSince.mockImplementation(() => Promise.resolve([
+            { id: 'old1', sessionId: 's0', date: twoDaysAgo, kind: 'exercise', exerciseName: 'Squat', region: 'knee', side: 'right' },
+        ]));
+        const { getByTestId, getByText, queryByTestId } = await renderScreen();
+
+        expect(getByText('Right knee, last time: was it back to normal the next morning?')).toBeTruthy();
+        fireEvent.press(getByTestId('follow-up-old1-worse'));
+        fireEvent.press(getByTestId('check-in-morning-no'));
+        fireEvent.press(getByTestId('check-in-spot-yes'));
+        expect(mockPush).toHaveBeenCalledWith({ pathname: '/workout/discomfort', params: { kind: 'spot' } });
+
+        fireEvent.press(getByTestId('check-in-dismiss'));
+        expect(queryByTestId('discomfort-check-in')).toBeNull();
+
+        fireEvent.press(getByText('Finish Workout'));
+        await waitFor(() => expect(mockSaveWorkout).toHaveBeenCalledTimes(1));
+        expect(saved().followUps).toEqual([{ reportId: 'old1', nextMorning: 'worse' }]);
     });
 });

@@ -127,12 +127,19 @@ Son fáciles de reconocer:
 **Cómo recogerlas** (con botones y una nota opcional, con un «Saltar» siempre visible):
 
 - **Al empezar la sesión:** «¿Rigidez o dolor esta mañana?» y «¿Dolor en un punto
-  concreto, no como agujetas?». Si la respuesta es sí, se elige la zona.
+  concreto, no como agujetas?». Si la respuesta es sí, se elige la zona en la figura.
+  Solo se pregunta si se apuntó alguna molestia en los últimos 14 días, para no añadir
+  pasos a quien no tiene nada (`docs/tendon-load.md`, sección 8). Una molestia nueva se
+  apunta desde el ejercicio.
 - **Durante la sesión:** la molestia por ejercicio de la sección 4, con «¿Se fue al
   calentar?».
-- **En la sesión siguiente:** si la última vez se apuntó una molestia, «¿Cómo quedó la
-  molestia de la rodilla después? Mejor, igual o peor al enfriar o al día siguiente».
-  Así se completa la señal 3, que ocurre en momentos distintos.
+- **En la sesión siguiente:** si la última vez se apuntó una molestia, «Rodilla
+  derecha, la última vez: ¿estaba bien a la mañana siguiente?», con «Sí», «No, igual» o
+  «No, peor». Se pregunta una vez por zona, aunque molestara en varios ejercicios. Así
+  se completa la señal 3, que ocurre en momentos distintos.
+
+Las molestias y las respuestas se guardan con la sesión, como los ejercicios omitidos:
+si se descarta el entrenamiento, se pierden.
 
 ## 6. ¿Solo guardar los datos o un algoritmo?
 
@@ -233,11 +240,11 @@ Primero lo que protege lo que el usuario ya hace, y después los ejercicios nuev
 
 | Fase | Qué | Migración |
 | --- | --- | --- |
-| 0 | Commitear el trabajo pendiente (ejercicios omitidos, anillo de sesión, temporizadores) | Ya existe la 0007 |
+| 0 | ✅ Commitear el trabajo pendiente (ejercicios omitidos, anillo de sesión, temporizadores) | Ya existe la 0007 |
 | 1 | ✅ Investigación: las reglas finales en `docs/tendon-load.md` | — |
 | 2 | ✅ Vuelta tras un parón y ejercicios nuevos (secciones 1 y 2) | No |
-| 3 | Recoger las molestias y las señales tempranas (secciones 4 y 5) | Sí |
-| 4 | Reglas sobre esas señales (sección 6) | No |
+| 3 | ✅ Recoger las molestias y las señales tempranas (secciones 4 y 5) | Sí |
+| 4 | Zonas explícitas en el catálogo (`zones` en cada ejercicio, y `plane` horizontal o vertical en empujes y tracciones, que también corrige las variantes) y reglas sobre esas señales (sección 6) | No |
 | 5 | Series por tiempo y ejercicios nuevos (secciones 7 y 8) | Sí |
 | 6 | Plantilla de bloque en el generador (sección 9) y `docs/planning-consistency.md` | Quizá |
 

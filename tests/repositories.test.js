@@ -317,6 +317,41 @@ test('getLoggedExercisesSince lists each exercise once per session, from a date 
   assert.equal((await workoutRepository.getLoggedExercisesSince('2026-01-01T00:00:00.000Z')).length, 2);
 });
 
+test('discomfort is saved with its session, and a later session answers how it was the next morning', async () => {
+  await workoutRepository.saveWorkout(workout('s1', {
+    discomfort: [
+      {
+        id: 'r1', kind: 'exercise', exerciseName: 'Bench Press', region: 'elbow', side: 'left', spot: 'inside',
+        intensity: 'moderate', easedWithWarmup: true, note: 'Only at the bottom',
+      },
+      { id: 'r2', kind: 'morning', region: 'knee', side: 'right', trend: 'same' },
+    ],
+  }));
+  await workoutRepository.saveWorkout({
+    session: { id: 's2', date: '2026-02-05T18:00:00.000Z' },
+    sets: [],
+    followUps: [{ reportId: 'r1', nextMorning: 'fine' }],
+    discomfort: [{ id: 'r3', kind: 'spot', region: 'lowerBack' }],
+  });
+
+  const reports = await workoutRepository.getDiscomfortSince('2026-02-01T00:00:00.000Z');
+  assert.deepEqual(reports.map((report) => report.id), ['r3', 'r1', 'r2']);
+  assert.deepEqual(reports[1], {
+    id: 'r1', sessionId: 's1', date: '2026-02-02T18:00:00.000Z', kind: 'exercise', exerciseName: 'Bench Press',
+    region: 'elbow', side: 'left', spot: 'inside', intensity: 'moderate', easedWithWarmup: true,
+    trend: undefined, nextMorning: 'fine', note: 'Only at the bottom',
+  });
+  assert.deepEqual(reports[0], {
+    id: 'r3', sessionId: 's2', date: '2026-02-05T18:00:00.000Z', kind: 'spot', exerciseName: undefined,
+    region: 'lowerBack', side: undefined, spot: undefined, intensity: undefined, easedWithWarmup: undefined,
+    trend: undefined, nextMorning: undefined, note: undefined,
+  });
+  assert.deepEqual((await workoutRepository.getDiscomfortSince('2026-02-04T00:00:00.000Z')).map((report) => report.id), ['r3']);
+
+  await resetDatabase();
+  assert.equal(count('discomfort_reports'), 0);
+});
+
 test('the profile is a single row that later saves update', async () => {
   assert.equal(await athleteRepository.getProfile(), null);
 

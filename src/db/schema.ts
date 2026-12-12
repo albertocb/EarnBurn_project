@@ -125,6 +125,23 @@ export const skippedExercises = sqliteTable('skipped_exercises', {
     reason: text('reason').notNull(), // 'time' | 'equipment' | 'unwell' | 'other'
 });
 
+// Discomfort in a tendon or joint, reported during a session or at its start
+// (src/training/discomfort.ts). `next_morning` is answered at a later session.
+export const discomfortReports = sqliteTable('discomfort_reports', {
+    id: text('id').primaryKey(),
+    workoutSessionId: text('workout_session_id').references(() => workoutSessions.id, { onDelete: 'cascade' }).notNull(),
+    kind: text('kind').notNull(), // 'exercise' | 'morning' | 'spot'
+    exerciseName: text('exercise_name'),
+    region: text('region').notNull(),
+    side: text('side'), // 'left' | 'right'
+    spot: text('spot'),
+    intensity: text('intensity'), // 'mild' | 'moderate' | 'severe'
+    easedWithWarmup: integer('eased_with_warmup', { mode: 'boolean' }),
+    trend: text('trend'), // 'better' | 'same' | 'worse'
+    nextMorning: text('next_morning'), // 'fine' | 'same' | 'worse'
+    note: text('note'),
+});
+
 // Progress of one planned day. Week numbers and day ids repeat in every
 // mesocycle, so the mesocycle is part of the key.
 export const workoutDayStatus = sqliteTable('workout_day_status', {

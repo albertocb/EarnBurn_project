@@ -29,6 +29,7 @@
     "src/store/types.ts",
     "src/training/bodyweight.ts",
     "src/training/lastPerformance.ts",
+    "src/training/loadRamp.ts",
     "src/training/progression.ts",
     "src/training/recommendedExercises.ts",
     "src/training/repRanges.ts",

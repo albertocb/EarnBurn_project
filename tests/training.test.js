@@ -1,6 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { pickLastPerformance } = require('../.tmp-test/training/lastPerformance.js');
+const { pickRecentPerformances } = require('../.tmp-test/training/lastPerformance.js');
+const { getLoadRamp, getLoadRampHint, getRampWeight } = require('../.tmp-test/training/loadRamp.js');
 const { getProgressionHint } = require('../.tmp-test/training/progression.js');
 const { getRestSeconds, parseRepRange } = require('../.tmp-test/training/rest.js');
 const {
@@ -48,22 +49,109 @@ test('hints need history, and change on deload weeks', () => {
   assert.equal(getProgressionHint('Linear', 'AMRAP', [{ weight: 60, reps: 12 }]), 'Match or beat last session.');
 });
 
-test('pickLastPerformance keeps only the newest session of each exercise', () => {
+test('pickRecentPerformances keeps the newest sessions of each exercise, newest first', () => {
   const row = (exerciseName, sessionId, date, setOrder, weight, reps) =>
     ({ exerciseName, sessionId, date, setOrder, weight, reps });
-
-  const result = pickLastPerformance([
+  const rows = [
     row('Bench Press', 's1', '2026-01-01T10:00:00.000Z', 0, 80, 8),
     row('Bench Press', 's2', '2026-01-08T10:00:00.000Z', 1, 82.5, 6),
     row('Bench Press', 's2', '2026-01-08T10:00:00.000Z', 0, 82.5, 8),
+    row('Bench Press', 's0', '2025-12-20T10:00:00.000Z', 0, 75, 8),
     row('Squat', 's1', '2026-01-01T10:00:00.000Z', 0, 120, 5),
-  ]);
+  ];
 
-  assert.deepEqual(result, {
-    'Bench Press': { date: '2026-01-08T10:00:00.000Z', sets: [{ weight: 82.5, reps: 8 }, { weight: 82.5, reps: 6 }] },
-    Squat: { date: '2026-01-01T10:00:00.000Z', sets: [{ weight: 120, reps: 5 }] },
+  assert.deepEqual(pickRecentPerformances(rows, 1), {
+    'Bench Press': [{ date: '2026-01-08T10:00:00.000Z', sets: [{ weight: 82.5, reps: 8 }, { weight: 82.5, reps: 6 }] }],
+    Squat: [{ date: '2026-01-01T10:00:00.000Z', sets: [{ weight: 120, reps: 5 }] }],
   });
-  assert.deepEqual(pickLastPerformance([]), {});
+  assert.deepEqual(
+    pickRecentPerformances(rows, 2)['Bench Press'].map((session) => session.date),
+    ['2026-01-08T10:00:00.000Z', '2026-01-01T10:00:00.000Z']
+  );
+  assert.deepEqual(pickRecentPerformances([], 3), {});
+});
+
+// --- Ramps back from a break and into a new exercise ---
+
+const NOW = new Date(2026, 2, 1, 18, 0);
+/** A session `days` calendar days before NOW, at the same time of day. */
+const daysAgo = (days, weights = [100, 100]) => {
+  const date = new Date(NOW);
+  date.setDate(date.getDate() - days);
+  return { date: date.toISOString(), sets: weights.map((weight) => ({ weight, reps: 8 })) };
+};
+const kg = (value) => `${value} kg`;
+
+test('an exercise never done starts 2 reps further from failure, then 1, then as planned', () => {
+  assert.deepEqual(getLoadRamp([], NOW), { kind: 'new', step: 0, extraRir: 2 });
+  assert.deepEqual(getLoadRamp([daysAgo(3)], NOW), { kind: 'new', step: 1, extraRir: 1 });
+  assert.equal(getLoadRamp([daysAgo(3), daysAgo(7)], NOW), null);
+
+  assert.equal(
+    getLoadRampHint(getLoadRamp([], NOW), 'weight', 'metric', kg),
+    'New exercise: tendons take longer than muscles to get used to it. Stop 2 more reps short of failure than planned.'
+  );
+  assert.equal(
+    getLoadRampHint(getLoadRamp([daysAgo(3)], NOW), 'weight', 'metric', kg),
+    'Second session with this exercise. Stop 1 more rep short of failure than planned.'
+  );
+});
+
+test('a break shorter than two weeks changes nothing', () => {
+  assert.equal(getLoadRamp([daysAgo(13), daysAgo(20), daysAgo(27)], NOW), null);
+});
+
+test('the longer the break, the lighter the first session back', () => {
+  const first = (days) => getLoadRamp([daysAgo(days), daysAgo(days + 7), daysAgo(days + 14)], NOW);
+  assert.deepEqual(
+    [14, 27, 28, 55, 56, 120].map((days) => [first(days).fraction, first(days).extraRir, first(days).steps]),
+    [[0.9, 0, 2], [0.9, 0, 2], [0.8, 0, 3], [0.8, 0, 3], [0.7, 2, 3], [0.7, 2, 3]]
+  );
+  assert.equal(first(30).reference.date, daysAgo(30).date);
+});
+
+test('the sessions after the first one keep climbing back to the weight before the break', () => {
+  // Back after 35 days, 10 days ago; then again 3 days ago; today is the third session.
+  const second = getLoadRamp([daysAgo(10), daysAgo(45, [80])], NOW);
+  assert.equal(second.step, 1);
+  assert.equal(second.fraction, 0.9);
+  assert.deepEqual(second.reference, daysAgo(45, [80]));
+
+  const third = getLoadRamp([daysAgo(3), daysAgo(10), daysAgo(45, [80])], NOW);
+  assert.equal(third.step, 2);
+  assert.equal(third.fraction, 1);
+  assert.equal(getLoadRampHint(third, 'weight', 'metric', kg), 'Coming back from a break: today back to your weight before it, 80 kg.');
+
+  // A short break has only two steps, so its third session is normal again.
+  assert.equal(getLoadRamp([daysAgo(3), daysAgo(10), daysAgo(30)], NOW), null);
+});
+
+test('the reduced weight rounds down to what a gym can load', () => {
+  const ramp = (days, weights) => getLoadRamp([daysAgo(days, weights)], NOW);
+  const back = ramp(20, [82.5, 80, 10]);
+  assert.deepEqual([0, 1, 2, 3].map((index) => getRampWeight(back, index, 'metric')), [72.5, 70, 9, 9]);
+  assert.equal(getRampWeight(ramp(30, [10]), 0, 'metric'), 8);
+
+  const lb = getRampWeight(ramp(20, [100]), 0, 'imperial');
+  assert.equal(Math.round(lb * 2.2046226218 * 10) / 10, 195);
+});
+
+test('the advice says how much lighter, or talks about reps and assistance when weight does not apply', () => {
+  const back = getLoadRamp([daysAgo(30, [100, 95])], NOW);
+  assert.equal(
+    getLoadRampHint(back, 'weight', 'metric', kg),
+    '4 weeks without this exercise: start around 80 kg, 20% under your last weight, and build back up over 3 sessions.'
+  );
+  assert.equal(
+    getLoadRampHint(back, 'weight', 'metric', kg, 'es'),
+    '4 semanas sin este ejercicio: empieza con unos 80 kg, un 20 % menos que la última vez, y recupera tu peso en 3 sesiones.'
+  );
+  assert.match(getLoadRampHint(back, 'bodyweight', 'metric', kg), /a few reps fewer than before/);
+  assert.match(getLoadRampHint(back, 'assisted', 'metric', kg), /more assistance than before/);
+  assert.match(
+    getLoadRampHint(getLoadRamp([daysAgo(60)], NOW), 'weight', 'metric', kg),
+    /^8 weeks without this exercise: start around 70 kg, 30% under .* Stop 2 more reps short of failure than planned\.$/
+  );
 });
 
 test('bodyweight exercises are told apart from loaded ones and assisted machines', () => {

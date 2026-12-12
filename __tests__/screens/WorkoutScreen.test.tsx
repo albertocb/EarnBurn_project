@@ -9,9 +9,10 @@ const mockNavigate = jest.fn();
 jest.mock('expo-router', () => ({ useRouter: () => ({ navigate: mockNavigate, push: jest.fn() }) }));
 
 const mockSaveWorkout = jest.fn((_workout: unknown) => Promise.resolve());
+const mockRecentPerformance = jest.fn((_names: string[]): Promise<Record<string, unknown>> => Promise.resolve({}));
 jest.mock('../../src/repositories/workoutRepository', () => ({
     workoutRepository: {
-        getLastPerformance: () => Promise.resolve({}),
+        getRecentPerformance: (names: string[]) => mockRecentPerformance(names),
         saveWorkout: (workout: unknown) => mockSaveWorkout(workout),
     },
 }));
@@ -135,5 +136,49 @@ describe('WorkoutScreen: exercises not done and swaps', () => {
         const swapped = useWorkoutDraftStore.getState().draft!.exercises[1];
         expect(swapped.name).not.toBe('Lateral Raise');
         expect(getByText('Swapped today, instead of Lateral Raise')).toBeTruthy();
+    });
+});
+
+describe('WorkoutScreen: coming back from a break', () => {
+    beforeEach(() => {
+        useTimerStore.setState({ isRunning: true, startedAtMs: Date.now() - 10 * 60_000, accumulatedMs: 0, warmupMs: 600_000 });
+        const monthAgo = new Date(Date.now() - 30 * 86_400_000).toISOString();
+        mockRecentPerformance.mockImplementation(() => Promise.resolve({
+            'Bench Press': [{ date: monthAgo, sets: [{ weight: 100, reps: 8 }, { weight: 100, reps: 7 }] }],
+        }));
+        useWorkoutDraftStore.getState().setDraft({
+            title: 'Push',
+            week: '2',
+            dayId: 'd1',
+            dayName: 'Day A',
+            mesocycleId: 'm1',
+            exercises: [exercise('p1', 'Bench Press'), exercise('p2', 'Lateral Raise')],
+        });
+    });
+
+    afterEach(() => {
+        mockRecentPerformance.mockImplementation(() => Promise.resolve({}));
+    });
+
+    it('offers a lighter weight, and logs it when a blank set is ticked', async () => {
+        const { getByText, getAllByPlaceholderText, getAllByText, getByLabelText } = await renderScreen();
+
+        expect(getByText(/^4 weeks without this exercise: start around 80 kg, 20% under your last weight/)).toBeTruthy();
+        expect(getAllByPlaceholderText('80')).toHaveLength(2);
+        // "Previous" still shows what was really lifted.
+        expect(getAllByText(/^100 kg × [78]$/)).toHaveLength(2);
+        // An exercise never logged starts further from failure.
+        expect(getByText(/^New exercise: .* Stop 2 more reps short of failure than planned\.$/)).toBeTruthy();
+
+        fireEvent.press(getByLabelText('Bench Press set 1 done'));
+        expect(useWorkoutDraftStore.getState().sets.p1[0]).toMatchObject({ weight: '80', reps: '8', completed: true });
+    });
+
+    it('keeps the deload advice on a deload week', async () => {
+        useWorkoutDraftStore.setState((state) => ({ draft: { ...state.draft!, isDeload: true } }));
+        const { getByText, getAllByPlaceholderText } = await renderScreen();
+
+        expect(getByText(/^Deload: go lighter than last time/)).toBeTruthy();
+        expect(getAllByPlaceholderText('100')).toHaveLength(2);
     });
 });

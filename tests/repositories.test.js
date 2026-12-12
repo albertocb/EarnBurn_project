@@ -236,7 +236,7 @@ test('saveWorkout keeps the exercises marked as not done, and how many there wer
   ]);
   assert.equal((await workoutDayStatusRepository.getStatusesForWeek('a', '1'))['day-1'].skippedExercises, 2);
   // Not doing an exercise is not a performance: last time's numbers stay the ones to beat.
-  assert.deepEqual(Object.keys(await workoutRepository.getLastPerformance(['Lateral Raise', 'Leg Press'])), []);
+  assert.deepEqual(Object.keys(await workoutRepository.getRecentPerformance(['Lateral Raise', 'Leg Press'], 1)), []);
 });
 
 test('saveWorkout stores nothing when a set cannot be written', async () => {
@@ -278,7 +278,7 @@ test('re-logging a day can complete it but never un-complete it', async () => {
   assert.equal(count('workout_sessions'), 3);
 });
 
-test('getLastPerformance returns the sets of the latest session per exercise', async () => {
+test('getRecentPerformance returns the latest sessions per exercise, newest first', async () => {
   await workoutRepository.saveWorkout(workout('old'));
   await workoutRepository.saveWorkout({
     session: { id: 'new', date: '2026-02-09T18:00:00.000Z' },
@@ -290,12 +290,14 @@ test('getLastPerformance returns the sets of the latest session per exercise', a
     ],
   });
 
-  const last = await workoutRepository.getLastPerformance(['Bench Press', 'Pull Up', 'Deadlift']);
-  assert.deepEqual(last, {
-    'Bench Press': { date: '2026-02-09T18:00:00.000Z', sets: [{ weight: 82.5, reps: 8 }, { weight: 82.5, reps: 6 }] },
-    'Pull Up': { date: '2026-02-09T18:00:00.000Z', sets: [{ weight: 0, reps: 9 }] },
-  });
-  assert.deepEqual(await workoutRepository.getLastPerformance([]), {});
+  const newest = { date: '2026-02-09T18:00:00.000Z', sets: [{ weight: 82.5, reps: 8 }, { weight: 82.5, reps: 6 }] };
+  const older = { date: '2026-02-02T18:00:00.000Z', sets: [{ weight: 80, reps: 8 }, { weight: 80, reps: 7 }] };
+  const pullUp = { date: '2026-02-09T18:00:00.000Z', sets: [{ weight: 0, reps: 9 }] };
+
+  const names = ['Bench Press', 'Pull Up', 'Deadlift'];
+  assert.deepEqual(await workoutRepository.getRecentPerformance(names, 1), { 'Bench Press': [newest], 'Pull Up': [pullUp] });
+  assert.deepEqual(await workoutRepository.getRecentPerformance(names, 3), { 'Bench Press': [newest, older], 'Pull Up': [pullUp] });
+  assert.deepEqual(await workoutRepository.getRecentPerformance([], 3), {});
 });
 
 test('the profile is a single row that later saves update', async () => {

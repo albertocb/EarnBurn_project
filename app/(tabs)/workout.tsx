@@ -35,6 +35,7 @@ import { useT } from '../../src/i18n/useT';
 import { borderRadius, colors, spacing, typography } from '../../src/theme/theme';
 import { formatBodyweightLoad, getLoadKind, isBodyweightExercise } from '../../src/training/bodyweight';
 import { LastPerformance } from '../../src/training/lastPerformance';
+import { getLoadRamp, getLoadRampHint, getRampWeight, LoadRamp, RAMP_HISTORY_SESSIONS } from '../../src/training/loadRamp';
 import { getProgressionHint } from '../../src/training/progression';
 import { getRestSeconds } from '../../src/training/rest';
 import { SkipReason, summarizeSession } from '../../src/training/sessionSummary';
@@ -80,7 +81,8 @@ export default function WorkoutScreen() {
     const { t, tp, language } = useT();
     const { width } = useWindowDimensions();
 
-    const [previous, setPrevious] = useState<Record<string, LastPerformance>>({});
+    /** The last sessions of each exercise of the draft, newest first, and which exercises they were loaded for. */
+    const [recent, setRecent] = useState<{ names: string; byName: Record<string, LastPerformance[]> } | null>(null);
     /** `exerciseKey:index` of the row that was ticked without valid numbers. */
     const [invalidSet, setInvalidSet] = useState<string | null>(null);
     const [saving, setSaving] = useState(false);
@@ -102,18 +104,19 @@ export default function WorkoutScreen() {
         setRingVisible(true);
     }, [workoutId]);
 
-    // What was lifted last time, for the "Previous" column and one-tap repeats.
+    // What was lifted in the last sessions: the latest for the "Previous" column and
+    // one-tap repeats, the ones before it to tell a return from a break or a new exercise.
     const exerciseNames = draft ? draft.exercises.map((exercise) => exercise.name).join('\n') : null;
     useEffect(() => {
         if (exerciseNames === null) {
-            setPrevious({});
+            setRecent(null);
             return;
         }
 
         let cancelled = false;
-        workoutRepository.getLastPerformance(exerciseNames.split('\n'))
-            .then((result) => {
-                if (!cancelled) setPrevious(result);
+        workoutRepository.getRecentPerformance(exerciseNames.split('\n'), RAMP_HISTORY_SESSIONS)
+            .then((byName) => {
+                if (!cancelled) setRecent({ names: exerciseNames, byName });
             })
             .catch((e) => console.error('Failed to load previous performance', e));
 
@@ -133,15 +136,36 @@ export default function WorkoutScreen() {
         setRingVisible((current) => (current === visible ? current : visible));
     };
 
+    const lastOf = (exercise: DraftExercise): LastPerformance | undefined => recent?.byName[exercise.name]?.[0];
+
     /**
-     * Reads a row, falling back to last session's numbers for anything left blank.
+     * Whether today's session of the exercise is on the way back from a break or
+     * among its first ones. Unknown until its history has loaded, and not on a
+     * deload, which is lighter anyway.
+     */
+    const rampOf = (exercise: DraftExercise): LoadRamp | null => {
+        if (!draft || draft.isDeload || recent?.names !== exerciseNames) return null;
+        return getLoadRamp(recent.byName[exercise.name] ?? [], new Date());
+    };
+
+    /** The weight offered for a set: reduced on the way back from a break, otherwise last session's. */
+    const suggestedWeight = (exercise: DraftExercise, index: number, ramp = rampOf(exercise)): number | undefined => {
+        if (ramp?.kind === 'return' && getLoadKind(exercise.id) === 'weight') {
+            return getRampWeight(ramp, index, units) ?? undefined;
+        }
+        return lastOf(exercise)?.sets[index]?.weight;
+    };
+
+    /**
+     * Reads a row, falling back to the suggested numbers for anything left blank.
      * A bodyweight row with no extra load stays blank, so it keeps showing "BW".
      */
     const resolveSet = (exercise: DraftExercise, index: number, log: SetLog) => {
-        const last = previous[exercise.name]?.sets[index];
+        const last = lastOf(exercise)?.sets[index];
         const bodyweight = isBodyweightExercise(exercise.id);
-        const lastWeight = last && !(bodyweight && last.weight === 0) ? formatWeight(last.weight, units) : null;
-        const weightText = log.weight.trim() !== '' ? log.weight : lastWeight ?? (bodyweight ? '' : '0');
+        const weight = suggestedWeight(exercise, index);
+        const suggested = weight !== undefined && !(bodyweight && weight === 0) ? formatWeight(weight, units) : null;
+        const weightText = log.weight.trim() !== '' ? log.weight : suggested ?? (bodyweight ? '' : '0');
         const repsText = log.reps.trim() !== '' ? log.reps : last ? String(last.reps) : '';
         return { weightText, repsText };
     };
@@ -406,16 +430,19 @@ export default function WorkoutScreen() {
 
             {draft.exercises.map((exercise) => {
                 const exerciseSets = sets[exercise.key] ?? [];
-                const last = previous[exercise.name];
+                const last = lastOf(exercise);
                 const bodyweight = isBodyweightExercise(exercise.id);
-                const hint = getProgressionHint(
-                    draft.progressionModel ?? 'Double Progression',
-                    exercise.targetReps,
-                    last?.sets ?? [],
-                    draft.isDeload,
-                    getLoadKind(exercise.id),
-                    language
-                );
+                const ramp = rampOf(exercise);
+                const hint = ramp
+                    ? getLoadRampHint(ramp, getLoadKind(exercise.id), units, (kg) => `${formatWeight(kg, units)} ${unit}`, language)
+                    : getProgressionHint(
+                        draft.progressionModel ?? 'Double Progression',
+                        exercise.targetReps,
+                        last?.sets ?? [],
+                        draft.isDeload,
+                        getLoadKind(exercise.id),
+                        language
+                    );
                 const exerciseName = localizeExerciseName(exercise.name, language);
                 const skipped = exercise.skipReason !== undefined;
                 const plannedName = exercise.plannedId ? catalog.get(exercise.plannedId)?.name : undefined;
@@ -468,6 +495,7 @@ export default function WorkoutScreen() {
                         {exerciseSets.map((set, index) => {
                             if (skipped && !set.completed) return null;
                             const lastSet = last?.sets[index];
+                            const suggested = suggestedWeight(exercise, index, ramp);
                             const isInvalid = invalidSet === `${exercise.key}:${index}`;
                             const lastLoad = lastSet
                                 ? bodyweight
@@ -477,7 +505,7 @@ export default function WorkoutScreen() {
                             // Bodyweight rows take only optional extra load, so "BW" until something is typed.
                             const weightPlaceholder = bodyweight
                                 ? lastSet && lastSet.weight > 0 ? `+${formatWeight(lastSet.weight, units)}` : t('load.bodyweight')
-                                : lastSet ? formatWeight(lastSet.weight, units) : unit;
+                                : suggested !== undefined ? formatWeight(suggested, units) : unit;
 
                             return (
                                 <View

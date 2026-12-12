@@ -1,7 +1,7 @@
 import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 import { db } from '../db/client';
 import { setEntries, skippedExercises, workoutDayStatus, workoutSessions } from '../db/schema';
-import { LastPerformance, pickLastPerformance } from '../training/lastPerformance';
+import { LastPerformance, pickRecentPerformances } from '../training/lastPerformance';
 import { SkipReason } from '../training/sessionSummary';
 import { WorkoutDayStatusData } from './workoutDayStatusRepository';
 
@@ -131,8 +131,8 @@ export const workoutRepository = {
             .orderBy(desc(workoutSessions.date));
     },
 
-    /** What was lifted the last time each of these exercises was trained. */
-    getLastPerformance: async (exerciseNames: string[]): Promise<Record<string, LastPerformance>> => {
+    /** What was lifted in the last `sessions` sessions of each of these exercises, newest first. */
+    getRecentPerformance: async (exerciseNames: string[], sessions: number): Promise<Record<string, LastPerformance[]>> => {
         if (exerciseNames.length === 0) return {};
 
         const rows = await db
@@ -148,6 +148,6 @@ export const workoutRepository = {
             .innerJoin(workoutSessions, eq(setEntries.workoutSessionId, workoutSessions.id))
             .where(and(inArray(setEntries.exerciseName, exerciseNames), isWorkingSet));
 
-        return pickLastPerformance(rows);
+        return pickRecentPerformances(rows, sessions);
     },
 };

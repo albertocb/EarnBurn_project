@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { DiscomfortReport, NextMorning } from '../training/discomfort';
+import { HoldProtocol } from '../training/holds';
 import { RestClock } from '../training/sessionClock';
 import { SkipReason } from '../training/sessionSummary';
 import { persistStorage } from './storage';
@@ -22,6 +23,8 @@ export interface DraftExercise {
     plannedId?: string;
     /** Set when the exercise was marked as not done. */
     skipReason?: SkipReason;
+    /** Holds are counted in seconds: what one set asks for. */
+    hold?: HoldProtocol;
 }
 
 /** What an exercise swapped in during the session brings with it. */
@@ -30,12 +33,22 @@ export interface SwapTarget {
     name: string;
     description: string;
     restSeconds: number;
+    /** The hold's protocol; without it the exercise counts reps. */
+    hold?: HoldProtocol;
+    /**
+     * Sets the new exercise gets, when it counts them its own way (a hold);
+     * otherwise the sets still to do move over.
+     */
+    setCount?: number;
 }
 
 /** One row of the logger. Text is kept as typed so half-entered numbers survive. */
 export interface SetLog {
     weight: string;
+    /** Reps, or on a hold the contractions held; blank there means all of them. */
     reps: string;
+    /** Only on holds: the seconds of each contraction. */
+    seconds?: string;
     completed: boolean;
 }
 
@@ -176,9 +189,12 @@ export const useWorkoutDraftStore = create<WorkoutDraftState>()(
                     const current = state.draft.exercises[index];
                     const logs = state.sets[exerciseKey] ?? [];
                     const done = logs.filter((log) => log.completed);
+                    const { setCount, ...target } = next;
                     const replacement: DraftExercise = {
                         ...current,
-                        ...next,
+                        ...target,
+                        // A hold swapped for an exercise counted in reps stops being one.
+                        hold: target.hold,
                         plannedId: current.plannedId ?? current.id,
                         skipReason: undefined,
                     };
@@ -191,7 +207,10 @@ export const useWorkoutDraftStore = create<WorkoutDraftState>()(
                         exercises[index] = replacement;
                         return {
                             draft: { ...state.draft, exercises },
-                            sets: { ...state.sets, [exerciseKey]: logs.map(emptySet) },
+                            sets: {
+                                ...state.sets,
+                                [exerciseKey]: Array.from({ length: Math.max(1, setCount ?? logs.length) }, emptySet),
+                            },
                         };
                     }
 
@@ -209,7 +228,7 @@ export const useWorkoutDraftStore = create<WorkoutDraftState>()(
                         sets: {
                             ...state.sets,
                             [exerciseKey]: done,
-                            [key]: Array.from({ length: Math.max(1, logs.length - done.length) }, emptySet),
+                            [key]: Array.from({ length: Math.max(1, setCount ?? logs.length - done.length) }, emptySet),
                         },
                     };
                 }),

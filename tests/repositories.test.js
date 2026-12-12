@@ -213,8 +213,8 @@ test('saveWorkout stores session, sets and day status together', async () => {
   await workoutRepository.saveWorkout(workout('s1', { dayStatus: dayStatus() }));
 
   assert.deepEqual(await workoutRepository.getTrainingLog(), [
-    { exerciseName: 'Bench Press', weight: 80, reps: 8, date: '2026-02-02T18:00:00.000Z' },
-    { exerciseName: 'Bench Press', weight: 80, reps: 7, date: '2026-02-02T18:00:00.000Z' },
+    { exerciseName: 'Bench Press', weight: 80, reps: 8, holdSeconds: null, date: '2026-02-02T18:00:00.000Z' },
+    { exerciseName: 'Bench Press', weight: 80, reps: 7, holdSeconds: null, date: '2026-02-02T18:00:00.000Z' },
   ]);
   assert.deepEqual(await workoutDayStatusRepository.getStatusesForWeek('a', '1'), { 'day-1': dayStatus() });
 });
@@ -389,4 +389,25 @@ test('resetDatabase empties every table', async () => {
 
   const tables = ['macrocycles', ...PLAN_TABLES, 'workout_day_status', 'workout_sessions', 'set_entries', 'skipped_exercises', 'athlete_profile', 'body_metrics'];
   for (const table of tables) assert.equal(count(table), 0, `${table} was not emptied`);
+});
+
+test('a hold is saved with the seconds of each contraction and read back with them', async () => {
+  await workoutRepository.saveWorkout(workout('s1', {
+    sets: [
+      { id: 's1-0-0', exerciseName: 'Isometric Calf Raise', setOrder: 0, weight: 0, reps: 4, holdSeconds: 3, isWarmup: false },
+      { id: 's1-0-1', exerciseName: 'Isometric Calf Raise', setOrder: 1, weight: 0, reps: 2, holdSeconds: 3, isWarmup: false },
+      { id: 's1-1-0', exerciseName: 'Leg Press', setOrder: 0, weight: 120, reps: 10, isWarmup: false },
+    ],
+  }));
+
+  const recent = await workoutRepository.getRecentPerformance(['Isometric Calf Raise', 'Leg Press'], 1);
+  assert.deepEqual(recent['Isometric Calf Raise'][0].sets, [
+    { weight: 0, reps: 4, seconds: 3 },
+    { weight: 0, reps: 2, seconds: 3 },
+  ]);
+  assert.deepEqual(recent['Leg Press'][0].sets, [{ weight: 120, reps: 10 }], 'a set of reps has no seconds');
+  assert.deepEqual(
+    (await workoutRepository.getTrainingLog()).map((entry) => entry.holdSeconds).sort(),
+    [3, 3, null]
+  );
 });

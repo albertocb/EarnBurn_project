@@ -31,9 +31,12 @@ export interface SetEntryData {
     exerciseName: string;
     setOrder: number;
     weight: number;
+    /** Reps, or the contractions of a hold. */
     reps: number;
     rpe?: number;
     isWarmup: boolean;
+    /** Only on holds: the seconds of each contraction. */
+    holdSeconds?: number;
 }
 
 export interface SkippedExerciseData {
@@ -46,6 +49,8 @@ export interface TrainingLogEntry {
     exerciseName: string;
     weight: number;
     reps: number;
+    /** Seconds of each contraction on a hold; null for a set of reps. */
+    holdSeconds: number | null;
     /** ISO timestamp of the session the set belongs to. */
     date: string;
 }
@@ -99,6 +104,7 @@ export const workoutRepository = {
                     reps: set.reps,
                     rpe: set.rpe,
                     isWarmup: set.isWarmup,
+                    holdSeconds: set.holdSeconds,
                 }))).run();
             }
 
@@ -169,6 +175,7 @@ export const workoutRepository = {
                 exerciseName: setEntries.exerciseName,
                 weight: setEntries.weight,
                 reps: setEntries.reps,
+                holdSeconds: setEntries.holdSeconds,
                 date: workoutSessions.date,
             })
             .from(setEntries)
@@ -189,6 +196,7 @@ export const workoutRepository = {
                 setOrder: setEntries.setOrder,
                 weight: setEntries.weight,
                 reps: setEntries.reps,
+                holdSeconds: setEntries.holdSeconds,
             })
             .from(setEntries)
             .innerJoin(workoutSessions, eq(setEntries.workoutSessionId, workoutSessions.id))

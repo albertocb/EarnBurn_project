@@ -18,6 +18,8 @@ export interface ExerciseRef {
     pattern: string;
     /** Prime mover first. Optional so partial catalogs still plan. */
     primaryMuscles?: string[];
+    /** Set on holds, counted in seconds: they come in by a swap, not in a slot of their own. */
+    hold?: object;
 }
 
 export interface SplitDay {
@@ -377,14 +379,17 @@ function buildSessionExercises(
     day: SplitDay,
     variant: number,
     sessionsOfFocusPerWeek: number,
-    catalog: ExerciseRef[],
+    allCatalog: ExerciseRef[],
     meso: PlanMesocycle,
     scheme: WeekScheme
 ): PlannedExerciseDraft[] {
+    // Slots are counted in reps. Holds have their own sets and seconds, so they only
+    // come in by a swap until the plan has a place for them.
+    const plannable = allCatalog.filter((exercise) => !exercise.hold);
     const selectedIds = meso.exercises ?? [];
     const selected = selectedIds.length > 0
-        ? catalog.filter((exercise) => selectedIds.includes(exercise.id))
-        : catalog;
+        ? plannable.filter((exercise) => selectedIds.includes(exercise.id))
+        : plannable;
     const slots = SESSION_SLOTS[day.focus] ?? SESSION_SLOTS['Full Body'];
     const used = new Set<string>();
     const exercises: PlannedExerciseDraft[] = [];
@@ -393,7 +398,7 @@ function buildSessionExercises(
         // Accessories respect the user's selection; a main lift is too
         // important to drop, so it may come from the rest of the catalog.
         const picked = pickForSlot(slot, selected, variant, used)
-            ?? (slot.role === 'main' ? pickForSlot(slot, catalog, variant, used) : undefined);
+            ?? (slot.role === 'main' ? pickForSlot(slot, plannable, variant, used) : undefined);
         if (!picked) continue;
         used.add(picked.id);
 

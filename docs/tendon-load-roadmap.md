@@ -177,11 +177,14 @@ espalda baja, cadera y agarre). Si la zona apuntada es «otra», solo se guarda 
 Hoy `planned_set_schemes.target_reps` es un texto como «8-12» y `set_entries` solo
 guarda peso, repeticiones y RPE. No hay duración por serie. Hace falta:
 
-- **En el catálogo:** `measure: 'reps' | 'time'` en cada ejercicio.
-- **Una migración nueva:**
-  - `planned_set_schemes.target_seconds`
+- **En el catálogo:** cada sostén lleva su protocolo (`hold`), en lugar de un campo
+  `measure: 'reps' | 'time'`: series, contracciones, segundos, pausa, descanso y
+  cómo elegir la carga. Un ejercicio sin `hold` se cuenta en repeticiones.
+- **Una migración nueva (la 0009):**
   - `set_entries.hold_seconds`: los segundos de cada contracción. `reps` pasa a ser el
-    número de contracciones: 1 en «4 × 20 s», y 4–5 en las contracciones de 3 s.
+    número de contracciones: 1 en «4 × 20 s», y 4 en las contracciones de 3 s.
+  - `planned_set_schemes.target_seconds` no hizo falta: los segundos salen del
+    protocolo del catálogo. Se revisa en la fase 6 si el plan necesita guardarlos.
 - **Una cuenta atrás de la serie en la sesión activa**, aprovechando los temporizadores
   que ya existen.
 - **Una progresión con el tiempo fijo que sube el peso.** No hace falta un campo
@@ -204,6 +207,14 @@ guarda peso, repeticiones y RPE. No hay duración por serie. Hace falta:
 
 En el agarre se progresa primero en tiempo y luego en carga, y no se suma mucho trabajo
 de golpe encima de mucho volumen de tracción, porque el punto débil es el codo.
+
+Hecho en la fase 5: los cinco están en el catálogo. Los de agarre llevan 3 series de
+20–40 s (10–20 s el sostén arriba en el peso muerto), una decisión de diseño, y la app
+los marca como extrapolados. Hasta la fase 6 entran cambiando un ejercicio del mismo
+músculo, por ejemplo la extensión de cuádriceps por la isométrica.
+El ejercicio de aductores de Copenhague tiene evidencia (prevención de lesiones de
+ingle), pero se cuenta en repeticiones y ningún hueco del plan lo usaría. Se deja
+para la fase 6.
 
 **Candidatos para la fase 1** (se añaden solo si la evidencia lo respalda):
 sentadilla española y sentadilla isométrica contra la pared (rotuliano; estudiadas sobre
@@ -245,7 +256,7 @@ Primero lo que protege lo que el usuario ya hace, y después los ejercicios nuev
 | 2 | ✅ Vuelta tras un parón y ejercicios nuevos (secciones 1 y 2) | No |
 | 3 | ✅ Recoger las molestias y las señales tempranas (secciones 4 y 5) | Sí |
 | 4 | ✅ Zonas explícitas en el catálogo (`zones` en cada ejercicio, y `plane` horizontal o vertical en empujes y tracciones, que también corrige las variantes) y reglas sobre esas señales (sección 6) | No |
-| 5 | Series por tiempo y ejercicios nuevos (secciones 7 y 8) | Sí |
+| 5 | ✅ Series por tiempo y ejercicios nuevos (secciones 7 y 8) | Sí, la 0009 |
 | 6 | Plantilla de bloque en el generador (sección 9) y `docs/planning-consistency.md` | Quizá |
 
 Cada fase va en su propio commit o PR, con los textos en `en.ts` y `es.ts`, los tests

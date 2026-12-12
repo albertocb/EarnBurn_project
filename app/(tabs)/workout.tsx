@@ -23,6 +23,7 @@ import { Card } from '../../src/components/common/Card';
 import { DiscomfortCheckIn } from '../../src/components/DiscomfortCheckIn';
 import { PhysioCard } from '../../src/components/PhysioCard';
 import { ExerciseOptionsSheet } from '../../src/components/ExerciseOptionsSheet';
+import { HoldRun, HoldTimer } from '../../src/components/HoldTimer';
 import { RestTimer } from '../../src/components/RestTimer';
 import { SessionRing } from '../../src/components/SessionRing';
 import { Exercise, exercises as allExercises } from '../../src/data/exercises';
@@ -46,6 +47,18 @@ import {
     getDiscomfortAdvice,
     getPhysioAdvice,
 } from '../../src/training/discomfortRules';
+import {
+    compareHolds,
+    describeHoldComparison,
+    describeHoldEffort,
+    describeHoldPrescription,
+    formatHoldSet,
+    formatHoldTarget,
+    getHoldHint,
+    getNewHoldHint,
+    holdSets,
+    suggestHoldSeconds,
+} from '../../src/training/holds';
 import { LastPerformance, PerformedSet } from '../../src/training/lastPerformance';
 import {
     getLoadRamp,
@@ -66,10 +79,12 @@ import { createId } from '../../src/utils/id';
 import { parseDecimal, parseWholeNumber } from '../../src/utils/number';
 import { displayToKg, formatWeight, weightUnit } from '../../src/utils/units';
 
-/** A set as it will be stored: weight in kilograms, whole reps. */
+/** A set as it will be stored: weight in kilograms, whole reps (contractions on a hold). */
 interface ParsedSet {
     weightKg: number;
     reps: number;
+    /** Only on holds: whole seconds of each contraction. */
+    holdSeconds?: number;
 }
 
 const catalog = new Map(allExercises.map((exercise) => [exercise.id, exercise]));
@@ -96,6 +111,7 @@ export default function WorkoutScreen() {
     const startRest = useWorkoutDraftStore((state) => state.startRest);
     const clearDraft = useWorkoutDraftStore((state) => state.clearDraft);
     const rest = useWorkoutDraftStore((state) => state.rest);
+    const clearRest = useWorkoutDraftStore((state) => state.clearRest);
     const swapExercise = useWorkoutDraftStore((state) => state.swapExercise);
     const skipExercise = useWorkoutDraftStore((state) => state.skipExercise);
     const unskipExercise = useWorkoutDraftStore((state) => state.unskipExercise);
@@ -124,6 +140,8 @@ export default function WorkoutScreen() {
     /** Key of the exercise whose options sheet is open. */
     const [optionsKey, setOptionsKey] = useState<string | null>(null);
     const [ringVisible, setRingVisible] = useState(true);
+    /** The timed set being held, if any. */
+    const [holdRun, setHoldRun] = useState<(HoldRun & { exerciseKey: string; index: number }) | null>(null);
     /** Discomfort reported lately, for the check-in and the rules; null until loaded. */
     const [recentDiscomfort, setRecentDiscomfort] = useState<SavedDiscomfortReport[] | null>(null);
     const ringBounds = useRef({ y: 0, height: 0 });
@@ -254,6 +272,19 @@ export default function WorkoutScreen() {
         ramp = rampOf(exercise),
         advice = adviceOf(exercise)
     ): PerformedSet | undefined => {
+        const base = suggestedLoad(exercise, index, ramp, advice);
+        // A hold always asks for all its contractions, and for its own seconds.
+        return exercise.hold && base
+            ? { ...base, reps: exercise.hold.contractions, seconds: suggestHoldSeconds(exercise.hold, base.seconds) }
+            : base;
+    };
+
+    const suggestedLoad = (
+        exercise: DraftExercise,
+        index: number,
+        ramp: LoadRamp | null,
+        advice: DiscomfortAdvice | null
+    ): PerformedSet | undefined => {
         const load = getLoadKind(exercise.id);
         const last = lastOf(exercise);
         if (advice?.kind === 'reduce') return last ? scaleSet(last, index, advice.fraction, load, units) ?? undefined : undefined;
@@ -274,19 +305,35 @@ export default function WorkoutScreen() {
         const bodyweight = isBodyweightExercise(exercise.id);
         const suggestedWeight = suggested && !(bodyweight && suggested.weight === 0) ? formatWeight(suggested.weight, units) : null;
         const weightText = log.weight.trim() !== '' ? log.weight : suggestedWeight ?? (bodyweight ? '' : '0');
+        if (exercise.hold) {
+            // On a hold the row takes seconds; the contractions are the protocol's unless the timer stopped early.
+            const repsText = log.reps.trim() !== '' ? log.reps : String(exercise.hold.contractions);
+            const secondsText = log.seconds?.trim() ? log.seconds : String(suggested?.seconds ?? exercise.hold.seconds);
+            return { weightText, repsText, secondsText };
+        }
         const repsText = log.reps.trim() !== '' ? log.reps : suggested ? String(suggested.reps) : '';
-        return { weightText, repsText };
+        return { weightText, repsText, secondsText: undefined };
     };
 
-    /** For bodyweight exercises the weight is extra load, and blank means none. */
-    const parseSet = (weightText: string, repsText: string, bodyweight = false): ParsedSet | null => {
+    /**
+     * For bodyweight exercises the weight is extra load, and blank means none.
+     * `secondsText` is given for holds only.
+     */
+    const parseSet = (weightText: string, repsText: string, bodyweight = false, secondsText?: string): ParsedSet | null => {
         const weight = bodyweight && weightText.trim() === '' ? 0 : parseDecimal(weightText);
         const reps = parseWholeNumber(repsText);
         if (weight === null || reps === null) return null;
 
         const weightKg = displayToKg(weight, units);
-        return isValidLoggedSet(weightKg, reps) ? { weightKg, reps } : null;
+        if (!isValidLoggedSet(weightKg, reps)) return null;
+        if (secondsText === undefined) return { weightKg, reps };
+        const holdSeconds = parseWholeNumber(secondsText);
+        return holdSeconds !== null && holdSeconds >= 1 ? { weightKg, reps, holdSeconds } : null;
     };
+
+    /** A row as it would be saved, or null while its numbers are not valid. */
+    const parseLog = (exercise: DraftExercise, log: SetLog): ParsedSet | null =>
+        parseSet(log.weight, log.reps, isBodyweightExercise(exercise.id), exercise.hold ? log.seconds ?? '' : undefined);
 
     const editSet = (exercise: DraftExercise, index: number, patch: Partial<SetLog>) => {
         updateSet(exercise.key, index, patch);
@@ -305,16 +352,58 @@ export default function WorkoutScreen() {
             return;
         }
 
-        const { weightText, repsText } = resolveSet(exercise, index, log);
-        if (!parseSet(weightText, repsText, isBodyweightExercise(exercise.id))) {
+        const { weightText, repsText, secondsText } = resolveSet(exercise, index, log);
+        if (!parseSet(weightText, repsText, isBodyweightExercise(exercise.id), secondsText)) {
             setInvalidSet(`${exercise.key}:${index}`);
             Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error).catch(() => { });
             return;
         }
 
         setInvalidSet(null);
-        updateSet(exercise.key, index, { weight: weightText, reps: repsText, completed: true });
+        updateSet(exercise.key, index, {
+            weight: weightText,
+            reps: repsText,
+            ...(secondsText !== undefined && { seconds: secondsText }),
+            completed: true,
+        });
         Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => { });
+        startRest(exercise.restSeconds);
+    };
+
+    /** Starts the countdown of a hold's set. */
+    const startHold = (exercise: DraftExercise, index: number) => {
+        if (!exercise.hold) return;
+        Keyboard.dismiss();
+        clearRest();
+        setHoldRun({
+            exerciseKey: exercise.key,
+            index,
+            exerciseName: localizeExerciseName(exercise.name, language),
+            set: index + 1,
+            totalSets: (sets[exercise.key] ?? []).length,
+            protocol: exercise.hold,
+            startedAtMs: Date.now(),
+        });
+    };
+
+    /** A held set ends: it is filled in with what was held and ticked, and the rest starts. */
+    const finishHold = (result: { seconds: number; contractions: number }) => {
+        const run = holdRun;
+        setHoldRun(null);
+        const exercise = draft?.exercises.find((item) => item.key === run?.exerciseKey);
+        const log = run ? sets[run.exerciseKey]?.[run.index] : undefined;
+        if (!run || !exercise || !log) return;
+
+        const { weightText } = resolveSet(exercise, run.index, log);
+        const patch = { weight: weightText, reps: String(result.contractions), seconds: String(result.seconds) };
+        if (!parseSet(weightText, patch.reps, isBodyweightExercise(exercise.id), patch.seconds)) {
+            // The weight typed is not a number: keep the seconds, and let it be fixed before ticking.
+            updateSet(exercise.key, run.index, { seconds: patch.seconds });
+            setInvalidSet(`${exercise.key}:${run.index}`);
+            return;
+        }
+        setInvalidSet(null);
+        updateSet(exercise.key, run.index, { ...patch, completed: true });
         startRest(exercise.restSeconds);
     };
 
@@ -344,7 +433,7 @@ export default function WorkoutScreen() {
             for (const [setIndex, log] of (sets[exercise.key] ?? []).entries()) {
                 if (!log.completed) continue;
 
-                const parsed = parseSet(log.weight, log.reps, isBodyweightExercise(exercise.id));
+                const parsed = parseLog(exercise, log);
                 if (!parsed) {
                     setInvalidSet(`${exercise.key}:${setIndex}`);
                     Alert.alert(
@@ -423,6 +512,7 @@ export default function WorkoutScreen() {
                     setOrder: setIndex,
                     weight: set.weightKg,
                     reps: set.reps,
+                    holdSeconds: set.holdSeconds,
                     isWarmup: false,
                 })),
                 skipped,
@@ -475,7 +565,9 @@ export default function WorkoutScreen() {
             id: alt.id,
             name: alt.name,
             description: alt.description,
-            restSeconds: getRestSeconds(alt.pattern, optionsExercise.targetReps),
+            restSeconds: alt.hold ? alt.hold.restSeconds : getRestSeconds(alt.pattern, optionsExercise.targetReps),
+            hold: alt.hold,
+            setCount: alt.hold ? holdSets(alt.hold, draft?.isDeload) : undefined,
         });
         if (invalidSet?.startsWith(`${optionsExercise.key}:`)) setInvalidSet(null);
         setOptionsKey(null);
@@ -571,16 +663,37 @@ export default function WorkoutScreen() {
                     report.kind === 'exercise' && report.intensity === 'severe'
                     && report.exerciseKey === exercise.key && report.exerciseName === exercise.name
                 );
-                const hint = ramp
-                    ? getLoadRampHint(ramp, getLoadKind(exercise.id), units, (kg) => `${formatWeight(kg, units)} ${unit}`, language)
-                    : getProgressionHint(
-                        draft.progressionModel ?? 'Double Progression',
-                        exercise.targetReps,
-                        last?.sets ?? [],
-                        draft.isDeload,
-                        getLoadKind(exercise.id),
-                        language
-                    );
+                const load = getLoadKind(exercise.id);
+                const formatLoad = (kg: number) => `${formatWeight(kg, units)} ${unit}`;
+                const hold = exercise.hold;
+                let hint: string | null;
+                if (hold) {
+                    hint = ramp?.kind === 'return'
+                        ? getLoadRampHint(ramp, load, units, formatLoad, language, true)
+                        : ramp
+                            ? getNewHoldHint(ramp.kind, ramp.step, ramp.extraRir, language)
+                            : getHoldHint(hold, last?.sets ?? [], draft.isDeload, load, language);
+                } else {
+                    hint = ramp
+                        ? getLoadRampHint(ramp, load, units, formatLoad, language)
+                        : getProgressionHint(
+                            draft.progressionModel ?? 'Double Progression',
+                            exercise.targetReps,
+                            last?.sets ?? [],
+                            draft.isDeload,
+                            load,
+                            language
+                        );
+                }
+                // A hold says how today compares with last time: at a fixed time, the weight is the progress.
+                const heldToday = hold
+                    ? exerciseSets.flatMap((log) => {
+                        const parsed = log.completed ? parseLog(exercise, log) : null;
+                        return parsed ? [{ weight: parsed.weightKg, reps: parsed.reps, seconds: parsed.holdSeconds }] : [];
+                    })
+                    : [];
+                const comparison = hold && last ? compareHolds(heldToday, last.sets) : null;
+                const nextHoldIndex = hold && !exercise.skipReason ? exerciseSets.findIndex((log) => !log.completed) : -1;
                 const exerciseName = localizeExerciseName(exercise.name, language);
                 const skipped = exercise.skipReason !== undefined;
                 const plannedName = exercise.plannedId ? catalog.get(exercise.plannedId)?.name : undefined;
@@ -591,10 +704,20 @@ export default function WorkoutScreen() {
                             <View style={styles.exerciseTitle}>
                                 <Text style={[styles.exerciseName, skipped && styles.exerciseNameSkipped]}>{exerciseName}</Text>
                                 <Text style={styles.targetText}>
-                                    {exercise.prescription
-                                        ? localizePrescription(exercise.prescription, language)
-                                        : t('prescription.reps', { reps: exercise.targetReps })}
+                                    {hold
+                                        ? describeHoldPrescription(hold, holdSets(hold, draft.isDeload), language)
+                                        : exercise.prescription
+                                            ? localizePrescription(exercise.prescription, language)
+                                            : t('prescription.reps', { reps: exercise.targetReps })}
                                 </Text>
+                                {hold && !skipped && (
+                                    <Text style={styles.holdEffort} testID={`hold-effort-${exercise.key}`}>
+                                        {describeHoldEffort(hold, language)}
+                                    </Text>
+                                )}
+                                {hold?.evidence === 'extrapolated' && !skipped && (
+                                    <Text style={styles.holdExtrapolated}>{t('hold.extrapolated')}</Text>
+                                )}
                             </View>
                             {!skipped && (
                                 <Pressable
@@ -696,7 +819,7 @@ export default function WorkoutScreen() {
                                     <View style={styles.setData}>
                                         <Text style={styles.label}>{t('workout.previous')}</Text>
                                         <Text style={styles.value} numberOfLines={1}>
-                                            {lastSet ? `${lastLoad} × ${lastSet.reps}` : '—'}
+                                            {lastSet ? `${lastLoad} ${hold ? formatHoldSet(lastSet) : `× ${lastSet.reps}`}` : '—'}
                                         </Text>
                                     </View>
 
@@ -720,17 +843,32 @@ export default function WorkoutScreen() {
                                         />
                                     </View>
 
-                                    <View style={[styles.inputContainer, set.completed && styles.inputContainerCompleted]}>
-                                        <TextInput
-                                            style={[styles.inputValue, set.completed && styles.completedText]}
-                                            value={set.reps}
-                                            onChangeText={(text) => editSet(exercise, index, { reps: text })}
-                                            keyboardType="number-pad"
-                                            placeholder={suggested ? String(suggested.reps) : t('workout.repsPlaceholder')}
-                                            placeholderTextColor={colors.textDim}
-                                            accessibilityLabel={t('workout.a11y.reps', { exercise: exerciseName, set: index + 1 })}
-                                        />
-                                    </View>
+                                    {hold ? (
+                                        <View style={[styles.inputContainer, set.completed && styles.inputContainerCompleted]}>
+                                            <TextInput
+                                                style={[styles.inputValue, styles.inputWithUnit, set.completed && styles.completedText]}
+                                                value={set.seconds ?? ''}
+                                                onChangeText={(text) => editSet(exercise, index, { seconds: text })}
+                                                keyboardType="number-pad"
+                                                placeholder={String(suggested?.seconds ?? hold.seconds)}
+                                                placeholderTextColor={colors.textDim}
+                                                accessibilityLabel={t('workout.a11y.seconds', { exercise: exerciseName, set: index + 1 })}
+                                            />
+                                            <Text style={[styles.inputUnit, set.completed && styles.completedText]}>s</Text>
+                                        </View>
+                                    ) : (
+                                        <View style={[styles.inputContainer, set.completed && styles.inputContainerCompleted]}>
+                                            <TextInput
+                                                style={[styles.inputValue, set.completed && styles.completedText]}
+                                                value={set.reps}
+                                                onChangeText={(text) => editSet(exercise, index, { reps: text })}
+                                                keyboardType="number-pad"
+                                                placeholder={suggested ? String(suggested.reps) : t('workout.repsPlaceholder')}
+                                                placeholderTextColor={colors.textDim}
+                                                accessibilityLabel={t('workout.a11y.reps', { exercise: exerciseName, set: index + 1 })}
+                                            />
+                                        </View>
+                                    )}
 
                                     <TouchableOpacity
                                         style={[styles.checkCircle, set.completed && styles.checkCircleCompleted]}
@@ -746,8 +884,27 @@ export default function WorkoutScreen() {
                             );
                         })}
 
+                        {hold && nextHoldIndex >= 0 && (
+                            <Pressable
+                                onPress={() => startHold(exercise, nextHoldIndex)}
+                                style={styles.holdStart}
+                                accessibilityRole="button"
+                                testID={`hold-start-${exercise.key}`}
+                            >
+                                <Ionicons name="play" size={16} color={colors.background} />
+                                <Text style={styles.holdStartText}>
+                                    {t('hold.start', { set: nextHoldIndex + 1, target: formatHoldTarget(hold) })}
+                                </Text>
+                            </Pressable>
+                        )}
+                        {hold && comparison && (
+                            <Text style={styles.holdComparison} testID={`hold-vs-last-${exercise.key}`}>
+                                {describeHoldComparison(comparison, hold, units, language)}
+                            </Text>
+                        )}
+
                         {invalidSet?.startsWith(`${exercise.key}:`) && (
-                            <Text style={styles.invalidText}>{t('workout.invalid')}</Text>
+                            <Text style={styles.invalidText}>{t(hold ? 'workout.invalidHold' : 'workout.invalid')}</Text>
                         )}
 
                         {!skipped && <View style={styles.setActions}>
@@ -771,6 +928,8 @@ export default function WorkoutScreen() {
                 disabled={saving}
                 style={styles.finishButton}
             />
+
+            <HoldTimer run={holdRun} onFinish={finishHold} onCancel={() => setHoldRun(null)} />
 
             <ExerciseOptionsSheet
                 visible={optionsExercise !== null}
@@ -902,6 +1061,23 @@ const styles = StyleSheet.create({
         borderColor: colors.success + '40',
     },
     inputValue: { ...typography.h3, color: colors.text, textAlign: 'center', width: '100%', padding: 0 },
+    inputWithUnit: { width: undefined, flex: 1 },
+    inputUnit: { ...typography.caption, color: colors.textSecondary, marginLeft: 2 },
+
+    holdEffort: { ...typography.caption, color: colors.textSecondary, marginTop: spacing.xs },
+    holdExtrapolated: { ...typography.caption, color: colors.textDim, marginTop: spacing.xs, fontStyle: 'italic' },
+    holdStart: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: spacing.s,
+        paddingVertical: spacing.m,
+        marginBottom: spacing.s,
+        borderRadius: borderRadius.m,
+        backgroundColor: colors.primary,
+    },
+    holdStartText: { ...typography.bodyBold, color: colors.background },
+    holdComparison: { ...typography.caption, color: colors.accent, marginBottom: spacing.s },
 
     checkCircle: {
         width: 32,

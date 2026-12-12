@@ -64,6 +64,8 @@ export default function ExerciseSelection() {
 
     const query = search.trim().toLowerCase();
     const filteredExercises = exercises.filter((ex) => {
+        // Holds are not planned in slots, so picking one here would change nothing.
+        if (ex.hold) return false;
         // Either name finds it: the one on screen, or the English one.
         const matchesSearch = ex.name.toLowerCase().includes(query)
             || localizeExerciseName(ex.name, language).toLowerCase().includes(query);

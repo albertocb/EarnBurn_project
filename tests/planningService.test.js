@@ -299,8 +299,9 @@ test('findAlternatives only offers exercises for the same muscles', () => {
   // Closest match first: another chest-led press before a triceps-led one.
   assert.equal(forBench[0].name, 'Incline Dumbbell Press');
 
-  assert.deepEqual(names('17'), ['Smith Machine Calf Raise']);
-  assert.deepEqual(names('11'), ['Reverse Nordic Curl', 'Barbell Squat', 'Leg Press', 'Bulgarian Split Squat']);
+  // Holds of the same muscle are offered too: a swap is how they come into a plan.
+  assert.deepEqual(names('17'), ['Smith Machine Calf Raise', 'Isometric Calf Raise']);
+  assert.deepEqual(names('11'), ['Reverse Nordic Curl', 'Isometric Knee Extension', 'Barbell Squat', 'Leg Press']);
   assert.equal(names('2', 2).length, 2);
 });
 

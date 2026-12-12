@@ -30,6 +30,7 @@
     "src/training/bodyweight.ts",
     "src/training/discomfort.ts",
     "src/training/discomfortRules.ts",
+    "src/training/holds.ts",
     "src/training/lastPerformance.ts",
     "src/training/loadRamp.ts",
     "src/training/progression.ts",

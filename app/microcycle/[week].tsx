@@ -17,6 +17,7 @@ import { useWorkoutDraftStore } from '../../src/store/workoutDraftStore';
 import { localizeDayName, localizeDescription, localizeExerciseName, localizePrescription, localizeTerm } from '../../src/i18n/content';
 import { useT } from '../../src/i18n/useT';
 import { borderRadius, colors, spacing, typography } from '../../src/theme/theme';
+import { describeHoldPrescription, holdSets } from '../../src/training/holds';
 import { getRepRangeOptions, rirForRange } from '../../src/training/repRanges';
 import { getRestSeconds } from '../../src/training/rest';
 
@@ -83,6 +84,7 @@ function activeExercise(slot: ExerciseSlot) {
         description: found?.description ?? '',
         group: found?.group,
         pattern: found?.pattern,
+        hold: found?.hold,
     };
 }
 
@@ -263,10 +265,12 @@ export default function MicrocycleScreen() {
                     name: exercise.name,
                     description: exercise.description,
                     prescription: slot.prescription,
-                    numSets: slot.numSets,
+                    // A hold brings its own sets and rest; the slot's reps do not apply to it.
+                    numSets: exercise.hold ? holdSets(exercise.hold, isDeload) : slot.numSets,
                     targetReps: slot.targetReps,
-                    restSeconds: getRestSeconds(exercise.pattern, slot.targetReps),
+                    restSeconds: exercise.hold ? exercise.hold.restSeconds : getRestSeconds(exercise.pattern, slot.targetReps),
                     plannedExerciseId: slot.plannedExerciseId,
+                    hold: exercise.hold,
                 };
             }),
         });
@@ -441,7 +445,11 @@ export default function MicrocycleScreen() {
                                                             : undefined}
                                                     >
                                                         <Ionicons name="fitness-outline" size={14} color={colors.primary} />
-                                                        <Text style={styles.prescriptionText}>{localizePrescription(slot.prescription, language)}</Text>
+                                                        <Text style={styles.prescriptionText}>
+                                                            {activeEx.hold
+                                                                ? describeHoldPrescription(activeEx.hold, holdSets(activeEx.hold, isDeload), language)
+                                                                : localizePrescription(slot.prescription, language)}
+                                                        </Text>
                                                         {canChangeRange && (
                                                             <Ionicons name="create-outline" size={13} color={colors.primary} style={styles.prescriptionEdit} />
                                                         )}

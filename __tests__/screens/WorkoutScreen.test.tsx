@@ -283,13 +283,16 @@ describe('WorkoutScreen: discomfort', () => {
 });
 
 describe('WorkoutScreen: what discomfort changes', () => {
-    const daysAgo = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString();
+    // One clock for the whole test: a report and the sets of its session must share their date to the millisecond.
+    let now = Date.now();
+    const daysAgo = (days: number) => new Date(now - days * 86_400_000).toISOString();
     const kneeReport = (fields: Record<string, unknown>) => ({
         id: 'old1', sessionId: 's1', date: daysAgo(3), kind: 'exercise', exerciseName: 'Barbell Squat',
         region: 'knee', side: 'right', ...fields,
     });
 
     beforeEach(() => {
+        now = Date.now();
         mockSaveWorkout.mockClear();
         useTimerStore.setState({ isRunning: true, startedAtMs: Date.now() - 10 * 60_000, accumulatedMs: 0, warmupMs: 600_000 });
         mockRecentPerformance.mockImplementation(() => Promise.resolve({
@@ -368,5 +371,120 @@ describe('WorkoutScreen: what discomfort changes', () => {
         expect(getByText('Right knee: still there after 2 weeks with less load.')).toBeTruthy();
         fireEvent.press(getByText('Warning signs'));
         expect(getByTestId('red-flags')).toBeTruthy();
+    });
+});
+
+describe('WorkoutScreen: holds', () => {
+    const daysAgo = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString();
+    const hold = (key: string, name: string): DraftExercise => {
+        const protocol = byName(name).hold!;
+        return { ...exercise(key, name), numSets: protocol.sets, restSeconds: protocol.restSeconds, hold: protocol };
+    };
+    const startDraft = (exercises: DraftExercise[]) => useWorkoutDraftStore.getState().setDraft({
+        title: 'Lower', week: '2', dayId: 'd1', dayName: 'Day A', mesocycleId: 'm1', exercises,
+    });
+    const row = (key: string, index: number) => useWorkoutDraftStore.getState().sets[key][index];
+
+    beforeEach(() => {
+        jest.useFakeTimers();
+        mockSaveWorkout.mockClear();
+        useTimerStore.setState({ isRunning: true, startedAtMs: Date.now() - 10 * 60_000, accumulatedMs: 0, warmupMs: 600_000 });
+        // Two sessions back, so today is past the first ones of a new exercise.
+        const session = (days: number) => ({
+            date: daysAgo(days),
+            sets: Array.from({ length: 4 }, () => ({ weight: 40, reps: 1, seconds: 20 })),
+        });
+        mockRecentPerformance.mockImplementation(() => Promise.resolve({ 'Isometric Knee Extension': [session(3), session(6)] }));
+        mockLoggedExercises.mockImplementation(() => Promise.resolve([
+            { exerciseName: 'Isometric Knee Extension', date: daysAgo(3) },
+            { exerciseName: 'Isometric Knee Extension', date: daysAgo(6) },
+        ]));
+        startDraft([hold('h1', 'Isometric Knee Extension')]);
+    });
+
+    afterEach(() => {
+        jest.useRealTimers();
+        mockRecentPerformance.mockImplementation(() => Promise.resolve({}));
+        mockLoggedExercises.mockImplementation(() => Promise.resolve([]));
+    });
+
+    it('asks for seconds instead of reps, with how to pick the load and what to change', async () => {
+        const { getAllByText, getByLabelText, getByTestId, getByText } = await renderScreen();
+
+        expect(getByText('4 sets • 20 s hold')).toBeTruthy();
+        expect(getByTestId('hold-effort-h1').props.children).toMatch(/one you could hold for about 40 s/);
+        expect(getByText(/^The same 20 s as always/)).toBeTruthy();
+        expect(getAllByText('40 kg × 20 s')).toHaveLength(4);
+        expect(getByLabelText('Isometric Knee Extension set 1 seconds').props.placeholder).toBe('20');
+        expect(getByLabelText('Isometric Knee Extension set 1 weight in kg').props.placeholder).toBe('40');
+    });
+
+    it('counts a set down, ticks it with the seconds held, and shows the weight against last time', async () => {
+        const { getByLabelText, getByTestId, getByText, queryByTestId } = await renderScreen();
+        fireEvent.changeText(getByLabelText('Isometric Knee Extension set 1 weight in kg'), '42.5');
+        fireEvent.press(getByText('Start set 1 · 20 s'));
+
+        expect(getByTestId('hold-timer-label').props.children).toBe('Get ready');
+        act(() => jest.advanceTimersByTime(3500));
+        expect(getByTestId('hold-timer-label').props.children).toBe('Hold');
+        expect(getByTestId('hold-timer-count').props.children).toBe(20);
+
+        act(() => jest.advanceTimersByTime(20_000));
+        expect(queryByTestId('hold-timer')).toBeNull();
+        expect(row('h1', 0)).toEqual({ weight: '42.5', reps: '1', seconds: '20', completed: true });
+        expect(useWorkoutDraftStore.getState().rest?.goalMs).toBe(60_000);
+        expect(getByTestId('hold-vs-last-h1').props.children).toBe('Compared with last time: +2.5 kg');
+        expect(getByText('Start set 2 · 20 s')).toBeTruthy();
+
+        fireEvent.press(getByText('Finish Workout'));
+        await act(async () => { });
+        const sets = (mockSaveWorkout.mock.calls[0][0] as { sets: unknown[] }).sets;
+        expect(sets).toEqual([expect.objectContaining({ exerciseName: 'Isometric Knee Extension', weight: 42.5, reps: 1, holdSeconds: 20 })]);
+    });
+
+    it('keeps what was held when stopped early, and nothing when stopped while getting ready', async () => {
+        const { getByTestId, getByText, queryByTestId } = await renderScreen();
+
+        fireEvent.press(getByText('Start set 1 · 20 s'));
+        act(() => jest.advanceTimersByTime(1000));
+        fireEvent.press(getByTestId('hold-timer-stop'));
+        expect(queryByTestId('hold-timer')).toBeNull();
+        expect(row('h1', 0)).toEqual({ weight: '', reps: '', completed: false });
+
+        fireEvent.press(getByText('Start set 1 · 20 s'));
+        act(() => jest.advanceTimersByTime(3000 + 12_400));
+        fireEvent.press(getByTestId('hold-timer-stop'));
+        expect(row('h1', 0)).toEqual({ weight: '40', reps: '1', seconds: '12', completed: true });
+    });
+
+    it('counts the contractions of the calf protocol, with a pause between them', async () => {
+        startDraft([hold('c1', 'Isometric Calf Raise')]);
+        const { getByTestId, getByText } = await renderScreen();
+        expect(getByText('5 sets • 4 × 3 s, 3 s apart')).toBeTruthy();
+        // Never done before: the first session stays below the effort shown.
+        expect(getByText(/^New exercise: .* Today stay 2 points of RPE below the effort shown\.$/)).toBeTruthy();
+
+        fireEvent.press(getByText('Start set 1 · 4 × 3 s'));
+        act(() => jest.advanceTimersByTime(7000));
+        expect(getByTestId('hold-timer-label').props.children).toBe('Let go');
+        expect(getByText('1 of 4')).toBeTruthy();
+
+        act(() => jest.advanceTimersByTime(6000));
+        fireEvent.press(getByTestId('hold-timer-stop'));
+        // Stopped after the second contraction: two are logged, at 0 kg against the pins.
+        expect(row('c1', 0)).toEqual({ weight: '0', reps: '2', seconds: '3', completed: true });
+    });
+
+    it('brings the sets and rest of a hold swapped in for an exercise of reps', async () => {
+        startDraft([exercise('l1', 'Leg Extension')]);
+        const { getByLabelText, getByTestId } = await renderScreen();
+        fireEvent.press(getByTestId('exercise-options-l1'));
+        fireEvent.press(getByLabelText('Swap for Isometric Knee Extension'));
+        await act(async () => { });
+
+        const swapped = useWorkoutDraftStore.getState().draft!.exercises[0];
+        expect(swapped).toMatchObject({ name: 'Isometric Knee Extension', restSeconds: 60, hold: { seconds: 20 } });
+        expect(useWorkoutDraftStore.getState().sets.l1).toHaveLength(4);
+        expect(getByLabelText('Isometric Knee Extension set 4 seconds')).toBeTruthy();
     });
 });

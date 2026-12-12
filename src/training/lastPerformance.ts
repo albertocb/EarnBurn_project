@@ -6,11 +6,16 @@ export interface LoggedSetRow {
     setOrder: number;
     weight: number;
     reps: number;
+    /** Seconds of each contraction of a hold (src/training/holds.ts); null for a set of reps. */
+    holdSeconds?: number | null;
 }
 
 export interface PerformedSet {
     weight: number;
+    /** Reps, or the contractions of a hold. */
     reps: number;
+    /** Only on holds: the seconds of each contraction. */
+    seconds?: number;
 }
 
 export interface LastPerformance {
@@ -38,7 +43,9 @@ export function pickRecentPerformances(rows: LoggedSetRow[], limit: number): Rec
                 date,
                 sets: sessionRows
                     .sort((a, b) => a.setOrder - b.setOrder)
-                    .map((row) => ({ weight: row.weight, reps: row.reps })),
+                    .map((row) => (row.holdSeconds == null
+                        ? { weight: row.weight, reps: row.reps }
+                        : { weight: row.weight, reps: row.reps, seconds: row.holdSeconds })),
             }));
     }
     return result;

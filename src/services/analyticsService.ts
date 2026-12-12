@@ -52,13 +52,14 @@ export const AnalyticsService = {
      * exercises are left out: their logged weight is only the extra load, so
      * an estimate from it (a "6 kg" pull-up) would not be a 1RM. On an assisted
      * machine the weight is help, so the record is the least of it, and at the
-     * same assistance the most reps.
+     * same assistance the most reps. Holds are left out too: a 20-s hold is not
+     * a single rep.
      */
-    getPRs: (sets: { exerciseName: string; weight: number; reps: number; date: string }[]): OneRepMax[] => {
+    getPRs: (sets: { exerciseName: string; weight: number; reps: number; date: string; holdSeconds?: number | null }[]): OneRepMax[] => {
         const prs: Record<string, OneRepMax> = {};
 
         sets.forEach((set) => {
-            if (isBodyweightExerciseName(set.exerciseName)) return;
+            if (isBodyweightExerciseName(set.exerciseName) || set.holdSeconds != null) return;
 
             if (isAssistedExerciseName(set.exerciseName)) {
                 if (set.reps < 1) return;
@@ -138,12 +139,14 @@ export const AnalyticsService = {
 
     /**
      * Tonnage per calendar week (Monday to Sunday, device time zone), oldest first.
-     * An assisted machine's weight is help, not load, so it adds nothing.
+     * An assisted machine's weight is help, not load, so it adds nothing; nor
+     * does a hold, whose weight is never lifted.
      */
-    getWeeklyVolume: (sets: { date: string; weight: number; reps: number; exerciseName?: string }[]): VolumeStat[] => {
+    getWeeklyVolume: (sets: { date: string; weight: number; reps: number; exerciseName?: string; holdSeconds?: number | null }[]): VolumeStat[] => {
         const weekly: Record<string, number> = {};
 
         sets.forEach((set) => {
+            if (set.holdSeconds != null) return;
             const weekStart = startOfWeekKey(new Date(set.date));
             const load = set.exerciseName && isAssistedExerciseName(set.exerciseName) ? 0 : set.weight;
             weekly[weekStart] = (weekly[weekStart] ?? 0) + load * set.reps;

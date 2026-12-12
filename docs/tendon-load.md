@@ -10,8 +10,11 @@ balance training).
 Labels: **[E]** Evidence: the number comes from, or is directly supported by, a
 study. **[D]** Design choice: consistent with the evidence, but no study tested it.
 
-Sections 1 and 2 are implemented in `src/training/loadRamp.ts` and shown on the
-workout screen; the rest is planned (see the roadmap's phases).
+Where the rules live: sections 1 and 2 in `src/training/loadRamp.ts`; sections 3,
+4 and 8 in `src/training/discomfort.ts` and `src/training/discomfortRules.ts`; the
+holds of sections 5 to 7 in `src/training/holds.ts`. All are shown on the workout
+screen. Still planned: placing holds in the plan by themselves (section 6's days,
+order and length; roadmap phase 6).
 
 ## 1. Return after a break
 
@@ -318,6 +321,38 @@ Rule:
 | Shaking during the hold | Too heavy: lower it | | [E] Malliaras 2015 |
 | Progression, A | When the last hold is RPE 7 or less, add the smallest increment. Optional check every 4 weeks: if the load can be held over 45 s, add weight | | [D] |
 | Progression, B against pins | Nothing to weigh: log effort only | | [D] |
+
+### How the app applies sections 5 to 7
+
+- **Catalog.** Five holds carry a `hold` protocol in `src/data/exercises.ts`:
+  - Isometric knee extension: protocol A, 4 × 20 s, 60 s rest. [E]
+  - Isometric calf raise: protocol B, 5 sets of 4 × 3 s, 3 s apart, 90 s rest. [E]
+    The rest is [D].
+  - Dead hang and farmer carry: 3 sets of 20–40 s. Deadlift top hold: 3 sets of
+    10–20 s. Rest 90–120 s. All of these are [D]: they have no studies, and the
+    app says so under the exercise.
+- **Logging.** A hold's row takes weight and seconds. A set is saved with its
+  contractions in `reps` and the seconds of each in `set_entries.hold_seconds`
+  (migration 0009). The plan needs no seconds of its own: they come from the
+  catalog protocol.
+- **Countdown.** It starts with 3 s to get into position, then buzzes when each
+  hold starts and ends. A fixed hold counts down; a grip hold counts up to the top
+  of its range, with a buzz at the bottom of it. At the end the set is ticked and
+  the rest starts. Stopping early keeps what was held: the seconds of a single
+  hold, or the whole contractions of protocol B. [D]
+- **Progression.** A fixed hold keeps its seconds, and the screen compares the
+  heaviest weight today with last time: "+2.5 kg" or "+0 kg". A grip hold adds
+  seconds until every set reaches the top of its range, then adds weight and starts
+  again from the bottom (double progression, as with reps). [D]
+- **First sessions and breaks.** A hold never done before follows section 2. Its
+  extra reps in reserve become points of RPE below the effort shown (RPE = 10 −
+  RIR). A return after a break lowers the weight and keeps the seconds. A
+  bodyweight hold with no extra load is held for less time instead. [D]
+- **Elsewhere.** Holds are left out of the estimated 1RM and of weekly tonnage.
+  The plan generator does not put them in slots counted in reps. For now a hold
+  comes in by swapping an exercise for one of the same muscle, for example a leg
+  extension for the isometric knee extension, in the week view or during the
+  workout. It then brings its own sets (halved on a deload) and its own rest.
 
 ## 8. Body zones and pattern → zone map
 

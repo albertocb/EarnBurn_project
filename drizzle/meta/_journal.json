@@ -64,6 +64,13 @@
       "when": 1797724800000,
       "tag": "0008_discomfort_reports",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "6",
+      "when": 1798848000000,
+      "tag": "0009_hold_seconds",
+      "breakpoints": true
     }
   ]
 }

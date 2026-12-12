@@ -1,4 +1,5 @@
-import { BodyRegion } from '../training/discomfort';
+import type { BodyRegion } from '../training/discomfort';
+import type { HoldProtocol } from '../training/holds';
 
 export interface Exercise {
     id: string;
@@ -16,6 +17,11 @@ export interface Exercise {
      * as primary; one in a secondary zone only on the exercise it was reported on.
      */
     zones: { primary: BodyRegion[]; secondary: BodyRegion[] };
+    /**
+     * Holds are counted in seconds instead of reps, with their own sets, rest
+     * and effort (docs/tendon-load.md, sections 5 to 7).
+     */
+    hold?: HoldProtocol;
 }
 
 export const exercises: Exercise[] = [
@@ -671,4 +677,63 @@ export const exercises: Exercise[] = [
         zones: { primary: ['lowerBack', 'upperBack'], secondary: ['knee'] },
     },
 
+    // Holds, counted in seconds. The first two follow the protocols studied on
+    // tendons; the grip holds have no studies of their own.
+    {
+        id: '64',
+        name: 'Isometric Knee Extension',
+        description: 'Isometric • Quads • Machine',
+        group: 'Lower',
+        equipment: 'Machine',
+        pattern: 'Isolation',
+        primaryMuscles: ['Quadriceps'],
+        zones: { primary: ['knee'], secondary: [] },
+        // Kubo 2001: 4 × 20 s at about 70 % of max, 1 min apart.
+        hold: { seconds: 20, contractions: 1, pauseSeconds: 0, sets: 4, restSeconds: 60, effort: 'hold40', evidence: 'studied' },
+    },
+    {
+        id: '65',
+        name: 'Isometric Calf Raise',
+        description: 'Isometric • Calves • Machine',
+        group: 'Lower',
+        equipment: 'Machine',
+        pattern: 'Isolation',
+        primaryMuscles: ['Calves'],
+        zones: { primary: ['lowerLeg', 'ankleFoot'], secondary: [] },
+        // Arampatzis, Bohm 2014, Albracht 2013: 5 sets of 4 × 3 s at about 90 %, 3 s apart.
+        hold: { seconds: 3, contractions: 4, pauseSeconds: 3, sets: 5, restSeconds: 90, effort: 'nearMax', evidence: 'studied' },
+    },
+    {
+        id: '66',
+        name: 'Dead Hang',
+        description: 'Isometric • Grip • Bodyweight',
+        group: 'Upper',
+        equipment: 'Bodyweight',
+        pattern: 'Isolation',
+        primaryMuscles: ['Forearms'],
+        zones: { primary: ['wristHand', 'elbow', 'shoulder'], secondary: ['upperBack'] },
+        hold: { seconds: 20, maxSeconds: 40, contractions: 1, pauseSeconds: 0, sets: 3, restSeconds: 90, effort: 'grip', evidence: 'extrapolated' },
+    },
+    {
+        id: '67',
+        name: 'Farmer Carry',
+        description: 'Carry • Grip/Traps • Dumbbell',
+        group: 'Full Body',
+        equipment: 'Dumbbell',
+        pattern: 'Carry',
+        primaryMuscles: ['Forearms', 'Traps'],
+        zones: { primary: ['wristHand', 'elbow', 'shoulder'], secondary: ['upperBack', 'lowerBack'] },
+        hold: { seconds: 20, maxSeconds: 40, contractions: 1, pauseSeconds: 0, sets: 3, restSeconds: 120, effort: 'grip', evidence: 'extrapolated' },
+    },
+    {
+        id: '68',
+        name: 'Deadlift Top Hold',
+        description: 'Isometric • Grip/Traps • Barbell',
+        group: 'Upper',
+        equipment: 'Barbell',
+        pattern: 'Isolation',
+        primaryMuscles: ['Forearms', 'Traps'],
+        zones: { primary: ['wristHand', 'elbow'], secondary: ['shoulder', 'upperBack', 'lowerBack'] },
+        hold: { seconds: 10, maxSeconds: 20, contractions: 1, pauseSeconds: 0, sets: 3, restSeconds: 120, effort: 'grip', evidence: 'extrapolated' },
+    },
 ];

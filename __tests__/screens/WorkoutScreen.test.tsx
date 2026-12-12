@@ -207,6 +207,66 @@ describe('WorkoutScreen: coming back from a break', () => {
     });
 });
 
+describe('WorkoutScreen: the reps progression asks for', () => {
+    beforeEach(() => {
+        useTimerStore.setState({ isRunning: true, startedAtMs: Date.now() - 10 * 60_000, accumulatedMs: 0, warmupMs: 600_000 });
+        // Two sessions back: past the easing-in of a new exercise.
+        const daysAgo = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString();
+        mockRecentPerformance.mockImplementation(() => Promise.resolve({
+            'Pull Up': [
+                { date: daysAgo(4), sets: [{ weight: 0, reps: 10 }, { weight: 0, reps: 9 }] },
+                { date: daysAgo(8), sets: [{ weight: 0, reps: 9 }, { weight: 0, reps: 8 }] },
+            ],
+            'Bench Press': [
+                { date: daysAgo(4), sets: [{ weight: 80, reps: 10 }, { weight: 80, reps: 12 }] },
+                { date: daysAgo(8), sets: [{ weight: 77.5, reps: 10 }, { weight: 77.5, reps: 10 }] },
+            ],
+        }));
+        useWorkoutDraftStore.getState().setDraft({
+            title: 'Upper',
+            week: '2',
+            dayId: 'd1',
+            dayName: 'Day A',
+            mesocycleId: 'm1',
+            progressionModel: 'Linear',
+            exercises: [exercise('u1', 'Pull Up'), exercise('u2', 'Bench Press')],
+        });
+    });
+
+    afterEach(() => {
+        mockRecentPerformance.mockImplementation(() => Promise.resolve({}));
+    });
+
+    it('offers one more rep a set on a bodyweight exercise, and logs it when the set is ticked', async () => {
+        const { getByLabelText, getByText } = await renderScreen();
+
+        expect(getByText('Add a rep per set over last session.')).toBeTruthy();
+        expect(getByLabelText('Pull Up set 1 reps').props.placeholder).toBe('11');
+        expect(getByLabelText('Pull Up set 2 reps').props.placeholder).toBe('10');
+
+        fireEvent.press(getByLabelText('Pull Up set 1 done'));
+        expect(useWorkoutDraftStore.getState().sets.u1[0]).toMatchObject({ reps: '11', completed: true });
+    });
+
+    it('keeps last time\'s reps while a new exercise eases in', async () => {
+        mockRecentPerformance.mockImplementation(() => Promise.resolve({
+            'Pull Up': [{ date: new Date(Date.now() - 4 * 86_400_000).toISOString(), sets: [{ weight: 0, reps: 10 }] }],
+        }));
+        const { getByLabelText, getAllByText } = await renderScreen();
+
+        expect(getAllByText(/^Second session with this exercise\./).length).toBeGreaterThan(0);
+        expect(getByLabelText('Pull Up set 1 reps').props.placeholder).toBe('10');
+    });
+
+    it('keeps last time\'s reps where the weight goes up instead', async () => {
+        const { getByLabelText, getByText } = await renderScreen();
+
+        expect(getByText('Add a small jump in weight over last session.')).toBeTruthy();
+        expect(getByLabelText('Bench Press set 1 reps').props.placeholder).toBe('10');
+        expect(getByLabelText('Bench Press set 2 reps').props.placeholder).toBe('12');
+    });
+});
+
 describe('WorkoutScreen: discomfort', () => {
     beforeEach(() => {
         jest.spyOn(Alert, 'alert').mockImplementation(() => { });

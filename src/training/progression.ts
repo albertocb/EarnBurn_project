@@ -10,6 +10,8 @@ import { parseRepRange } from './rest';
  */
 const FAR_BELOW = 0.75;
 const FAR_ABOVE = 1.25;
+/** Reps taken off a bodyweight set on a deload, to stay further from failure (a design choice). */
+export const DELOAD_FEWER_REPS = 2;
 
 /**
  * One line of coaching for an exercise, from what was lifted last time.
@@ -49,4 +51,49 @@ export function getProgressionHint(
     }
 
     return t('hint.rpe');
+}
+
+/**
+ * The reps to offer for one set, from the same rule as the hint, so ticking a
+ * blank set logs what the plan asked for. The rule only sets a number where it
+ * keeps the load and asks for more reps. Where it changes the load (more
+ * weight, less assistance, a lighter deload) last session's reps stand: how
+ * many come out after a load change cannot be known. Null when that set has
+ * nothing to go on.
+ */
+export function getTargetReps(
+    model: ProgressionModel,
+    targetReps: string,
+    previous: PerformedSet[],
+    setIndex: number,
+    isDeload = false,
+    load: LoadKind = 'weight'
+): number | null {
+    const last = previous[setIndex];
+    if (!last) return null;
+    const more = last.reps + 1;
+    if (isDeload) return load === 'bodyweight' ? Math.max(1, last.reps - DELOAD_FEWER_REPS) : last.reps;
+
+    const range = parseRepRange(targetReps);
+    if (!range) return last.reps;
+
+    const best = Math.max(...previous.map((set) => set.reps));
+    if (best < range.min * FAR_BELOW) return load === 'bodyweight' ? more : last.reps;
+    if (best > range.max * FAR_ABOVE && load !== 'bodyweight') return last.reps;
+
+    if (model === 'Double Progression') {
+        const topped = previous.every((set) => set.reps >= range.max);
+        if (topped) return load === 'bodyweight' ? more : last.reps;
+        // Same load, one more rep, up to the top of the range.
+        return last.reps >= range.max ? last.reps : more;
+    }
+
+    if (model === 'Linear') {
+        const reached = previous.every((set) => set.reps >= range.min);
+        if (reached) return load === 'bodyweight' ? more : last.reps;
+        return Math.max(last.reps, range.min);
+    }
+
+    // RPE stop: match last session.
+    return last.reps;
 }

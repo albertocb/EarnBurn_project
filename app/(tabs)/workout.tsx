@@ -71,7 +71,7 @@ import {
     scaleSet,
     VARIANT_LOOKBACK_DAYS,
 } from '../../src/training/loadRamp';
-import { getProgressionHint } from '../../src/training/progression';
+import { getProgressionHint, getTargetReps } from '../../src/training/progression';
 import { getRestSeconds } from '../../src/training/rest';
 import { SkipReason, summarizeSession } from '../../src/training/sessionSummary';
 import { isValidLoggedSet } from '../../src/training/setValidation';
@@ -264,7 +264,7 @@ export default function WorkoutScreen() {
      * The numbers offered for a set. With discomfort: 20 % less, or the way back
      * after it, or last session's with no increase. Otherwise reduced on the way
      * back from a break, none when an exercise starts over (its old numbers no
-     * longer apply), or last session's.
+     * longer apply), or last session's with the reps progression asks for.
      */
     const suggestedSet = (
         exercise: DraftExercise,
@@ -293,7 +293,19 @@ export default function WorkoutScreen() {
         if (advice && !(ramp?.kind === 'return' && ramp.step === 0)) return last?.sets[index];
         if (ramp?.kind === 'return') return getRampSet(ramp, index, load, units) ?? undefined;
         if (ramp && ramp.step === 0) return undefined;
-        return last?.sets[index];
+        const previous = last?.sets[index];
+        // A new exercise or variant still easing in keeps last time's numbers.
+        if (!previous || exercise.hold || ramp) return previous;
+        // What progression asks for today: more reps where the load stays.
+        const reps = getTargetReps(
+            draft?.progressionModel ?? 'Double Progression',
+            exercise.targetReps,
+            last?.sets ?? [],
+            index,
+            draft?.isDeload,
+            load
+        );
+        return reps === null ? previous : { ...previous, reps };
     };
 
     /**

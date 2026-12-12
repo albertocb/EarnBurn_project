@@ -650,7 +650,7 @@ export default function WorkoutScreen() {
                 />
             )}
 
-            {physio.length > 0 && <PhysioCard items={physio} />}
+            {physio.length > 0 && <PhysioCard items={physio} onHistory={() => router.push('/discomfort/history')} />}
 
             {draft.exercises.map((exercise) => {
                 const exerciseSets = sets[exercise.key] ?? [];

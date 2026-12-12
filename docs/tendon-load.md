@@ -13,7 +13,8 @@ study. **[D]** Design choice: consistent with the evidence, but no study tested 
 Where the rules live: sections 1 and 2 in `src/training/loadRamp.ts`; sections 3,
 4 and 8 in `src/training/discomfort.ts` and `src/training/discomfortRules.ts`; the
 holds of sections 5 to 7 in `src/training/holds.ts`. All are shown on the workout
-screen. Still planned: placing holds in the plan by themselves (section 6's days,
+screen. The discomfort history (Profile → Discomfort, `app/discomfort/history.tsx`)
+shows every report by session and, per zone, what the section 3 rules apply today. Still planned: placing holds in the plan by themselves (section 6's days,
 order and length; roadmap phase 6).
 
 ## 1. Return after a break

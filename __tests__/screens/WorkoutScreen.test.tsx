@@ -371,6 +371,8 @@ describe('WorkoutScreen: what discomfort changes', () => {
         expect(getByText('Right knee: still there after 2 weeks with less load.')).toBeTruthy();
         fireEvent.press(getByText('Warning signs'));
         expect(getByTestId('red-flags')).toBeTruthy();
+        fireEvent.press(getByTestId('physio-history'));
+        expect(mockPush).toHaveBeenCalledWith('/discomfort/history');
     });
 });
 

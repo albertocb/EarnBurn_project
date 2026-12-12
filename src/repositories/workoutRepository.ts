@@ -66,6 +66,25 @@ const isWorkingSet = sql`coalesce(${setEntries.isWarmup}, 0) = 0`;
 /** SQLite gives null for an empty column; reports use undefined. */
 const orUndefined = <T>(value: T | null): T | undefined => value ?? undefined;
 
+/** A row of `discomfort_reports` with the date of its session. */
+function toSavedReport({ report, date }: { report: typeof discomfortReports.$inferSelect; date: string }): SavedDiscomfortReport {
+    return {
+        id: report.id,
+        sessionId: report.workoutSessionId,
+        date,
+        kind: report.kind as DiscomfortKind,
+        exerciseName: orUndefined(report.exerciseName),
+        region: report.region as BodyRegion,
+        side: orUndefined(report.side) as BodySide | undefined,
+        spot: orUndefined(report.spot),
+        intensity: orUndefined(report.intensity) as DiscomfortIntensity | undefined,
+        easedWithWarmup: orUndefined(report.easedWithWarmup),
+        trend: orUndefined(report.trend) as DiscomfortTrend | undefined,
+        nextMorning: orUndefined(report.nextMorning) as NextMorning | undefined,
+        note: orUndefined(report.note),
+    };
+}
+
 export const workoutRepository = {
     /**
      * Stores a finished workout — the session, its sets, the exercises marked as
@@ -213,22 +232,17 @@ export const workoutRepository = {
             .innerJoin(workoutSessions, eq(discomfortReports.workoutSessionId, workoutSessions.id))
             .where(gte(workoutSessions.date, since))
             .orderBy(desc(workoutSessions.date));
+        return rows.map(toSavedReport);
+    },
 
-        return rows.map(({ report, date }) => ({
-            id: report.id,
-            sessionId: report.workoutSessionId,
-            date,
-            kind: report.kind as DiscomfortKind,
-            exerciseName: orUndefined(report.exerciseName),
-            region: report.region as BodyRegion,
-            side: orUndefined(report.side) as BodySide | undefined,
-            spot: orUndefined(report.spot),
-            intensity: orUndefined(report.intensity) as DiscomfortIntensity | undefined,
-            easedWithWarmup: orUndefined(report.easedWithWarmup),
-            trend: orUndefined(report.trend) as DiscomfortTrend | undefined,
-            nextMorning: orUndefined(report.nextMorning) as NextMorning | undefined,
-            note: orUndefined(report.note),
-        }));
+    /** Every discomfort report ever saved, newest session first. */
+    getDiscomfortHistory: async (): Promise<SavedDiscomfortReport[]> => {
+        const rows = await db
+            .select({ report: discomfortReports, date: workoutSessions.date })
+            .from(discomfortReports)
+            .innerJoin(workoutSessions, eq(discomfortReports.workoutSessionId, workoutSessions.id))
+            .orderBy(desc(workoutSessions.date));
+        return rows.map(toSavedReport);
     },
 
     /** Every exercise with working sets in a session on or after `since` (an ISO timestamp), once per session. */

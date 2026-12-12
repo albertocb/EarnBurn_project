@@ -191,6 +191,21 @@ export function getDiscomfortAdvice(exercise: Exercise, history: LastPerformance
     return found[0] ?? null;
 }
 
+/**
+ * Where each reported region stands today for the exercises that load it as
+ * primary: paused, held this once, or on the way back. Regions with nothing
+ * in force, and "other", are left out. Discomfort felt on an exercise that
+ * does not load the region only changes that exercise, so it is not here.
+ */
+export function getZoneStates(context: DiscomfortContext): ZoneState[] {
+    const regions = [...new Set(context.reports.map((report) => report.region))].filter((region) => region !== 'other');
+    return regions.flatMap((region) => {
+        const reports = context.reports.filter((report) => report.region === region);
+        const state = getZoneState(reports, datesLoading(region, context), context.todayKey);
+        return state ? [state] : [];
+    });
+}
+
 export type PhysioReason = 'persistent' | 'worsening';
 
 /**

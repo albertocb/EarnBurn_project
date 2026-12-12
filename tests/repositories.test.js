@@ -347,6 +347,8 @@ test('discomfort is saved with its session, and a later session answers how it w
     trend: undefined, nextMorning: undefined, note: undefined,
   });
   assert.deepEqual((await workoutRepository.getDiscomfortSince('2026-02-04T00:00:00.000Z')).map((report) => report.id), ['r3']);
+  // The history has every report, however old, read the same way.
+  assert.deepEqual(await workoutRepository.getDiscomfortHistory(), reports);
 
   await resetDatabase();
   assert.equal(count('discomfort_reports'), 0);

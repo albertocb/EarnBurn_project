@@ -3,7 +3,7 @@ import { Insets, Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle, Rect } from 'react-native-svg';
 import { useT } from '../i18n/useT';
 import { colors, typography } from '../theme/theme';
-import { BodyRegion, BodySide, DiscomfortZone } from '../training/discomfort';
+import { BodyRegion, BodySide, DiscomfortZone, zoneKey } from '../training/discomfort';
 import { describeRegion } from '../i18n/discomfort';
 
 export type BodyView = 'front' | 'back';
@@ -88,6 +88,8 @@ interface BodyMapProps {
     onSelect: (region: BodyRegion, side?: BodySide) => void;
     /** Width on screen; the height follows. */
     width: number;
+    /** Fill colours for some zones, by `zoneKey`; a region's own key covers both sides. The selection wins. */
+    marks?: Record<string, string>;
 }
 
 /**
@@ -95,7 +97,7 @@ interface BodyMapProps {
  * The drawing is decoration; each region is a button laid over it, so it can
  * be reached by touch and by screen readers alike.
  */
-export const BodyMap = ({ view, selected, onSelect, width }: BodyMapProps) => {
+export const BodyMap = ({ view, selected, onSelect, width, marks }: BodyMapProps) => {
     const { t } = useT();
     const scale = width / VIEW_WIDTH;
     const height = VIEW_HEIGHT * scale;
@@ -103,8 +105,12 @@ export const BodyMap = ({ view, selected, onSelect, width }: BodyMapProps) => {
 
     const isSelected = (part: Part) =>
         part.region !== null && part.region === selected?.region && sideOf(part.half, view) === selected?.side;
+    const markOf = (part: Part) =>
+        part.region === null || !marks
+            ? undefined
+            : marks[zoneKey({ region: part.region, side: sideOf(part.half, view) })] ?? marks[part.region];
     const fillOf = (part: Part) =>
-        part.region === null ? colors.surfaceHighlight : isSelected(part) ? colors.primary : colors.dim;
+        part.region === null ? colors.surfaceHighlight : isSelected(part) ? colors.primary : markOf(part) ?? colors.dim;
 
     return (
         <View style={{ width, height }} testID={`body-map-${view}`}>

@@ -165,8 +165,19 @@ si se descarta el entrenamiento, se pierden.
      puede ser una rotura.
    - **La zona está bien 2 sesiones seguidas:** se vuelve a progresar con la rampa
      corta de la sección 1 (−10 % y después el peso anterior).
-3. **Un historial visible** (pendiente; y una exportación más adelante) para analizarlo a
-   posteriori.
+3. **Un historial visible** para analizarlo a posteriori (hecho): Perfil → Molestias, y
+   desde el aviso del fisioterapeuta en el entreno. Muestra:
+   - **Ahora:** lo que las reglas están aplicando en cada zona (pausa, sin subir esta
+     vez o vuelta al peso de antes) y el aviso del fisioterapeuta si lo hay.
+   - **La figura** de delante y de detrás con las zonas apuntadas: más intensas las de
+     las últimas 8 semanas (la ventana de las reglas), más tenues las anteriores. Al
+     tocar una zona, en la figura o en la lista, se ven solo sus registros y un resumen
+     (cuántas veces, entre qué fechas y la peor intensidad).
+   - **Cada registro por sesión**, de lo más reciente a lo más antiguo: zona y punto, en
+     qué ejercicio o pregunta, intensidad, si se fue al calentar, cómo estaba a la
+     mañana siguiente y la nota.
+
+   Falta la exportación, que queda para más adelante.
 
 Para que la regla sepa qué ejercicios cargan una zona, cada ejercicio del catálogo
 lleva las zonas que carga (por ejemplo: sentadilla, rodilla y cadera; peso muerto,

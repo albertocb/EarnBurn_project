@@ -29,6 +29,7 @@
     "src/store/types.ts",
     "src/training/bodyweight.ts",
     "src/training/discomfort.ts",
+    "src/training/discomfortHistory.ts",
     "src/training/discomfortRules.ts",
     "src/training/holds.ts",
     "src/training/lastPerformance.ts",

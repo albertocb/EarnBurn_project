@@ -10,10 +10,12 @@ import { RedFlags } from './RedFlags';
 
 interface PhysioCardProps {
     items: { zone: DiscomfortZone; reason: PhysioReason }[];
+    /** Opens the discomfort history; no link without it. */
+    onHistory?: () => void;
 }
 
 /** Zones that have lasted or got worse: the app's job is to send people early, not to treat. */
-export const PhysioCard = ({ items }: PhysioCardProps) => {
+export const PhysioCard = ({ items, onHistory }: PhysioCardProps) => {
     const { t } = useT();
     const [showFlags, setShowFlags] = useState(false);
 
@@ -33,6 +35,11 @@ export const PhysioCard = ({ items }: PhysioCardProps) => {
                     <Text style={styles.linkText}>{t('redFlags.show')}</Text>
                 </Pressable>
             )}
+            {onHistory && (
+                <Pressable onPress={onHistory} hitSlop={8} style={styles.link} accessibilityRole="button" testID="physio-history">
+                    <Text style={styles.historyText}>{t('physio.history')}</Text>
+                </Pressable>
+            )}
         </Card>
     );
 };
@@ -44,4 +51,5 @@ const styles = StyleSheet.create({
     why: { ...typography.caption, color: colors.textSecondary, marginTop: spacing.s },
     link: { alignSelf: 'flex-start', marginTop: spacing.m },
     linkText: { ...typography.bodyBold, color: colors.error, fontSize: 14 },
+    historyText: { ...typography.bodyBold, color: colors.text, fontSize: 14 },
 });

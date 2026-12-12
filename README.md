@@ -93,7 +93,7 @@ npm run test:ui     # component tests (Jest, files in __tests__/)
 -   `docs/planning-consistency.md`: Rules the plan generator follows.
 
 ---
-*Built with Expo & Google Antigravity AI & Google Gemini 3 & OpenAI ChatGPT 5.2 & A Human & much ❤️*
+*Built with Expo & Google Antigravity AI & Google Gemini 3 & OpenAI ChatGPT 5.2 & Claude Code Opus 5.5 & A Human & much ❤️*
 
 ## License
 MIT. See LICENSE.

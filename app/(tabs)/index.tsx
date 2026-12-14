@@ -291,7 +291,7 @@ export default function PlanScreen() {
                                                 isWeekLocked && styles.weekIndicatorLocked
                                             ]}>
                                                 {isWeekLocked
-                                                    ? <Ionicons name="lock-closed" size={14} color={colors.textDim} />
+                                                    ? <Ionicons name="lock-closed" size={14} color={colors.textDisabled} />
                                                     : <Text style={styles.weekText}>{t('week.short', { n: weekNumber })}</Text>
                                                 }
                                             </View>
@@ -314,7 +314,7 @@ export default function PlanScreen() {
                                             <Ionicons
                                                 name={isWeekLocked ? "lock-closed" : "chevron-forward"}
                                                 size={isWeekLocked ? 16 : 20}
-                                                color={isWeekLocked ? colors.textDim : colors.textSecondary}
+                                                color={isWeekLocked ? colors.textDisabled : colors.textSecondary}
                                                 style={{ marginLeft: spacing.s }}
                                             />
                                         </View>
@@ -420,7 +420,7 @@ const styles = StyleSheet.create({
     weekText: { ...typography.caption, color: colors.text, fontWeight: '700' },
     weekContent: { flex: 1 },
     weekLabel: { ...typography.body, color: colors.textSecondary },
-    weekLabelLocked: { color: colors.textDim },
+    weekLabelLocked: { color: colors.textDisabled },
     weekMeta: { ...typography.caption, color: colors.textDim, marginTop: 2 },
     deloadText: { color: colors.accent, fontWeight: '700' },
 });

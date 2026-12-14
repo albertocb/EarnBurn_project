@@ -213,7 +213,7 @@ const styles = StyleSheet.create({
     },
     optionSelected: { backgroundColor: colors.primary, borderColor: colors.primary },
     optionReps: { ...typography.bodyBold, color: colors.text, fontSize: 18 },
-    optionGoal: { ...typography.caption, color: colors.textSecondary, fontSize: 11, marginTop: 2 },
+    optionGoal: { ...typography.caption, color: colors.textSecondary, marginTop: 2 },
     optionTextSelected: { color: colors.background },
     custom: {
         flexDirection: 'row',
@@ -237,7 +237,7 @@ const styles = StyleSheet.create({
         backgroundColor: colors.surfaceHighlight,
     },
     customDash: { ...typography.bodyBold, color: colors.textSecondary },
-    error: { ...typography.caption, color: colors.error, marginTop: spacing.s },
-    note: { ...typography.caption, color: colors.warning, marginTop: spacing.m },
+    error: { ...typography.alert, color: colors.error, marginTop: spacing.s },
+    note: { ...typography.alert, color: colors.warning, marginTop: spacing.m },
     actions: { gap: spacing.s, marginTop: spacing.l },
 });

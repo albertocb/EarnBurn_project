@@ -64,7 +64,7 @@ export const HourTicks = ({ minutes, quartersOnly = false }: TicksProps) => (
                         y1={CENTER + inner * Math.sin(angle)}
                         x2={CENTER + outer * Math.cos(angle)}
                         y2={CENTER + outer * Math.sin(angle)}
-                        stroke={minute <= minutes ? colors.textSecondary : colors.textDim}
+                        stroke={minute <= minutes ? colors.textSecondary : colors.textDisabled}
                         strokeWidth={quarter ? 4 : 2}
                         strokeLinecap="round"
                     />

@@ -374,12 +374,12 @@ export default function MicrocycleScreen() {
                             <View style={{ flexDirection: 'row', alignItems: 'center' }}>
                                 {isLocked && (
                                     <View style={styles.lockIconContainer}>
-                                        <Ionicons name="lock-closed" size={16} color={colors.textDim} />
+                                        <Ionicons name="lock-closed" size={16} color={colors.textDisabled} />
                                     </View>
                                 )}
                                 <View>
-                                    <Text style={[styles.dayTitle, isCompleted && { color: colors.textSecondary }, isLocked && { color: colors.textDim }]}>{localizeDayName(day.name, language)}</Text>
-                                    <Text style={[styles.dayFocus, isLocked && { color: colors.textDim }]}>{localizeTerm(day.focus, language)}</Text>
+                                    <Text style={[styles.dayTitle, isCompleted && { color: colors.textSecondary }, isLocked && { color: colors.textDisabled }]}>{localizeDayName(day.name, language)}</Text>
+                                    <Text style={[styles.dayFocus, isLocked && { color: colors.textDisabled }]}>{localizeTerm(day.focus, language)}</Text>
                                 </View>
                                 {isCompleted && (
                                     <View style={styles.statusBadgeCompleted}>
@@ -403,7 +403,7 @@ export default function MicrocycleScreen() {
                             <Ionicons
                                 name={isLocked ? "lock-closed" : isExpanded ? "chevron-up" : "chevron-down"}
                                 size={isLocked ? 16 : 20}
-                                color={isLocked ? colors.textDim : colors.textSecondary}
+                                color={isLocked ? colors.textDisabled : colors.textSecondary}
                             />
                         </Pressable>
 
@@ -468,8 +468,8 @@ export default function MicrocycleScreen() {
                                                             style={styles.undoButton}
                                                             disabled={isCompleted || isPartial || isLocked}
                                                         >
-                                                            <Ionicons name="refresh" size={18} color={(isCompleted || isLocked) ? colors.textDim : colors.accent} />
-                                                            <Text style={[styles.undoText, (isCompleted || isLocked) && { color: colors.textDim }]}>{t('common.undo')}</Text>
+                                                            <Ionicons name="refresh" size={18} color={(isCompleted || isLocked) ? colors.textDisabled : colors.accent} />
+                                                            <Text style={[styles.undoText, (isCompleted || isLocked) && { color: colors.textDisabled }]}>{t('common.undo')}</Text>
                                                         </Pressable>
                                                     ) : (
                                                         <Pressable
@@ -477,7 +477,7 @@ export default function MicrocycleScreen() {
                                                             style={styles.swapButton}
                                                             disabled={isCompleted || isPartial || isLocked}
                                                         >
-                                                            <Ionicons name="swap-horizontal" size={20} color={(isCompleted || isLocked) ? colors.textDim : colors.secondary} />
+                                                            <Ionicons name="swap-horizontal" size={20} color={(isCompleted || isLocked) ? colors.textDisabled : colors.secondary} />
                                                         </Pressable>
                                                     )}
                                                 </View>
@@ -701,7 +701,7 @@ const styles = StyleSheet.create({
         borderWidth: 1,
         borderColor: colors.accent,
     },
-    badgeText: { ...typography.caption, color: colors.accent, fontSize: 10, fontWeight: '700' },
+    badgeText: { ...typography.caption, color: colors.accent, fontWeight: '700' },
 
     actions: { justifyContent: 'center', alignItems: 'center' },
     swapButton: {
@@ -712,7 +712,7 @@ const styles = StyleSheet.create({
     undoButton: {
         alignItems: 'center',
     },
-    undoText: { ...typography.caption, color: colors.accent, fontSize: 10, marginTop: 2 },
+    undoText: { ...typography.caption, color: colors.accent, marginTop: 2 },
 
     // Modal
     modalOverlay: {

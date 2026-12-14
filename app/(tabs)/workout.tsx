@@ -864,6 +864,7 @@ export default function WorkoutScreen() {
                             ))}
                         {severeToday && !skipped && (
                             <View style={styles.stopCard} testID={`stop-${exercise.key}`}>
+                                <Ionicons name="warning-outline" size={20} color={colors.error} />
                                 <Text style={styles.stopText}>{t('discomfort.advice.stop')}</Text>
                                 <Pressable
                                     onPress={() => skipExercise(exercise.key, 'unwell')}
@@ -1104,8 +1105,8 @@ const styles = StyleSheet.create({
         borderColor: colors.warning,
         backgroundColor: colors.warningBg,
     },
-    discomfortText: { ...typography.caption, color: colors.warning, flexShrink: 1 },
-    adviceText: { ...typography.caption, color: colors.warning, marginBottom: spacing.s },
+    discomfortText: { ...typography.alert, color: colors.warning, flexShrink: 1 },
+    adviceText: { ...typography.alert, color: colors.warning, marginBottom: spacing.s },
     stopCard: {
         flexDirection: 'row',
         alignItems: 'center',
@@ -1115,8 +1116,9 @@ const styles = StyleSheet.create({
         borderRadius: borderRadius.m,
         borderWidth: 1,
         borderColor: colors.error,
+        backgroundColor: colors.errorBg,
     },
-    stopText: { ...typography.caption, color: colors.error, flex: 1 },
+    stopText: { ...typography.alert, color: colors.text, flex: 1 },
     stopAction: { ...typography.bodyBold, color: colors.error, fontSize: 14 },
 
     setRow: {
@@ -1192,7 +1194,7 @@ const styles = StyleSheet.create({
     completedText: {
         color: colors.success,
     },
-    invalidText: { ...typography.caption, color: colors.error, marginBottom: spacing.s },
+    invalidText: { ...typography.alert, color: colors.error, marginBottom: spacing.s },
 
     setActions: { flexDirection: 'row', justifyContent: 'flex-end', gap: spacing.l, marginTop: spacing.xs },
     linkText: { ...typography.caption, color: colors.textSecondary, fontWeight: '700', fontSize: 13 },

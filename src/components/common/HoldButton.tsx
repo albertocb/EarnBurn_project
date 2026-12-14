@@ -113,7 +113,7 @@ const styles = StyleSheet.create({
         color: colors.text,
     },
     hint: {
-        ...typography.caption,
+        ...typography.alert,
         color: colors.error,
         textAlign: 'center',
         marginTop: spacing.s,

@@ -28,6 +28,8 @@ export default function TabLayout() {
                 },
                 tabBarActiveTintColor: colors.primary,
                 tabBarInactiveTintColor: colors.textDim,
+                // The library's default is 10, too small to read at a glance.
+                tabBarLabelStyle: { fontSize: 12 },
             }}
         >
             <Tabs.Screen

@@ -32,7 +32,7 @@ export default function RootLayout() {
             <SafeAreaProvider>
                 <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: colors.background }}>
                     <Text style={{ color: colors.error }}>Migration Error: {error.message}</Text>
-                    <Text style={{ color: colors.textDim, fontSize: 10, marginTop: 10, padding: 20 }}>
+                    <Text style={{ color: colors.textDim, fontSize: 12, marginTop: 10, padding: 20 }}>
                         {JSON.stringify(error, null, 2)}
                     </Text>
                 </View>

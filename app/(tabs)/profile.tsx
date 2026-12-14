@@ -319,7 +319,7 @@ const styles = StyleSheet.create({
     row: { flexDirection: 'row' },
     inputInvalid: { color: colors.error },
     invalidRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.m },
-    invalidText: { ...typography.caption, color: colors.error, flex: 1 },
+    invalidText: { ...typography.alert, color: colors.error, flex: 1 },
     invalidAction: { ...typography.caption, color: colors.text, fontWeight: '700', padding: spacing.xs },
     trendScroll: { marginHorizontal: -spacing.m, paddingHorizontal: spacing.m },
     trendCard: {

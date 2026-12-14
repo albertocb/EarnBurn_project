@@ -117,7 +117,7 @@ export default function WarmupScreen() {
     };
 
     // ── Progress ring ──────────────────────────────────────────
-    const ringColor = isComplete ? colors.primary : (isPaused ? colors.textDim : colors.warning);
+    const ringColor = isComplete ? colors.primary : (isPaused ? colors.textDisabled : colors.warning);
 
     return (
         <Pressable
@@ -175,7 +175,7 @@ export default function WarmupScreen() {
                         style={[
                             styles.countdown,
                             isComplete && { color: colors.primary },
-                            isPaused && { color: colors.textDim },
+                            isPaused && { color: colors.textDisabled },
                         ]}
                         testID="warmup-countdown"
                     >
@@ -316,7 +316,7 @@ const styles = StyleSheet.create({
     tapHint: {
         ...typography.caption,
         color: colors.textDim,
-        fontSize: 11,
+        fontSize: 12,
         marginTop: spacing.xs,
         textTransform: 'uppercase',
         letterSpacing: 1,

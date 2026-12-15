@@ -22,8 +22,8 @@ export interface MyoOption {
     active: boolean;
     /** Why it cannot change now; null when it can. */
     blocked: MyoBlock | null;
-    /** The total a MyoReps set aims at. */
-    total: number;
+    /** The total MyoReps sets aim at: one number, or a range (40–45). */
+    total: string;
     /** The week's planned reps in reserve, for the reason it waits. */
     rir?: number;
 }

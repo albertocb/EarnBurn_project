@@ -644,9 +644,10 @@ describe('WorkoutScreen: MyoReps', () => {
         fireEvent.press(getByTestId('exercise-options-c1'));
         fireEvent.press(getByTestId('myo-toggle'));
 
-        // Three straight sets become two MyoReps sets; last time's 41 asks for 45 today.
-        expect(getByText('2 MyoReps sets • 15–20 + mini-sets to 45')).toBeTruthy();
-        expect(getByText('Beat last time: a rep more in the activation, up to 20, and 45 reps in all.')).toBeTruthy();
+        // Three straight sets become two MyoReps sets. Last time's 41 asks for 45 in set 1;
+        // set 2, not done last time, starts from 40.
+        expect(getByText('2 MyoReps sets • 15–20 + mini-sets to 40–45')).toBeTruthy();
+        expect(getByText('Beat last time: a rep more in the activation, up to 20, and 40–45 reps in all.')).toBeTruthy();
         expect(getByText('BW+10 kg × 18+23')).toBeTruthy();
 
         // A blank activation logs what progression asks for: last time's weight, one rep more.
@@ -708,6 +709,16 @@ describe('WorkoutScreen: MyoReps', () => {
 
         fireEvent.press(getByTestId('myo-undo-1'));
         expect(getByLabelText(`${situps} set 1 mini-set 1 reps`).props.value).toBe('2');
+    });
+
+    it('offers no numbers for straight sets after a MyoReps session', async () => {
+        start();
+        const { getByText, getByLabelText } = await renderScreen();
+
+        // 18 reps in an activation close to failure say nothing about sets of 10-15.
+        expect(getByText('Last time was MyoReps: pick the extra weight, if any, for 10-15 reps.')).toBeTruthy();
+        expect(getByText('BW+10 kg × 18+23')).toBeTruthy();
+        expect(getByLabelText(`${situps} set 1 reps`).props.placeholder).toBe('reps');
     });
 
     it('waits for the weeks close to failure', async () => {

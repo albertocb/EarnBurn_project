@@ -271,6 +271,9 @@ export const en = {
     'hint.myo.topped.weight': 'Last time every set reached {max} reps in all with {top} in the activation: add weight today and start again from {total}.',
     'hint.myo.topped.bodyweight': 'Last time every set reached {max} reps in all with {top} in the activation: add extra weight today and start again from {total}.',
     'hint.myo.topped.assisted': 'Last time every set reached {max} reps in all with {top} in the activation: take a little assistance off today and start again from {total}.',
+    'hint.afterMyo.weight': 'Last time was MyoReps: pick a weight for {range} reps.',
+    'hint.afterMyo.bodyweight': 'Last time was MyoReps: pick the extra weight, if any, for {range} reps.',
+    'hint.afterMyo.assisted': 'Last time was MyoReps: pick the assistance for {range} reps.',
 
     // Rest timer
     'rest.label': 'Rest',

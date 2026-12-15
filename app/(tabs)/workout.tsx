@@ -77,6 +77,8 @@ import {
     describeMyoPrescription,
     describeMyoStage,
     formatMyoSet,
+    formatMyoTargets,
+    getAfterMyoHint,
     getMyoActivationReps,
     getMyoBlock,
     getMyoHint,
@@ -84,7 +86,9 @@ import {
     getMyoTarget,
     isMyoRepsExercise,
     MYO_PROTOCOL,
+    myoSetCount,
     SetKind,
+    wasMyoReps,
 } from '../../src/training/myoReps';
 import { getProgressionHint, getTargetReps } from '../../src/training/progression';
 import { getRestSeconds } from '../../src/training/rest';
@@ -328,6 +332,8 @@ export default function WorkoutScreen() {
             const reps = getMyoActivationReps(exercise.myo, previous);
             return previous && reps !== null ? { weight: previous.weight, reps } : undefined;
         }
+        // An activation close to failure says nothing about straight sets in the planned range.
+        if (previous?.minis) return undefined;
         // A new exercise or variant still easing in keeps last time's numbers.
         if (!previous || exercise.hold || ramp) return previous;
         // What progression asks for today: more reps where the load stays.
@@ -491,7 +497,7 @@ export default function WorkoutScreen() {
 
     /** The total a MyoReps set aims at today, from the same set last session. */
     const myoTargetOf = (exercise: DraftExercise, index: number): number =>
-        exercise.myo ? getMyoTarget(exercise.myo, lastOf(exercise)?.sets[index]) : 0;
+        exercise.myo ? getMyoTarget(exercise.myo, lastOf(exercise)?.sets ?? [], index) : 0;
 
     /** The mini-sets ticked in a set; each was checked when it was ticked. */
     const myoMinisOf = (log: SetLog): number[] => (log.minis ?? []).map((reps) => parseWholeNumber(reps) ?? 0);
@@ -773,7 +779,14 @@ export default function WorkoutScreen() {
                     discomfort: adviceOf(optionsExercise) !== null,
                     rir: optionsExercise.targetRir,
                 }),
-            total: getMyoTarget(MYO_PROTOCOL, lastOf(optionsExercise)?.sets[0]),
+            total: formatMyoTargets(
+                MYO_PROTOCOL,
+                optionsExercise.myo
+                    ? (sets[optionsExercise.key] ?? []).map((_, index) => myoTargetOf(optionsExercise, index))
+                    // The sets it will have once turned on.
+                    : Array.from({ length: myoSetCount(optionsExercise.numSets) }, (_, index) =>
+                        getMyoTarget(MYO_PROTOCOL, lastOf(optionsExercise)?.sets ?? [], index)),
+            ),
             rir: optionsExercise.targetRir,
         }
         : null;
@@ -866,6 +879,8 @@ export default function WorkoutScreen() {
 
             {draft.exercises.map((exercise) => {
                 const exerciseSets = sets[exercise.key] ?? [];
+                // The total each MyoReps set aims at today, for the lines about the whole exercise.
+                const myoTargets = exercise.myo ? exerciseSets.map((_, index) => myoTargetOf(exercise, index)) : [];
                 const last = lastOf(exercise);
                 const bodyweight = isBodyweightExercise(exercise.id);
                 const ramp = rampOf(exercise);
@@ -881,7 +896,7 @@ export default function WorkoutScreen() {
                 const myo = exercise.myo;
                 let hint: string | null;
                 if (myo) {
-                    hint = getMyoHint(myo, last?.sets ?? [], load, language);
+                    hint = getMyoHint(myo, last?.sets ?? [], myoTargets, load, language);
                 } else if (hold) {
                     hint = ramp?.kind === 'return'
                         ? getLoadRampHint(ramp, load, units, formatLoad, language, true)
@@ -891,14 +906,16 @@ export default function WorkoutScreen() {
                 } else {
                     hint = ramp
                         ? getLoadRampHint(ramp, load, units, formatLoad, language)
-                        : getProgressionHint(
-                            draft.progressionModel ?? 'Double Progression',
-                            exercise.targetReps,
-                            last?.sets ?? [],
-                            draft.isDeload,
-                            load,
-                            language
-                        );
+                        : last && wasMyoReps(last.sets)
+                            ? getAfterMyoHint(exercise.targetReps, load, language)
+                            : getProgressionHint(
+                                draft.progressionModel ?? 'Double Progression',
+                                exercise.targetReps,
+                                last?.sets ?? [],
+                                draft.isDeload,
+                                load,
+                                language
+                            );
                 }
                 // A hold says how today compares with last time: at a fixed time, the weight is the progress.
                 const heldToday = hold
@@ -920,7 +937,7 @@ export default function WorkoutScreen() {
                                 <Text style={[styles.exerciseName, skipped && styles.exerciseNameSkipped]}>{exerciseName}</Text>
                                 <Text style={styles.targetText}>
                                     {myo
-                                        ? describeMyoPrescription(myo, exerciseSets.length, myoTargetOf(exercise, 0), language)
+                                        ? describeMyoPrescription(myo, exerciseSets.length, myoTargets, language)
                                         : hold
                                             ? describeHoldPrescription(hold, holdSets(hold, draft.isDeload), language)
                                             : exercise.prescription

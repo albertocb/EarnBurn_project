@@ -125,14 +125,22 @@ export function isMyoTopped(protocol: MyoProtocol, set: PerformedSet): boolean {
     return set.minis !== undefined && myoTotal(set) >= protocol.maxTotal && set.reps >= protocol.activation.max;
 }
 
+/** Whether the weight goes up today: every MyoReps set last session was topped. */
+export function isMyoWeightUp(protocol: MyoProtocol, previous: readonly PerformedSet[]): boolean {
+    const myoSets = previous.filter((set) => set.minis !== undefined);
+    return myoSets.length > 0 && myoSets.every((set) => isMyoTopped(protocol, set));
+}
+
 /**
- * The total to reach in a set, from the same set last session: the next step
- * above what was done (40, 45, 50), so a total missed is tried again. Once the
- * set is topped the weight goes up and the total starts over.
+ * The total to reach in set `index`, from the same set last session: the next
+ * step above what was done (40, 45, 50), so a total missed is tried again. A
+ * set at the top stays there until every set gets there; then the weight goes
+ * up and every total starts over.
  */
-export function getMyoTarget(protocol: MyoProtocol, previous?: PerformedSet): number {
-    if (!previous?.minis || isMyoTopped(protocol, previous)) return protocol.total;
-    const next = (Math.floor(myoTotal(previous) / protocol.totalStep) + 1) * protocol.totalStep;
+export function getMyoTarget(protocol: MyoProtocol, previous: readonly PerformedSet[], index: number): number {
+    const set = previous[index];
+    if (!set?.minis || isMyoWeightUp(protocol, previous)) return protocol.total;
+    const next = (Math.floor(myoTotal(set) / protocol.totalStep) + 1) * protocol.totalStep;
     return Math.min(protocol.maxTotal, Math.max(protocol.total, next));
 }
 
@@ -145,6 +153,20 @@ export function getMyoActivationReps(protocol: MyoProtocol, previous?: Performed
     if (!previous?.minis) return null;
     if (isMyoTopped(protocol, previous) || previous.reps >= protocol.activation.max) return previous.reps;
     return previous.reps + 1;
+}
+
+/** Whether last session's sets were MyoReps sets. */
+export function wasMyoReps(previous: readonly PerformedSet[]): boolean {
+    return previous.some((set) => set.minis !== undefined);
+}
+
+/**
+ * Straight sets after a MyoReps session: an activation of 15–20 close to
+ * failure says nothing about the weight for the planned reps, as a straight
+ * set says nothing about an activation. Nothing is offered; the hint says why.
+ */
+export function getAfterMyoHint(targetReps: string, load: LoadKind = 'weight', language: Language = 'en'): string {
+    return translate(language, `hint.afterMyo.${load}`, { range: targetReps });
 }
 
 /** Where a MyoReps set stands. */
@@ -182,13 +204,24 @@ export function formatMyoSet(set: PerformedSet): string {
 }
 
 /** "2 MyoReps sets • 15–20 + mini-sets to 40". */
-export function describeMyoPrescription(protocol: MyoProtocol, sets: number, total: number, language: Language): string {
+export function describeMyoPrescription(protocol: MyoProtocol, sets: number, targets: readonly number[], language: Language): string {
     return translate(language, 'myo.prescription', {
         sets: translatePlural(language, 'myo.sets', sets),
         min: protocol.activation.min,
         max: protocol.activation.max,
-        total,
+        total: formatMyoTargets(protocol, targets),
     });
+}
+
+/**
+ * The totals sets aim at, for a line about the whole exercise: one number, or
+ * the range when the sets climb apart (40–45: each set follows its own ladder).
+ */
+export function formatMyoTargets(protocol: MyoProtocol, targets: readonly number[]): string {
+    if (targets.length === 0) return String(protocol.total);
+    const low = Math.min(...targets);
+    const high = Math.max(...targets);
+    return low === high ? String(low) : `${low}–${high}`;
 }
 
 /** How to do one set, shown under the prescription. */
@@ -214,14 +247,20 @@ export function describeMyoStage(protocol: MyoProtocol, stage: MyoStage, target:
  * the total grow; once every set reaches the top of both, the weight goes up
  * (or the assistance comes off) and the total starts over.
  */
-export function getMyoHint(protocol: MyoProtocol, previous: PerformedSet[], load: LoadKind = 'weight', language: Language = 'en'): string {
+export function getMyoHint(
+    protocol: MyoProtocol,
+    previous: PerformedSet[],
+    targets: readonly number[],
+    load: LoadKind = 'weight',
+    language: Language = 'en'
+): string {
     const t = (key: MessageKey, params?: Params) => translate(language, key, params);
     const myoSets = previous.filter((set) => set.minis !== undefined);
     if (myoSets.length === 0) {
         return t(`hint.myo.first.${load}`, { min: protocol.activation.min, max: protocol.activation.max });
     }
-    if (myoSets.every((set) => isMyoTopped(protocol, set))) {
+    if (isMyoWeightUp(protocol, previous)) {
         return t(`hint.myo.topped.${load}`, { max: protocol.maxTotal, top: protocol.activation.max, total: protocol.total });
     }
-    return t('hint.myo.progress', { total: getMyoTarget(protocol, myoSets[0]), top: protocol.activation.max });
+    return t('hint.myo.progress', { total: formatMyoTargets(protocol, targets), top: protocol.activation.max });
 }

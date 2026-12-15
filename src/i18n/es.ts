@@ -269,6 +269,9 @@ export const es: Messages = {
     'hint.myo.topped.weight': 'La última vez todas las series llegaron a {max} repeticiones en total con {top} en la activación: hoy sube peso y vuelve a {total}.',
     'hint.myo.topped.bodyweight': 'La última vez todas las series llegaron a {max} repeticiones en total con {top} en la activación: hoy añade peso extra y vuelve a {total}.',
     'hint.myo.topped.assisted': 'La última vez todas las series llegaron a {max} repeticiones en total con {top} en la activación: hoy quita un poco de asistencia y vuelve a {total}.',
+    'hint.afterMyo.weight': 'La última vez fue en MyoReps: elige un peso para {range} repeticiones.',
+    'hint.afterMyo.bodyweight': 'La última vez fue en MyoReps: elige el peso extra, si lo hay, para {range} repeticiones.',
+    'hint.afterMyo.assisted': 'La última vez fue en MyoReps: elige la asistencia para {range} repeticiones.',
 
     // Rest timer
     'rest.label': 'Descanso',

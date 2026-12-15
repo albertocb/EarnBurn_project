@@ -44,8 +44,14 @@ Overload comes from three places, in this order: [D]
    activation, add weight (extra weight on a bodyweight exercise, less assistance
    on an assisted machine) and the total starts over from 40.
 
-Each set compares with the same set last session. When last session's set was a
-straight set, nothing is offered: its weight was picked for other reps.
+Each set compares with the same set last session, so sets can climb apart: after
+40 and 27, set 1 aims at 45 and set 2 at 40 again. A set that reaches the top waits
+there, at 50, until every set gets there; only then does the weight go up. Lines
+about the whole exercise (the prescription, the hint, the options sheet) show the
+range, "to 40–45". When last session's set was a straight set, nothing is offered:
+its weight was picked for other reps. The same holds the other way: straight sets
+after a MyoReps session get no numbers, only the hint to pick a weight for the
+planned reps, since 18 reps close to failure say little about sets of 10–15. [D]
 
 ## Which exercises
 

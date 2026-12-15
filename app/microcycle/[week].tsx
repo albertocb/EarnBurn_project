@@ -33,6 +33,8 @@ interface ExerciseSlot {
     prescription: string;
     numSets: number;
     targetReps: string;
+    /** Planned effort; null on plans stored without it. */
+    targetRpe: number | null;
 }
 
 interface WorkoutDay {
@@ -72,6 +74,7 @@ function toSlot(exercise: WeekPlanExercise): ExerciseSlot {
         prescription: exercise.prescription,
         numSets: exercise.numSets,
         targetReps: exercise.targetReps,
+        targetRpe: exercise.targetRpe,
     };
 }
 
@@ -271,6 +274,7 @@ export default function MicrocycleScreen() {
                     restSeconds: exercise.hold ? exercise.hold.restSeconds : getRestSeconds(exercise.pattern, slot.targetReps),
                     plannedExerciseId: slot.plannedExerciseId,
                     hold: exercise.hold,
+                    targetRir: slot.targetRpe === null ? undefined : 10 - slot.targetRpe,
                 };
             }),
         });

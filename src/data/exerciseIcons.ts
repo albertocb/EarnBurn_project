@@ -798,6 +798,26 @@ const ICONS: Record<string, IconDef> = {
             ];
         },
     },
+
+    // Shallow Decline Weighted Sit-Ups: halfway up, a plate held on the chest,
+    // the back pad sloping gently down to the head end and the feet hooked at the top
+    '69': {
+        pose: { hip: [24, 30], torso: -125, head: -112, arms: [[60, -76]], legs: [[-35, 45]] },
+        gear: (j) => {
+            const ground = 40;
+            const knee = add(j.knees[0], 0.5, 2.6);
+            const roller = add(j.feet[0], 2.2, -1.4);
+            return [
+                ...plate(add(j.hands[0], 0, 1)),
+                line([5, 35.8], add(j.hip, 1, 2.6), knee),
+                line([8, 35.3], [8, ground]),
+                line(knee, [knee[0], ground]),
+                ring(roller, 1.8),
+                line(add(roller, 0, 1.8), [roller[0], ground]),
+                line([3, ground], [45, ground]),
+            ];
+        },
+    },
 };
 
 // ── Public API ─────────────────────────────────────────────────

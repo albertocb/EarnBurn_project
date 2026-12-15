@@ -53,13 +53,14 @@ export const AnalyticsService = {
      * an estimate from it (a "6 kg" pull-up) would not be a 1RM. On an assisted
      * machine the weight is help, so the record is the least of it, and at the
      * same assistance the most reps. Holds are left out too: a 20-s hold is not
-     * a single rep.
+     * a single rep. So are the mini-sets of a MyoReps set, done tired a few
+     * seconds after the activation: its activation stands for the set.
      */
-    getPRs: (sets: { exerciseName: string; weight: number; reps: number; date: string; holdSeconds?: number | null }[]): OneRepMax[] => {
+    getPRs: (sets: { exerciseName: string; weight: number; reps: number; date: string; holdSeconds?: number | null; setKind?: string | null }[]): OneRepMax[] => {
         const prs: Record<string, OneRepMax> = {};
 
         sets.forEach((set) => {
-            if (isBodyweightExerciseName(set.exerciseName) || set.holdSeconds != null) return;
+            if (isBodyweightExerciseName(set.exerciseName) || set.holdSeconds != null || set.setKind === 'myo-mini') return;
 
             if (isAssistedExerciseName(set.exerciseName)) {
                 if (set.reps < 1) return;
@@ -140,7 +141,8 @@ export const AnalyticsService = {
     /**
      * Tonnage per calendar week (Monday to Sunday, device time zone), oldest first.
      * An assisted machine's weight is help, not load, so it adds nothing; nor
-     * does a hold, whose weight is never lifted.
+     * does a hold, whose weight is never lifted. Mini-sets of MyoReps count:
+     * their reps are lifted like any other.
      */
     getWeeklyVolume: (sets: { date: string; weight: number; reps: number; exerciseName?: string; holdSeconds?: number | null }[]): VolumeStat[] => {
         const weekly: Record<string, number> = {};

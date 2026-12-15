@@ -1,4 +1,5 @@
 import { DraftWorkout, useWorkoutDraftStore } from '../../src/store/workoutDraftStore';
+import { MYO_PROTOCOL } from '../../src/training/myoReps';
 
 const draft = (): DraftWorkout => ({
     title: 'Push',
@@ -102,5 +103,59 @@ describe('workout draft: discomfort and the check-in', () => {
         store().setDraft(draft());
         expect(store().discomfort).toEqual([]);
         expect(store().checkIn).toEqual({ followUps: {} });
+    });
+});
+
+describe('workout draft: MyoReps', () => {
+    beforeEach(() => store().setDraft(draft()));
+
+    const empty = { weight: '', reps: '', completed: false };
+
+    it('turns three straight sets into two MyoReps sets, and back', () => {
+        store().updateSet('p2', 0, { weight: '8' });
+        store().setMyo('p2', MYO_PROTOCOL);
+
+        expect(store().draft!.exercises[1].myo).toEqual(MYO_PROTOCOL);
+        expect(store().draft!.exercises[1].numSets).toBe(3);
+        expect(store().sets.p2).toEqual([empty, empty]);
+
+        store().setMyo('p2', undefined);
+        expect(store().draft!.exercises[1].myo).toBeUndefined();
+        expect(store().sets.p2).toEqual([empty, empty, empty]);
+    });
+
+    it('changes nothing once a set of the exercise is ticked', () => {
+        store().updateSet('p2', 0, { weight: '8', reps: '15', completed: true });
+        store().setMyo('p2', MYO_PROTOCOL);
+
+        expect(store().draft!.exercises[1].myo).toBeUndefined();
+        expect(store().sets.p2).toHaveLength(3);
+    });
+
+    it('keeps the mini-sets with their set', () => {
+        store().setMyo('p2', MYO_PROTOCOL);
+        store().updateSet('p2', 0, { weight: '8', reps: '18', completed: true });
+        store().updateSet('p2', 0, { minis: ['6', '5'], nextMini: '4' });
+
+        expect(store().sets.p2[0]).toEqual({ weight: '8', reps: '18', completed: true, minis: ['6', '5'], nextMini: '4' });
+    });
+
+    it('a swap ends MyoReps and gives back the straight sets left', () => {
+        store().setMyo('p2', MYO_PROTOCOL);
+        store().swapExercise('p2', { id: 'cable-raise', name: 'Cable Lateral Raise', description: '', restSeconds: 75 });
+
+        expect(store().draft!.exercises[1]).toMatchObject({ name: 'Cable Lateral Raise', myo: undefined });
+        expect(store().sets.p2).toHaveLength(3);
+
+        // One MyoReps set done stands for two of the three straight sets.
+        store().setDraft(draft());
+        store().setMyo('p2', MYO_PROTOCOL);
+        store().updateSet('p2', 0, { weight: '8', reps: '18', completed: true, minis: ['6'] });
+        store().swapExercise('p2', { id: 'cable-raise', name: 'Cable Lateral Raise', description: '', restSeconds: 75 });
+
+        expect(store().draft!.exercises[1]).toMatchObject({ key: 'p2', myo: MYO_PROTOCOL });
+        expect(store().sets.p2).toHaveLength(1);
+        expect(store().draft!.exercises[2]).toMatchObject({ key: 'p2~cable-raise', myo: undefined });
+        expect(store().sets['p2~cable-raise']).toEqual([empty]);
     });
 });

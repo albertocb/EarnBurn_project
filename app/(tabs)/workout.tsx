@@ -22,8 +22,9 @@ import { Button } from '../../src/components/common/Button';
 import { Card } from '../../src/components/common/Card';
 import { DiscomfortCheckIn } from '../../src/components/DiscomfortCheckIn';
 import { PhysioCard } from '../../src/components/PhysioCard';
-import { ExerciseOptionsSheet } from '../../src/components/ExerciseOptionsSheet';
+import { ExerciseOptionsSheet, MyoOption } from '../../src/components/ExerciseOptionsSheet';
 import { HoldRun, HoldTimer } from '../../src/components/HoldTimer';
+import { MyoMiniSets } from '../../src/components/MyoMiniSets';
 import { RestTimer } from '../../src/components/RestTimer';
 import { SessionRing } from '../../src/components/SessionRing';
 import { Exercise, exercises as allExercises } from '../../src/data/exercises';
@@ -71,6 +72,20 @@ import {
     scaleSet,
     VARIANT_LOOKBACK_DAYS,
 } from '../../src/training/loadRamp';
+import {
+    describeMyoGuide,
+    describeMyoPrescription,
+    describeMyoStage,
+    formatMyoSet,
+    getMyoActivationReps,
+    getMyoBlock,
+    getMyoHint,
+    getMyoStage,
+    getMyoTarget,
+    isMyoRepsExercise,
+    MYO_PROTOCOL,
+    SetKind,
+} from '../../src/training/myoReps';
 import { getProgressionHint, getTargetReps } from '../../src/training/progression';
 import { getRestSeconds } from '../../src/training/rest';
 import { SkipReason, summarizeSession } from '../../src/training/sessionSummary';
@@ -116,6 +131,7 @@ export default function WorkoutScreen() {
     const updateSet = useWorkoutDraftStore((state) => state.updateSet);
     const addSet = useWorkoutDraftStore((state) => state.addSet);
     const removeSet = useWorkoutDraftStore((state) => state.removeSet);
+    const setMyo = useWorkoutDraftStore((state) => state.setMyo);
     const startRest = useWorkoutDraftStore((state) => state.startRest);
     const clearDraft = useWorkoutDraftStore((state) => state.clearDraft);
     const rest = useWorkoutDraftStore((state) => state.rest);
@@ -307,6 +323,11 @@ export default function WorkoutScreen() {
         if (ramp?.kind === 'return') return getRampSet(ramp, index, load, units) ?? undefined;
         if (ramp && ramp.step === 0) return undefined;
         const previous = last?.sets[index];
+        if (exercise.myo) {
+            // A weight picked for straight sets says nothing about an activation of 15–20 close to failure.
+            const reps = getMyoActivationReps(exercise.myo, previous);
+            return previous && reps !== null ? { weight: previous.weight, reps } : undefined;
+        }
         // A new exercise or variant still easing in keeps last time's numbers.
         if (!previous || exercise.hold || ramp) return previous;
         // What progression asks for today: more reps where the load stays.
@@ -379,7 +400,7 @@ export default function WorkoutScreen() {
         const weighted = getLoadKind(exercise.id) === 'weight' && !exercise.hold;
         return findUnlikelySet(set, {
             earlier: [...today, ...lastTime],
-            targetReps: exercise.targetReps,
+            targetReps: exercise.myo ? `${exercise.myo.activation.min}-${exercise.myo.activation.max}` : exercise.targetReps,
             bestEstimateKg: weighted ? recent?.best[exercise.name] : undefined,
             isHold: exercise.hold !== undefined,
         });
@@ -446,7 +467,13 @@ export default function WorkoutScreen() {
                 completed: true,
             });
             Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => { });
-            startRest(exercise.restSeconds);
+            if (exercise.myo) {
+                // A few breaths before the first mini-set, unless the activation already did it all.
+                const stage = getMyoStage(exercise.myo, myoTargetOf(exercise, index), parsed.reps, myoMinisOf(log), log.stopped);
+                startRest(stage.kind === 'done' ? exercise.restSeconds : exercise.myo.pauseSeconds);
+            } else {
+                startRest(exercise.restSeconds);
+            }
         };
 
         // A likely typo is asked about, never refused: a big jump can be real.
@@ -460,6 +487,52 @@ export default function WorkoutScreen() {
             return;
         }
         markDone();
+    };
+
+    /** The total a MyoReps set aims at today, from the same set last session. */
+    const myoTargetOf = (exercise: DraftExercise, index: number): number =>
+        exercise.myo ? getMyoTarget(exercise.myo, lastOf(exercise)?.sets[index]) : 0;
+
+    /** The mini-sets ticked in a set; each was checked when it was ticked. */
+    const myoMinisOf = (log: SetLog): number[] => (log.minis ?? []).map((reps) => parseWholeNumber(reps) ?? 0);
+
+    const miniKey = (exercise: DraftExercise, index: number) => `${exercise.key}:${index}:mini`;
+
+    /** Ticks the next mini-set of a MyoReps set: a short pause follows, or the full rest once the set ends. */
+    const tickMini = (exercise: DraftExercise, index: number) => {
+        const log = sets[exercise.key]?.[index];
+        if (!exercise.myo || !log) return;
+        Keyboard.dismiss();
+
+        const reps = parseWholeNumber(log.nextMini ?? '');
+        if (reps === null || reps < 1 || reps > MAX_REPS) {
+            setInvalidSet(miniKey(exercise, index));
+            Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error).catch(() => { });
+            return;
+        }
+
+        const minis = [...(log.minis ?? []), String(reps)];
+        updateSet(exercise.key, index, { minis, nextMini: '' });
+        if (invalidSet === miniKey(exercise, index)) setInvalidSet(null);
+        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => { });
+        const activation = parseWholeNumber(log.reps);
+        const stage = getMyoStage(exercise.myo, myoTargetOf(exercise, index), activation, minis.map(Number), log.stopped);
+        startRest(stage.kind === 'done' ? exercise.restSeconds : exercise.myo.pauseSeconds);
+    };
+
+    /** Takes the last mini-set back to be typed again; a set ended by hand opens again. */
+    const undoMini = (exercise: DraftExercise, index: number) => {
+        const log = sets[exercise.key]?.[index];
+        const minis = log?.minis ?? [];
+        if (minis.length === 0) return;
+        updateSet(exercise.key, index, { minis: minis.slice(0, -1), nextMini: minis[minis.length - 1], stopped: false });
+    };
+
+    /** Ends a MyoReps set before its total, as when technique breaks: the full rest starts. */
+    const endMyoSet = (exercise: DraftExercise, index: number) => {
+        updateSet(exercise.key, index, { stopped: true, nextMini: '' });
+        if (invalidSet === miniKey(exercise, index)) setInvalidSet(null);
+        startRest(exercise.restSeconds);
     };
 
     /** Starts the countdown of a hold's set. */
@@ -520,7 +593,7 @@ export default function WorkoutScreen() {
     const finishWorkout = async (untouched: 'ask' | 'leave' | 'time' = 'ask') => {
         if (!draft || saving) return;
 
-        const loggedSets: { exerciseIndex: number; exercise: DraftExercise; setIndex: number; set: ParsedSet }[] = [];
+        const loggedSets: { exerciseIndex: number; exercise: DraftExercise; setIndex: number; set: ParsedSet; kind?: SetKind }[] = [];
         for (const [exerciseIndex, exercise] of draft.exercises.entries()) {
             for (const [setIndex, log] of (sets[exercise.key] ?? []).entries()) {
                 if (!log.completed) continue;
@@ -535,7 +608,15 @@ export default function WorkoutScreen() {
                     );
                     return;
                 }
-                loggedSets.push({ exerciseIndex, exercise, setIndex, set: parsed });
+                if (!exercise.myo) {
+                    loggedSets.push({ exerciseIndex, exercise, setIndex, set: parsed });
+                    continue;
+                }
+                // A MyoReps set is stored part by part: the activation, then each mini-set with its weight.
+                loggedSets.push({ exerciseIndex, exercise, setIndex, set: parsed, kind: 'myo-activation' });
+                for (const reps of myoMinisOf(log)) {
+                    if (reps >= 1) loggedSets.push({ exerciseIndex, exercise, setIndex, set: { weightKg: parsed.weightKg, reps }, kind: 'myo-mini' });
+                }
             }
         }
 
@@ -587,6 +668,14 @@ export default function WorkoutScreen() {
                 reason: exercise.skipReason as SkipReason,
             }));
 
+        // Rows count from 0 within each exercise, so the parts of a MyoReps set keep their order.
+        const nextOrder = new Map<number, number>();
+        const orderOf = (exerciseIndex: number) => {
+            const order = nextOrder.get(exerciseIndex) ?? 0;
+            nextOrder.set(exerciseIndex, order + 1);
+            return order;
+        };
+
         setSaving(true);
         try {
             await workoutRepository.saveWorkout({
@@ -599,15 +688,19 @@ export default function WorkoutScreen() {
                     durationSeconds: Math.floor(durationMs / 1000),
                     plannedSessionId: draft.plannedSessionId,
                 },
-                sets: loggedSets.map(({ exerciseIndex, exercise, setIndex, set }) => ({
-                    id: `${sessionId}-${exerciseIndex}-${setIndex}`,
-                    exerciseName: exercise.name,
-                    setOrder: setIndex,
-                    weight: set.weightKg,
-                    reps: set.reps,
-                    holdSeconds: set.holdSeconds,
-                    isWarmup: false,
-                })),
+                sets: loggedSets.map(({ exerciseIndex, exercise, set, kind }) => {
+                    const setOrder = orderOf(exerciseIndex);
+                    return {
+                        id: `${sessionId}-${exerciseIndex}-${setOrder}`,
+                        exerciseName: exercise.name,
+                        setOrder,
+                        weight: set.weightKg,
+                        reps: set.reps,
+                        holdSeconds: set.holdSeconds,
+                        setKind: kind,
+                        isWarmup: false,
+                    };
+                }),
                 skipped,
                 dayStatus: draft.mesocycleId
                     ? {
@@ -662,6 +755,32 @@ export default function WorkoutScreen() {
             hold: alt.hold,
             setCount: alt.hold ? holdSets(alt.hold, draft?.isDeload) : undefined,
         });
+        if (invalidSet?.startsWith(`${optionsExercise.key}:`)) setInvalidSet(null);
+        setOptionsKey(null);
+    };
+
+    // Offered once history and discomfort are loaded: a ramp or a pause rules it out.
+    const optionsCatalog = optionsExercise ? catalog.get(optionsExercise.id) : undefined;
+    const optionsMyo: MyoOption | null = optionsExercise && optionsCatalog && isMyoRepsExercise(optionsCatalog) && discomfortContext
+        ? {
+            active: optionsExercise.myo !== undefined,
+            blocked: optionsExercise.myo
+                ? optionsHasDoneSets ? 'started' : null
+                : getMyoBlock({
+                    started: optionsHasDoneSets,
+                    isDeload: draft?.isDeload,
+                    ramp: rampOf(optionsExercise) !== null,
+                    discomfort: adviceOf(optionsExercise) !== null,
+                    rir: optionsExercise.targetRir,
+                }),
+            total: getMyoTarget(MYO_PROTOCOL, lastOf(optionsExercise)?.sets[0]),
+            rir: optionsExercise.targetRir,
+        }
+        : null;
+
+    const handleToggleMyo = () => {
+        if (!optionsExercise) return;
+        setMyo(optionsExercise.key, optionsExercise.myo ? undefined : MYO_PROTOCOL);
         if (invalidSet?.startsWith(`${optionsExercise.key}:`)) setInvalidSet(null);
         setOptionsKey(null);
     };
@@ -759,8 +878,11 @@ export default function WorkoutScreen() {
                 const load = getLoadKind(exercise.id);
                 const formatLoad = (kg: number) => `${formatWeight(kg, units)} ${unit}`;
                 const hold = exercise.hold;
+                const myo = exercise.myo;
                 let hint: string | null;
-                if (hold) {
+                if (myo) {
+                    hint = getMyoHint(myo, last?.sets ?? [], load, language);
+                } else if (hold) {
                     hint = ramp?.kind === 'return'
                         ? getLoadRampHint(ramp, load, units, formatLoad, language, true)
                         : ramp
@@ -797,15 +919,22 @@ export default function WorkoutScreen() {
                             <View style={styles.exerciseTitle}>
                                 <Text style={[styles.exerciseName, skipped && styles.exerciseNameSkipped]}>{exerciseName}</Text>
                                 <Text style={styles.targetText}>
-                                    {hold
-                                        ? describeHoldPrescription(hold, holdSets(hold, draft.isDeload), language)
-                                        : exercise.prescription
-                                            ? localizePrescription(exercise.prescription, language)
-                                            : t('prescription.reps', { reps: exercise.targetReps })}
+                                    {myo
+                                        ? describeMyoPrescription(myo, exerciseSets.length, myoTargetOf(exercise, 0), language)
+                                        : hold
+                                            ? describeHoldPrescription(hold, holdSets(hold, draft.isDeload), language)
+                                            : exercise.prescription
+                                                ? localizePrescription(exercise.prescription, language)
+                                                : t('prescription.reps', { reps: exercise.targetReps })}
                                 </Text>
                                 {hold && !skipped && (
                                     <Text style={styles.holdEffort} testID={`hold-effort-${exercise.key}`}>
                                         {describeHoldEffort(hold, language)}
+                                    </Text>
+                                )}
+                                {myo && !skipped && (
+                                    <Text style={styles.holdEffort} testID={`myo-guide-${exercise.key}`}>
+                                        {describeMyoGuide(myo, language)}
                                     </Text>
                                 )}
                                 {hold?.evidence === 'extrapolated' && !skipped && (
@@ -897,84 +1026,111 @@ export default function WorkoutScreen() {
                                 ? suggested && suggested.weight > 0 ? `+${formatWeight(suggested.weight, units)}` : t('load.bodyweight')
                                 : suggested ? formatWeight(suggested.weight, units) : unit;
 
+                            const myoTarget = myo ? myoTargetOf(exercise, index) : 0;
+                            const myoStage = myo
+                                ? getMyoStage(myo, myoTarget, set.completed ? parseWholeNumber(set.reps) : null, myoMinisOf(set), set.stopped)
+                                : null;
+
                             return (
-                                <View
-                                    key={index}
-                                    style={[
-                                        styles.setRow,
-                                        set.completed && styles.setRowCompleted,
-                                        isInvalid && styles.setRowInvalid,
-                                    ]}
-                                >
-                                    <View style={styles.setIndex}>
-                                        <Text style={[styles.setNumber, set.completed && styles.completedText]}>{index + 1}</Text>
-                                    </View>
-
-                                    <View style={styles.setData}>
-                                        <Text style={styles.label}>{t('workout.previous')}</Text>
-                                        <Text style={styles.value} numberOfLines={1}>
-                                            {lastSet ? `${lastLoad} ${hold ? formatHoldSet(lastSet) : `× ${lastSet.reps}`}` : '—'}
-                                        </Text>
-                                    </View>
-
-                                    {/* No selectTextOnFocus on these inputs: on Android it can select the
-                                        first digit again just after it is typed, so 65 is saved as 5. */}
-                                    <View style={[styles.inputContainer, set.completed && styles.inputContainerCompleted]}>
-                                        <TextInput
-                                            style={[styles.inputValue, set.completed && styles.completedText]}
-                                            value={set.weight}
-                                            onChangeText={(text) => editSet(exercise, index, { weight: text })}
-                                            keyboardType="decimal-pad"
-                                            placeholder={weightPlaceholder}
-                                            placeholderTextColor={colors.textDim}
-                                            accessibilityLabel={
-                                                t(bodyweight ? 'workout.a11y.extraWeight' : 'workout.a11y.weight', {
-                                                    exercise: exerciseName,
-                                                    set: index + 1,
-                                                    unit,
-                                                })
-                                            }
-                                        />
-                                    </View>
-
-                                    {hold ? (
-                                        <View style={[styles.inputContainer, set.completed && styles.inputContainerCompleted]}>
-                                            <TextInput
-                                                style={[styles.inputValue, styles.inputWithUnit, set.completed && styles.completedText]}
-                                                value={set.seconds ?? ''}
-                                                onChangeText={(text) => editSet(exercise, index, { seconds: text })}
-                                                keyboardType="number-pad"
-                                                placeholder={String(suggested?.seconds ?? hold.seconds)}
-                                                placeholderTextColor={colors.textDim}
-                                                accessibilityLabel={t('workout.a11y.seconds', { exercise: exerciseName, set: index + 1 })}
-                                            />
-                                            <Text style={[styles.inputUnit, set.completed && styles.completedText]}>s</Text>
+                                <React.Fragment key={index}>
+                                    <View
+                                        style={[
+                                            styles.setRow,
+                                            set.completed && styles.setRowCompleted,
+                                            isInvalid && styles.setRowInvalid,
+                                        ]}
+                                    >
+                                        <View style={styles.setIndex}>
+                                            <Text style={[styles.setNumber, set.completed && styles.completedText]}>{index + 1}</Text>
                                         </View>
-                                    ) : (
+
+                                        <View style={styles.setData}>
+                                            <Text style={styles.label}>{t('workout.previous')}</Text>
+                                            <Text style={styles.value} numberOfLines={1}>
+                                                {lastSet
+                                                    ? `${lastLoad} ${hold ? formatHoldSet(lastSet) : lastSet.minis ? formatMyoSet(lastSet) : `× ${lastSet.reps}`}`
+                                                    : '—'}
+                                            </Text>
+                                        </View>
+
+                                        {/* No selectTextOnFocus on these inputs: on Android it can select the
+                                            first digit again just after it is typed, so 65 is saved as 5. */}
                                         <View style={[styles.inputContainer, set.completed && styles.inputContainerCompleted]}>
                                             <TextInput
                                                 style={[styles.inputValue, set.completed && styles.completedText]}
-                                                value={set.reps}
-                                                onChangeText={(text) => editSet(exercise, index, { reps: text })}
-                                                keyboardType="number-pad"
-                                                placeholder={suggested ? String(suggested.reps) : t('workout.repsPlaceholder')}
+                                                value={set.weight}
+                                                onChangeText={(text) => editSet(exercise, index, { weight: text })}
+                                                keyboardType="decimal-pad"
+                                                placeholder={weightPlaceholder}
                                                 placeholderTextColor={colors.textDim}
-                                                accessibilityLabel={t('workout.a11y.reps', { exercise: exerciseName, set: index + 1 })}
+                                                accessibilityLabel={
+                                                    t(bodyweight ? 'workout.a11y.extraWeight' : 'workout.a11y.weight', {
+                                                        exercise: exerciseName,
+                                                        set: index + 1,
+                                                        unit,
+                                                    })
+                                                }
                                             />
                                         </View>
-                                    )}
 
-                                    <TouchableOpacity
-                                        style={[styles.checkCircle, set.completed && styles.checkCircleCompleted]}
-                                        onPress={() => toggleSet(exercise, index)}
-                                        hitSlop={8}
-                                        accessibilityRole="checkbox"
-                                        accessibilityState={{ checked: set.completed }}
-                                        accessibilityLabel={t('workout.a11y.done', { exercise: exerciseName, set: index + 1 })}
-                                    >
-                                        {set.completed && <Ionicons name="checkmark" size={20} color={colors.background} />}
-                                    </TouchableOpacity>
-                                </View>
+                                        {hold ? (
+                                            <View style={[styles.inputContainer, set.completed && styles.inputContainerCompleted]}>
+                                                <TextInput
+                                                    style={[styles.inputValue, styles.inputWithUnit, set.completed && styles.completedText]}
+                                                    value={set.seconds ?? ''}
+                                                    onChangeText={(text) => editSet(exercise, index, { seconds: text })}
+                                                    keyboardType="number-pad"
+                                                    placeholder={String(suggested?.seconds ?? hold.seconds)}
+                                                    placeholderTextColor={colors.textDim}
+                                                    accessibilityLabel={t('workout.a11y.seconds', { exercise: exerciseName, set: index + 1 })}
+                                                />
+                                                <Text style={[styles.inputUnit, set.completed && styles.completedText]}>s</Text>
+                                            </View>
+                                        ) : (
+                                            <View style={[styles.inputContainer, set.completed && styles.inputContainerCompleted]}>
+                                                <TextInput
+                                                    style={[styles.inputValue, set.completed && styles.completedText]}
+                                                    value={set.reps}
+                                                    onChangeText={(text) => editSet(exercise, index, { reps: text })}
+                                                    keyboardType="number-pad"
+                                                    placeholder={suggested ? String(suggested.reps) : t('workout.repsPlaceholder')}
+                                                    placeholderTextColor={colors.textDim}
+                                                    accessibilityLabel={t('workout.a11y.reps', { exercise: exerciseName, set: index + 1 })}
+                                                />
+                                            </View>
+                                        )}
+
+                                        <TouchableOpacity
+                                            style={[styles.checkCircle, set.completed && styles.checkCircleCompleted]}
+                                            onPress={() => toggleSet(exercise, index)}
+                                            hitSlop={8}
+                                            accessibilityRole="checkbox"
+                                            accessibilityState={{ checked: set.completed }}
+                                            accessibilityLabel={t('workout.a11y.done', { exercise: exerciseName, set: index + 1 })}
+                                        >
+                                            {set.completed && <Ionicons name="checkmark" size={20} color={colors.background} />}
+                                        </TouchableOpacity>
+                                    </View>
+                                    {myo && myoStage && (
+                                        <MyoMiniSets
+                                            exerciseName={exerciseName}
+                                            setNumber={index + 1}
+                                            minis={set.minis ?? []}
+                                            nextMini={set.nextMini ?? ''}
+                                            stage={myoStage}
+                                            status={describeMyoStage(myo, myoStage, myoTarget, language)}
+                                            invalid={invalidSet === miniKey(exercise, index)}
+                                            editable={!skipped}
+                                            onChangeNext={(text) => {
+                                                updateSet(exercise.key, index, { nextMini: text });
+                                                if (invalidSet === miniKey(exercise, index)) setInvalidSet(null);
+                                            }}
+                                            onTickNext={() => tickMini(exercise, index)}
+                                            onUndo={() => undoMini(exercise, index)}
+                                            onEnd={() => endMyoSet(exercise, index)}
+                                        />
+                                    )}
+                                </React.Fragment>
                             );
                         })}
 
@@ -997,7 +1153,7 @@ export default function WorkoutScreen() {
                             </Text>
                         )}
 
-                        {invalidSet?.startsWith(`${exercise.key}:`) && (
+                        {invalidSet?.startsWith(`${exercise.key}:`) && !invalidSet.endsWith(':mini') && (
                             <Text style={styles.invalidText}>
                                 {invalidReason === 'tooMuch'
                                     ? t('workout.tooMuch', { weight: `${Math.round(kgToDisplay(MAX_WEIGHT_KG, units))} ${unit}`, reps: MAX_REPS })
@@ -1036,6 +1192,8 @@ export default function WorkoutScreen() {
                 exerciseName={optionsExercise?.name ?? ''}
                 alternatives={optionsExercise ? swapOptions(optionsExercise) : []}
                 hasDoneSets={optionsHasDoneSets}
+                myo={optionsMyo}
+                onToggleMyo={handleToggleMyo}
                 onSwap={handleSwap}
                 onSkip={handleSkip}
                 onReportDiscomfort={() => {

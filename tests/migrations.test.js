@@ -57,7 +57,11 @@ test('a fresh install migrates to the current schema', async () => {
   // Holds keep the seconds of each contraction; sets of reps leave it empty.
   const setColumns = all(raw, 'PRAGMA table_info(set_entries)');
   assert.deepEqual(setColumns.find((c) => c.name === 'hold_seconds'), {
-    cid: setColumns.length - 1, name: 'hold_seconds', type: 'INTEGER', notnull: 0, dflt_value: null, pk: 0,
+    cid: setColumns.length - 2, name: 'hold_seconds', type: 'INTEGER', notnull: 0, dflt_value: null, pk: 0,
+  });
+  // The parts of a MyoReps set say which they are; straight sets leave it empty.
+  assert.deepEqual(setColumns.find((c) => c.name === 'set_kind'), {
+    cid: setColumns.length - 1, name: 'set_kind', type: 'TEXT', notnull: 0, dflt_value: null, pk: 0,
   });
 
   // Running again must be a no-op.

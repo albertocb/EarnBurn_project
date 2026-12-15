@@ -1,4 +1,4 @@
-import { and, desc, eq, gte, inArray, isNull, sql } from 'drizzle-orm';
+import { and, desc, eq, gte, inArray, isNull, or, sql } from 'drizzle-orm';
 import { db } from '../db/client';
 import { discomfortReports, setEntries, skippedExercises, workoutDayStatus, workoutSessions } from '../db/schema';
 import {
@@ -14,6 +14,7 @@ import {
 import { AnalyticsService } from '../services/analyticsService';
 import { LastPerformance, pickRecentPerformances } from '../training/lastPerformance';
 import { LoggedExercise } from '../training/loadRamp';
+import { SetKind } from '../training/myoReps';
 import { SkipReason } from '../training/sessionSummary';
 import { WorkoutDayStatusData } from './workoutDayStatusRepository';
 
@@ -38,6 +39,8 @@ export interface SetEntryData {
     isWarmup: boolean;
     /** Only on holds: the seconds of each contraction. */
     holdSeconds?: number;
+    /** Only on MyoReps sets: whether this row is the activation or a mini-set. */
+    setKind?: SetKind;
 }
 
 export interface SkippedExerciseData {
@@ -52,6 +55,8 @@ export interface TrainingLogEntry {
     reps: number;
     /** Seconds of each contraction on a hold; null for a set of reps. */
     holdSeconds: number | null;
+    /** The part of a MyoReps set; null for a straight set or a hold. */
+    setKind: string | null;
     /** ISO timestamp of the session the set belongs to. */
     date: string;
 }
@@ -63,6 +68,9 @@ export interface DiscomfortFollowUpData {
 }
 
 const isWorkingSet = sql`coalesce(${setEntries.isWarmup}, 0) = 0`;
+
+/** A mini-set is done tired, a few seconds after the activation: no estimate of a max comes from it. */
+const isNotMiniSet = or(isNull(setEntries.setKind), sql`${setEntries.setKind} <> 'myo-mini'`);
 
 /** SQLite gives null for an empty column; reports use undefined. */
 const orUndefined = <T>(value: T | null): T | undefined => value ?? undefined;
@@ -125,6 +133,7 @@ export const workoutRepository = {
                     rpe: set.rpe,
                     isWarmup: set.isWarmup,
                     holdSeconds: set.holdSeconds,
+                    setKind: set.setKind,
                 }))).run();
             }
 
@@ -196,6 +205,7 @@ export const workoutRepository = {
                 weight: setEntries.weight,
                 reps: setEntries.reps,
                 holdSeconds: setEntries.holdSeconds,
+                setKind: setEntries.setKind,
                 date: workoutSessions.date,
             })
             .from(setEntries)
@@ -217,6 +227,7 @@ export const workoutRepository = {
                 weight: setEntries.weight,
                 reps: setEntries.reps,
                 holdSeconds: setEntries.holdSeconds,
+                setKind: setEntries.setKind,
             })
             .from(setEntries)
             .innerJoin(workoutSessions, eq(setEntries.workoutSessionId, workoutSessions.id))
@@ -225,14 +236,14 @@ export const workoutRepository = {
         return pickRecentPerformances(rows, sessions);
     },
 
-    /** The best estimated 1RM ever logged for each of these exercises, from sets counted in reps. */
+    /** The best estimated 1RM ever logged for each of these exercises, from sets counted in reps (not mini-sets). */
     getBestEstimatedMaxes: async (exerciseNames: string[]): Promise<Record<string, number>> => {
         if (exerciseNames.length === 0) return {};
 
         const rows = await db
             .select({ exerciseName: setEntries.exerciseName, weight: setEntries.weight, reps: setEntries.reps })
             .from(setEntries)
-            .where(and(inArray(setEntries.exerciseName, exerciseNames), isWorkingSet, isNull(setEntries.holdSeconds)));
+            .where(and(inArray(setEntries.exerciseName, exerciseNames), isWorkingSet, isNull(setEntries.holdSeconds), isNotMiniSet));
 
         const best: Record<string, number> = {};
         for (const row of rows) {

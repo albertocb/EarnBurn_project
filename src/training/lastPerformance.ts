@@ -1,3 +1,5 @@
+import type { SetKind } from './myoReps';
+
 export interface LoggedSetRow {
     exerciseName: string;
     sessionId: string;
@@ -8,14 +10,18 @@ export interface LoggedSetRow {
     reps: number;
     /** Seconds of each contraction of a hold (src/training/holds.ts); null for a set of reps. */
     holdSeconds?: number | null;
+    /** Part of a MyoReps set (src/training/myoReps.ts); null for a straight set or a hold. */
+    setKind?: string | null;
 }
 
 export interface PerformedSet {
     weight: number;
-    /** Reps, or the contractions of a hold. */
+    /** Reps, or the contractions of a hold; on a MyoReps set, the activation's. */
     reps: number;
     /** Only on holds: the seconds of each contraction. */
     seconds?: number;
+    /** Only on MyoReps sets: the reps of each mini-set after the activation, possibly none. */
+    minis?: number[];
 }
 
 export interface LastPerformance {
@@ -41,12 +47,31 @@ export function pickRecentPerformances(rows: LoggedSetRow[], limit: number): Rec
             .slice(0, limit)
             .map(({ date, rows: sessionRows }) => ({
                 date,
-                sets: sessionRows
-                    .sort((a, b) => a.setOrder - b.setOrder)
-                    .map((row) => (row.holdSeconds == null
-                        ? { weight: row.weight, reps: row.reps }
-                        : { weight: row.weight, reps: row.reps, seconds: row.holdSeconds })),
+                sets: toPerformedSets(sessionRows.sort((a, b) => a.setOrder - b.setOrder)),
             }));
     }
     return result;
+}
+
+const MYO_ACTIVATION: SetKind = 'myo-activation';
+const MYO_MINI: SetKind = 'myo-mini';
+
+/**
+ * One session's rows of an exercise, in order, as sets: the mini-sets of a
+ * MyoReps set fold into its activation, so positions count whole sets.
+ */
+function toPerformedSets(rows: LoggedSetRow[]): PerformedSet[] {
+    const sets: PerformedSet[] = [];
+    for (const row of rows) {
+        const previous = sets[sets.length - 1];
+        if (row.setKind === MYO_MINI && previous?.minis) {
+            previous.minis.push(row.reps);
+            continue;
+        }
+        if (row.holdSeconds != null) sets.push({ weight: row.weight, reps: row.reps, seconds: row.holdSeconds });
+        else if (row.setKind === MYO_ACTIVATION) sets.push({ weight: row.weight, reps: row.reps, minis: [] });
+        // A mini-set without its activation is read as a set of its own.
+        else sets.push({ weight: row.weight, reps: row.reps });
+    }
+    return sets;
 }

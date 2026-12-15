@@ -34,6 +34,7 @@
     "src/training/holds.ts",
     "src/training/lastPerformance.ts",
     "src/training/loadRamp.ts",
+    "src/training/myoReps.ts",
     "src/training/progression.ts",
     "src/training/recommendedExercises.ts",
     "src/training/repRanges.ts",

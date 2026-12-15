@@ -77,6 +77,7 @@ export const ES_EXERCISE_NAMES: Record<string, string> = {
     'Dead Hang': 'Colgarse de la barra',
     'Farmer Carry': 'Paseo del granjero',
     'Deadlift Top Hold': 'Sostén arriba en peso muerto',
+    'Shallow Decline Weighted Sit-Ups': 'Abdominales con peso en banco poco declinado',
 };
 
 /**

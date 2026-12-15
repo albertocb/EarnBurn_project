@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { DiscomfortReport, NextMorning } from '../training/discomfort';
 import { HoldProtocol } from '../training/holds';
+import { MyoProtocol, myoSetCount, straightSetsLeft } from '../training/myoReps';
 import { RestClock } from '../training/sessionClock';
 import { SkipReason } from '../training/sessionSummary';
 import { persistStorage } from './storage';
@@ -25,6 +26,13 @@ export interface DraftExercise {
     skipReason?: SkipReason;
     /** Holds are counted in seconds: what one set asks for. */
     hold?: HoldProtocol;
+    /**
+     * Set when the exercise is done as MyoReps today: each set is an activation
+     * and its mini-sets. `numSets` keeps the straight sets planned.
+     */
+    myo?: MyoProtocol;
+    /** The week's planned reps in reserve, when the plan says. */
+    targetRir?: number;
 }
 
 /** What an exercise swapped in during the session brings with it. */
@@ -49,7 +57,14 @@ export interface SetLog {
     reps: string;
     /** Only on holds: the seconds of each contraction. */
     seconds?: string;
+    /** On MyoReps, `completed` is the activation's tick. */
     completed: boolean;
+    /** Only on MyoReps: the reps of each mini-set ticked, in order. */
+    minis?: string[];
+    /** Only on MyoReps: the reps typed for the next mini-set, not ticked yet. */
+    nextMini?: string;
+    /** Only on MyoReps: ended by hand before its total, as when technique broke. */
+    stopped?: boolean;
 }
 
 /** Discomfort reported during this session. One felt in an exercise also keeps that exercise's key. */
@@ -95,6 +110,12 @@ interface WorkoutDraftState {
     addSet: (exerciseKey: string) => void;
     /** Drops the last set of an exercise, keeping at least one. */
     removeSet: (exerciseKey: string) => void;
+    /**
+     * Does an exercise as MyoReps today (a protocol), or back as straight sets
+     * (none). Only before any of its sets is ticked: its sets start over, a
+     * MyoReps set in the place of every two straight ones.
+     */
+    setMyo: (exerciseKey: string, protocol: MyoProtocol | undefined) => void;
     /** Starts counting a rest up from now, with the exercise's suggested rest as the goal. */
     startRest: (goalSeconds: number) => void;
     clearRest: () => void;
@@ -174,6 +195,17 @@ export const useWorkoutDraftStore = create<WorkoutDraftState>()(
                     return { sets: { ...state.sets, [exerciseKey]: current.slice(0, -1) } };
                 }),
 
+            setMyo: (exerciseKey, protocol) =>
+                set((state) => {
+                    const exercise = state.draft?.exercises.find((item) => item.key === exerciseKey);
+                    if (!exercise || exercise.hold || (state.sets[exerciseKey] ?? []).some((log) => log.completed)) return state;
+                    const count = protocol ? myoSetCount(exercise.numSets) : exercise.numSets;
+                    return {
+                        ...updateExercise(state, exerciseKey, { myo: protocol }),
+                        sets: { ...state.sets, [exerciseKey]: Array.from({ length: Math.max(1, count) }, emptySet) },
+                    };
+                }),
+
             startRest: (goalSeconds) => {
                 set({ rest: { startedAtMs: Date.now(), goalMs: Math.max(0, goalSeconds) * 1000 } });
             },
@@ -195,9 +227,15 @@ export const useWorkoutDraftStore = create<WorkoutDraftState>()(
                         ...target,
                         // A hold swapped for an exercise counted in reps stops being one.
                         hold: target.hold,
+                        // The new exercise starts as straight sets: it may not suit MyoReps, and a new one eases in.
+                        myo: undefined,
                         plannedId: current.plannedId ?? current.id,
                         skipReason: undefined,
                     };
+                    // MyoReps sets left go back to the straight sets they stood for.
+                    const toDo = current.myo
+                        ? done.length === 0 ? current.numSets : straightSetsLeft(current.numSets, done.length)
+                        : logs.length - done.length;
                     // Swapping back to the planned exercise is undoing the swap.
                     if (replacement.plannedId === next.id) replacement.plannedId = undefined;
 
@@ -209,7 +247,7 @@ export const useWorkoutDraftStore = create<WorkoutDraftState>()(
                             draft: { ...state.draft, exercises },
                             sets: {
                                 ...state.sets,
-                                [exerciseKey]: Array.from({ length: Math.max(1, setCount ?? logs.length) }, emptySet),
+                                [exerciseKey]: Array.from({ length: Math.max(1, setCount ?? toDo) }, emptySet),
                             },
                         };
                     }
@@ -228,7 +266,7 @@ export const useWorkoutDraftStore = create<WorkoutDraftState>()(
                         sets: {
                             ...state.sets,
                             [exerciseKey]: done,
-                            [key]: Array.from({ length: Math.max(1, setCount ?? logs.length - done.length) }, emptySet),
+                            [key]: Array.from({ length: Math.max(1, setCount ?? toDo) }, emptySet),
                         },
                     };
                 }),

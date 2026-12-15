@@ -115,6 +115,8 @@ export const setEntries = sqliteTable('set_entries', {
     rpe: real('rpe'),
     isWarmup: integer('is_warmup', { mode: 'boolean' }).default(false),
     holdSeconds: integer('hold_seconds'), // seconds of each contraction; null for a set of reps
+    // 'myo-activation' | 'myo-mini': a part of a MyoReps set (src/training/myoReps.ts); null for a straight set
+    setKind: text('set_kind'),
 });
 
 // An exercise of the session that was marked as not done, and why. Sets done

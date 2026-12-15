@@ -736,4 +736,19 @@ export const exercises: Exercise[] = [
         zones: { primary: ['wristHand', 'elbow'], secondary: ['shoulder', 'upperBack', 'lowerBack'] },
         hold: { seconds: 10, maxSeconds: 20, contractions: 1, pauseSeconds: 0, sets: 3, restSeconds: 120, effort: 'grip', evidence: 'extrapolated' },
     },
+
+    // Core, counted in reps again.
+    {
+        // A plate held on the chest. The body is most of the load, so the logged
+        // weight is the plate only, as on dips: the exercise counts as bodyweight.
+        id: '69',
+        name: 'Shallow Decline Weighted Sit-Ups',
+        description: 'Core • Abs • Bodyweight',
+        group: 'Core',
+        equipment: 'Bodyweight',
+        pattern: 'Isolation',
+        primaryMuscles: ['Abs', 'Hip Flexors'],
+        // Tired, a sit-up turns into a pull with the hip flexors and the neck.
+        zones: { primary: ['lowerBack', 'hipThigh'], secondary: ['neck'] },
+    },
 ];

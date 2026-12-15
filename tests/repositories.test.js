@@ -213,8 +213,8 @@ test('saveWorkout stores session, sets and day status together', async () => {
   await workoutRepository.saveWorkout(workout('s1', { dayStatus: dayStatus() }));
 
   assert.deepEqual(await workoutRepository.getTrainingLog(), [
-    { exerciseName: 'Bench Press', weight: 80, reps: 8, holdSeconds: null, date: '2026-02-02T18:00:00.000Z' },
-    { exerciseName: 'Bench Press', weight: 80, reps: 7, holdSeconds: null, date: '2026-02-02T18:00:00.000Z' },
+    { exerciseName: 'Bench Press', weight: 80, reps: 8, holdSeconds: null, setKind: null, date: '2026-02-02T18:00:00.000Z' },
+    { exerciseName: 'Bench Press', weight: 80, reps: 7, holdSeconds: null, setKind: null, date: '2026-02-02T18:00:00.000Z' },
   ]);
   assert.deepEqual(await workoutDayStatusRepository.getStatusesForWeek('a', '1'), { 'day-1': dayStatus() });
 });
@@ -321,6 +321,42 @@ test('getBestEstimatedMaxes keeps the best estimated 1RM per exercise, without w
   const names = ['Bench Press', 'Isometric Knee Extension', 'Deadlift'];
   assert.deepEqual(await workoutRepository.getBestEstimatedMaxes(names), { 'Bench Press': 101 });
   assert.deepEqual(await workoutRepository.getBestEstimatedMaxes([]), {});
+});
+
+test('a MyoReps set is stored part by part and read back as one set per activation', async () => {
+  const name = 'Shallow Decline Weighted Sit-Ups';
+  const part = (order, reps, setKind) =>
+    ({ id: `m-${order}`, exerciseName: name, setOrder: order, weight: 10, reps, isWarmup: false, setKind });
+  await workoutRepository.saveWorkout({
+    session: { id: 'm', date: '2026-02-09T18:00:00.000Z' },
+    sets: [
+      part(0, 18, 'myo-activation'), part(1, 6, 'myo-mini'), part(2, 5, 'myo-mini'), part(3, 5, 'myo-mini'),
+      part(4, 4, 'myo-mini'), part(5, 3, 'myo-mini'),
+      part(6, 15, 'myo-activation'), part(7, 4, 'myo-mini'),
+    ],
+  });
+
+  assert.deepEqual(await workoutRepository.getRecentPerformance([name], 1), {
+    [name]: [{ date: '2026-02-09T18:00:00.000Z', sets: [{ weight: 10, reps: 18, minis: [6, 5, 5, 4, 3] }, { weight: 10, reps: 15, minis: [4] }] }],
+  });
+  // Every part is a lifted set for the log; mini-sets never make a record.
+  const log = await workoutRepository.getTrainingLog();
+  assert.equal(log.length, 8);
+  assert.deepEqual(log.slice(0, 2).map((set) => set.setKind), ['myo-activation', 'myo-mini']);
+});
+
+test('getBestEstimatedMaxes leaves mini-sets out', async () => {
+  await workoutRepository.saveWorkout({
+    session: { id: 'm', date: '2026-02-09T18:00:00.000Z' },
+    sets: [
+      { id: 'm-0', exerciseName: 'Leg Extension', setOrder: 0, weight: 50, reps: 15, isWarmup: false, setKind: 'myo-activation' },
+      // A typo that would otherwise estimate 1350 kg.
+      { id: 'm-1', exerciseName: 'Leg Extension', setOrder: 1, weight: 900, reps: 15, isWarmup: false, setKind: 'myo-mini' },
+    ],
+  });
+
+  // 50 × 15 estimates 75 kg (Epley).
+  assert.deepEqual(await workoutRepository.getBestEstimatedMaxes(['Leg Extension']), { 'Leg Extension': 75 });
 });
 
 test('getLoggedExercisesSince lists each exercise once per session, from a date on, without warm-ups', async () => {

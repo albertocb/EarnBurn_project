@@ -6,6 +6,7 @@ import { Exercise } from '../data/exercises';
 import { localizeDescription, localizeExerciseName } from '../i18n/content';
 import { useT } from '../i18n/useT';
 import { borderRadius, colors, spacing, typography } from '../theme/theme';
+import { MYO_MAX_RIR, MyoBlock, STRAIGHT_SETS_PER_MYO_SET } from '../training/myoReps';
 import { SKIP_REASONS, SkipReason } from '../training/sessionSummary';
 import { ExerciseIllustration } from './ExerciseIllustration';
 
@@ -16,6 +17,17 @@ const REASON_ICONS: Record<SkipReason, keyof typeof Ionicons.glyphMap> = {
     other: 'ellipsis-horizontal',
 };
 
+/** Doing the exercise as MyoReps today, or back as straight sets. */
+export interface MyoOption {
+    active: boolean;
+    /** Why it cannot change now; null when it can. */
+    blocked: MyoBlock | null;
+    /** The total MyoReps sets aim at: one number, or a range (40–45). */
+    total: string;
+    /** The week's planned reps in reserve, for the reason it waits. */
+    rir?: number;
+}
+
 interface ExerciseOptionsSheetProps {
     visible: boolean;
     /** In English, as stored; translated here. */
@@ -24,6 +36,9 @@ interface ExerciseOptionsSheetProps {
     alternatives: Exercise[];
     /** Some sets are already ticked: they stay as they are whatever is picked. */
     hasDoneSets: boolean;
+    /** Null when the exercise is not one done as MyoReps. */
+    myo: MyoOption | null;
+    onToggleMyo: () => void;
     onSwap: (exercise: Exercise) => void;
     onSkip: (reason: SkipReason) => void;
     /** Opens the figure to say where something hurts. */
@@ -31,12 +46,17 @@ interface ExerciseOptionsSheetProps {
     onClose: () => void;
 }
 
-/** During a workout: report discomfort, swap an exercise for today, or mark it as not done and say why. */
+/**
+ * During a workout: report discomfort, do an exercise as MyoReps, swap it for
+ * today, or mark it as not done and say why.
+ */
 export const ExerciseOptionsSheet = ({
     visible,
     exerciseName,
     alternatives,
     hasDoneSets,
+    myo,
+    onToggleMyo,
     onSwap,
     onSkip,
     onReportDiscomfort,
@@ -73,6 +93,34 @@ export const ExerciseOptionsSheet = ({
                                 <Text style={styles.rowSub}>{t('workout.options.discomfortNote')}</Text>
                             </View>
                         </Pressable>
+
+                        {myo && (
+                            <>
+                                <Text style={[styles.section, { marginTop: spacing.m }]}>{t('myo.options.title')}</Text>
+                                <Pressable
+                                    style={[styles.row, myo.blocked !== null && styles.rowDisabled]}
+                                    onPress={onToggleMyo}
+                                    disabled={myo.blocked !== null}
+                                    accessibilityRole="button"
+                                    accessibilityState={{ disabled: myo.blocked !== null }}
+                                    testID="myo-toggle"
+                                >
+                                    <View style={styles.reasonIcon}>
+                                        <Ionicons name={myo.active ? 'list-outline' : 'flash-outline'} size={20} color={colors.secondary} />
+                                    </View>
+                                    <View style={styles.rowText}>
+                                        <Text style={styles.rowTitle}>{t(myo.active ? 'myo.options.off' : 'myo.options.on')}</Text>
+                                        <Text style={styles.rowSub}>
+                                            {myo.blocked
+                                                ? t(`myo.blocked.${myo.blocked}`, { max: MYO_MAX_RIR, rir: myo.rir ?? '' })
+                                                : myo.active
+                                                    ? t('myo.options.offNote')
+                                                    : t('myo.options.onNote', { total: myo.total, n: STRAIGHT_SETS_PER_MYO_SET })}
+                                        </Text>
+                                    </View>
+                                </Pressable>
+                            </>
+                        )}
 
                         <Text style={[styles.section, { marginTop: spacing.m }]}>{t('workout.options.swap')}</Text>
                         <Text style={styles.note}>
@@ -147,6 +195,7 @@ const styles = StyleSheet.create({
         borderColor: colors.border,
     },
     rowText: { flex: 1 },
+    rowDisabled: { opacity: 0.55 },
     discomfortRow: { borderColor: colors.warning },
     rowTitle: { ...typography.bodyBold, color: colors.text, fontSize: 15 },
     rowSub: { ...typography.caption, color: colors.textSecondary },

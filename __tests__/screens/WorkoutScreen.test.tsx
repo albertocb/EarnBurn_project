@@ -599,3 +599,142 @@ describe('WorkoutScreen: holds', () => {
         expect(getByLabelText('Isometric Knee Extension set 4 seconds')).toBeTruthy();
     });
 });
+
+describe('WorkoutScreen: MyoReps', () => {
+    const situps = 'Shallow Decline Weighted Sit-Ups';
+    const daysAgo = (n: number) => new Date(Date.now() - n * 24 * 60 * 60 * 1000).toISOString();
+    const restGoal = () => useWorkoutDraftStore.getState().rest?.goalMs;
+    const savedSets = () =>
+        (mockSaveWorkout.mock.calls[0][0] as { sets: { setOrder: number; weight: number; reps: number; setKind?: string }[] }).sets
+            .map(({ setOrder, weight, reps, setKind }) => [setOrder, weight, reps, setKind]);
+
+    const start = (overrides: Partial<DraftExercise> = {}, name = situps) => {
+        useWorkoutDraftStore.getState().setDraft({
+            title: 'Legs',
+            week: '3',
+            dayId: 'd1',
+            dayName: 'Day A',
+            mesocycleId: 'm1',
+            exercises: [{ ...exercise('c1', name), numSets: 3, targetReps: '10-15', restSeconds: 75, targetRir: 2, ...overrides }],
+        });
+    };
+
+    beforeEach(() => {
+        jest.spyOn(Alert, 'alert').mockImplementation(() => { });
+        mockSaveWorkout.mockClear();
+        useTimerStore.setState({ isRunning: true, startedAtMs: Date.now() - 40 * 60_000, accumulatedMs: 0, warmupMs: 600_000 });
+        // Two recent sessions: the exercise is no longer new, so nothing eases it in.
+        mockRecentPerformance.mockImplementation(() => Promise.resolve({
+            [situps]: [
+                { date: daysAgo(3), sets: [{ weight: 10, reps: 18, minis: [6, 5, 5, 4, 3] }] },
+                { date: daysAgo(7), sets: [{ weight: 10, reps: 17, minis: [5, 5, 4, 4] }] },
+            ],
+            'Bench Press': [
+                { date: daysAgo(3), sets: [{ weight: 80, reps: 8 }] },
+                { date: daysAgo(7), sets: [{ weight: 80, reps: 8 }] },
+            ],
+        }));
+    });
+
+    afterAll(() => mockRecentPerformance.mockImplementation(() => Promise.resolve({})));
+
+    it('logs the activation and the mini-sets up to the total, with short pauses, and saves every part', async () => {
+        start();
+        const { getByTestId, getByText, getByLabelText } = await renderScreen();
+        fireEvent.press(getByTestId('exercise-options-c1'));
+        fireEvent.press(getByTestId('myo-toggle'));
+
+        // Three straight sets become two MyoReps sets. Last time's 41 asks for 45 in set 1;
+        // set 2, not done last time, starts from 40.
+        expect(getByText('2 MyoReps sets • 15–20 + mini-sets to 40–45')).toBeTruthy();
+        expect(getByText('Beat last time: a rep more in the activation, up to 20, and 40–45 reps in all.')).toBeTruthy();
+        expect(getByText('BW+10 kg × 18+23')).toBeTruthy();
+
+        // A blank activation logs what progression asks for: last time's weight, one rep more.
+        fireEvent.press(getByLabelText(`${situps} set 1 done`));
+        expect(useWorkoutDraftStore.getState().sets.c1[0]).toMatchObject({ weight: '10', reps: '19', completed: true });
+        expect(restGoal()).toBe(15_000);
+        expect(getByText('19 of 45 reps · mini-set 1 next')).toBeTruthy();
+
+        // A mini-set needs its reps.
+        fireEvent.press(getByLabelText(`${situps} set 1 mini-set 1 done`));
+        expect(getByText('Enter the reps of the mini-set before ticking it.')).toBeTruthy();
+
+        for (const [n, reps] of [[1, '7'], [2, '6'], [3, '5'], [4, '5']] as const) {
+            fireEvent.changeText(getByLabelText(`${situps} set 1 mini-set ${n} reps`), reps);
+            fireEvent.press(getByLabelText(`${situps} set 1 mini-set ${n} done`));
+            expect(restGoal()).toBe(15_000);
+        }
+        expect(getByText('42 of 45 reps · mini-set 5 next')).toBeTruthy();
+        fireEvent.changeText(getByLabelText(`${situps} set 1 mini-set 5 reps`), '3');
+        fireEvent.press(getByLabelText(`${situps} set 1 mini-set 5 done`));
+
+        // The total is reached: the set ends and the full rest starts.
+        expect(getByText('45 of 45 reps: goal reached.')).toBeTruthy();
+        expect(getByText('Mini-sets: 7 · 6 · 5 · 5 · 3')).toBeTruthy();
+        expect(restGoal()).toBe(75_000);
+
+        // The second set ends by hand after one mini-set, as when technique breaks.
+        fireEvent.changeText(getByLabelText(`${situps} set 2 extra weight in kg, optional`), '10');
+        fireEvent.changeText(getByLabelText(`${situps} set 2 reps`), '15');
+        fireEvent.press(getByLabelText(`${situps} set 2 done`));
+        fireEvent.changeText(getByLabelText(`${situps} set 2 mini-set 1 reps`), '4');
+        fireEvent.press(getByLabelText(`${situps} set 2 mini-set 1 done`));
+        fireEvent.press(getByTestId('myo-end-2'));
+        expect(getByText('19 of 40 reps: ended by hand.')).toBeTruthy();
+
+        fireEvent.press(getByText('Finish Workout'));
+        await waitFor(() => expect(mockSaveWorkout).toHaveBeenCalledTimes(1));
+        expect(savedSets()).toEqual([
+            [0, 10, 19, 'myo-activation'],
+            [1, 10, 7, 'myo-mini'],
+            [2, 10, 6, 'myo-mini'],
+            [3, 10, 5, 'myo-mini'],
+            [4, 10, 5, 'myo-mini'],
+            [5, 10, 3, 'myo-mini'],
+            [6, 10, 15, 'myo-activation'],
+            [7, 10, 4, 'myo-mini'],
+        ]);
+    });
+
+    it('takes the last mini-set back to fix it', async () => {
+        start();
+        const { getByTestId, getByLabelText, getByText } = await renderScreen();
+        fireEvent.press(getByTestId('exercise-options-c1'));
+        fireEvent.press(getByTestId('myo-toggle'));
+        fireEvent.press(getByLabelText(`${situps} set 1 done`));
+        fireEvent.changeText(getByLabelText(`${situps} set 1 mini-set 1 reps`), '2');
+        fireEvent.press(getByLabelText(`${situps} set 1 mini-set 1 done`));
+        expect(getByText('21 of 45 reps: the last mini-set fell under 3, so the set ends here.')).toBeTruthy();
+
+        fireEvent.press(getByTestId('myo-undo-1'));
+        expect(getByLabelText(`${situps} set 1 mini-set 1 reps`).props.value).toBe('2');
+    });
+
+    it('offers no numbers for straight sets after a MyoReps session', async () => {
+        start();
+        const { getByText, getByLabelText } = await renderScreen();
+
+        // 18 reps in an activation close to failure say nothing about sets of 10-15.
+        expect(getByText('Last time was MyoReps: pick the extra weight, if any, for 10-15 reps.')).toBeTruthy();
+        expect(getByText('BW+10 kg × 18+23')).toBeTruthy();
+        expect(getByLabelText(`${situps} set 1 reps`).props.placeholder).toBe('reps');
+    });
+
+    it('waits for the weeks close to failure', async () => {
+        start({ targetRir: 3 });
+        const { getByTestId, getByText } = await renderScreen();
+        fireEvent.press(getByTestId('exercise-options-c1'));
+
+        expect(getByText('Only in weeks at 2 RIR or closer to failure; this one asks for 3.')).toBeTruthy();
+        fireEvent.press(getByTestId('myo-toggle'));
+        expect(useWorkoutDraftStore.getState().draft!.exercises[0].myo).toBeUndefined();
+    });
+
+    it('is not offered on a free-weight compound', async () => {
+        start({}, 'Bench Press');
+        const { getByTestId, queryByTestId } = await renderScreen();
+        fireEvent.press(getByTestId('exercise-options-c1'));
+        expect(queryByTestId('myo-toggle')).toBeNull();
+    });
+});

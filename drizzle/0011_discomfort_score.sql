@@ -1,0 +1,1 @@
+ALTER TABLE `discomfort_reports` ADD `score` integer;

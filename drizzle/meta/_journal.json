@@ -78,6 +78,13 @@
       "when": 1799971200000,
       "tag": "0010_set_kind",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "6",
+      "when": 1801094400000,
+      "tag": "0011_discomfort_score",
+      "breakpoints": true
     }
   ]
 }

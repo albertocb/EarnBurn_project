@@ -1004,7 +1004,7 @@ export default function WorkoutScreen() {
                                     <Ionicons name="bandage-outline" size={14} color={colors.warning} />
                                     <Text style={styles.discomfortText} numberOfLines={2}>
                                         {describeZone(report, t)}
-                                        {report.intensity ? ` · ${t(`discomfort.intensity.${report.intensity}`)}` : ''}
+                                        {report.intensity ? ` · ${t(`discomfort.intensity.${report.intensity}`)}${report.score !== undefined ? ` ${report.score}/10` : ''}` : ''}
                                     </Text>
                                 </Pressable>
                             ))}

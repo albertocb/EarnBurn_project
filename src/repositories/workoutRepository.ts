@@ -49,6 +49,19 @@ export interface SkippedExerciseData {
     reason: SkipReason;
 }
 
+/** A working set with its session, for reports that show what was lifted each day. */
+export interface SessionSetEntry {
+    sessionId: string;
+    /** ISO timestamp of the session. */
+    date: string;
+    exerciseName: string;
+    setOrder: number;
+    weight: number;
+    reps: number;
+    holdSeconds: number | null;
+    setKind: string | null;
+}
+
 export interface TrainingLogEntry {
     exerciseName: string;
     weight: number;
@@ -87,6 +100,7 @@ function toSavedReport({ report, date }: { report: typeof discomfortReports.$inf
         side: orUndefined(report.side) as BodySide | undefined,
         spot: orUndefined(report.spot),
         intensity: orUndefined(report.intensity) as DiscomfortIntensity | undefined,
+        score: orUndefined(report.score),
         easedWithWarmup: orUndefined(report.easedWithWarmup),
         trend: orUndefined(report.trend) as DiscomfortTrend | undefined,
         nextMorning: orUndefined(report.nextMorning) as NextMorning | undefined,
@@ -156,6 +170,7 @@ export const workoutRepository = {
                     side: report.side,
                     spot: report.spot,
                     intensity: report.intensity,
+                    score: report.score,
                     easedWithWarmup: report.easedWithWarmup,
                     trend: report.trend,
                     note: report.note,
@@ -272,6 +287,25 @@ export const workoutRepository = {
             .innerJoin(workoutSessions, eq(discomfortReports.workoutSessionId, workoutSessions.id))
             .orderBy(desc(workoutSessions.date));
         return rows.map(toSavedReport);
+    },
+
+    /** Every working set logged in sessions on or after `since` (an ISO timestamp), oldest first, in set order. */
+    getSetsSince: async (since: string): Promise<SessionSetEntry[]> => {
+        return await db
+            .select({
+                sessionId: workoutSessions.id,
+                date: workoutSessions.date,
+                exerciseName: setEntries.exerciseName,
+                setOrder: setEntries.setOrder,
+                weight: setEntries.weight,
+                reps: setEntries.reps,
+                holdSeconds: setEntries.holdSeconds,
+                setKind: setEntries.setKind,
+            })
+            .from(setEntries)
+            .innerJoin(workoutSessions, eq(setEntries.workoutSessionId, workoutSessions.id))
+            .where(and(gte(workoutSessions.date, since), isWorkingSet))
+            .orderBy(workoutSessions.date, setEntries.setOrder);
     },
 
     /** Every exercise with working sets in a session on or after `since` (an ISO timestamp), once per session. */

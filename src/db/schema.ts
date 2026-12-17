@@ -139,6 +139,7 @@ export const discomfortReports = sqliteTable('discomfort_reports', {
     side: text('side'), // 'left' | 'right'
     spot: text('spot'),
     intensity: text('intensity'), // 'mild' | 'moderate' | 'severe'
+    score: integer('score'), // 1-10, since migration 0011; `intensity` is its band
     easedWithWarmup: integer('eased_with_warmup', { mode: 'boolean' }),
     trend: text('trend'), // 'better' | 'same' | 'worse'
     nextMorning: text('next_morning'), // 'fine' | 'same' | 'worse'

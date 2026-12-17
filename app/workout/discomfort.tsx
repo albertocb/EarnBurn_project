@@ -12,11 +12,13 @@ import { borderRadius, colors, spacing, typography } from '../../src/theme/theme
 import {
     DISCOMFORT_INTENSITIES,
     DISCOMFORT_KINDS,
+    DISCOMFORT_SCORES,
     DISCOMFORT_TRENDS,
-    DiscomfortIntensity,
     DiscomfortKind,
     DiscomfortTrend,
     DiscomfortZone,
+    INTENSITY_SCORES,
+    intensityFromScore,
     REGION_SPOTS,
 } from '../../src/training/discomfort';
 import { createId } from '../../src/utils/id';
@@ -66,12 +68,13 @@ export default function DiscomfortScreen() {
     const [zone, setZone] = useState<DiscomfortZone | null>(
         existing ? { region: existing.region, side: existing.side, spot: existing.spot } : null
     );
-    const [intensity, setIntensity] = useState<DiscomfortIntensity | undefined>(existing?.intensity);
+    const [score, setScore] = useState<number | undefined>(existing?.score);
+    const intensity = score === undefined ? undefined : intensityFromScore(score);
     const [eased, setEased] = useState<boolean | undefined>(existing?.easedWithWarmup);
     const [trend, setTrend] = useState<DiscomfortTrend | undefined>(existing?.trend);
     const [note, setNote] = useState(existing?.note ?? '');
 
-    const canSave = zone !== null && (kind !== 'exercise' || intensity !== undefined);
+    const canSave = zone !== null && (kind !== 'exercise' || score !== undefined);
 
     const save = () => {
         if (!zone || !canSave) return;
@@ -82,6 +85,7 @@ export default function DiscomfortScreen() {
             exerciseName: kind === 'exercise' ? exerciseName : undefined,
             ...zone,
             intensity: kind === 'exercise' ? intensity : undefined,
+            score: kind === 'exercise' ? score : undefined,
             easedWithWarmup: kind === 'exercise' ? eased : undefined,
             trend: kind === 'morning' ? trend : undefined,
             note: note.trim() === '' ? undefined : note.trim(),
@@ -159,20 +163,29 @@ export default function DiscomfortScreen() {
             {kind === 'exercise' && (
                 <>
                     <Text style={styles.section}>{t('discomfort.intensity')}</Text>
+                    <Text style={styles.scaleHint}>{t('discomfort.scale')}</Text>
+                    <View style={styles.scores}>
+                        {DISCOMFORT_SCORES.map((value) => (
+                            <Pressable
+                                key={value}
+                                onPress={() => setScore(value)}
+                                style={[styles.score, score === value && styles.scoreSelected]}
+                                accessibilityRole="button"
+                                accessibilityLabel={`${value}/10`}
+                                accessibilityState={{ selected: score === value }}
+                                testID={`score-${value}`}
+                            >
+                                <Text style={[styles.scoreText, score === value && styles.scoreTextSelected]}>{value}</Text>
+                            </Pressable>
+                        ))}
+                    </View>
                     {DISCOMFORT_INTENSITIES.map((level) => (
-                        <Pressable
-                            key={level}
-                            onPress={() => setIntensity(level)}
-                            style={[styles.option, intensity === level && styles.optionSelected]}
-                            accessibilityRole="button"
-                            accessibilityState={{ selected: intensity === level }}
-                            testID={`intensity-${level}`}
-                        >
+                        <View key={level} style={[styles.band, intensity === level && styles.bandSelected]} testID={`intensity-${level}`}>
                             <Text style={[styles.optionTitle, intensity === level && styles.chipTextSelected]}>
-                                {t(`discomfort.intensity.${level}`)}
+                                {`${INTENSITY_SCORES[level].min}–${INTENSITY_SCORES[level].max} · ${t(`discomfort.intensity.${level}`)}`}
                             </Text>
                             <Text style={styles.optionHint}>{t(`discomfort.intensity.${level}.hint`)}</Text>
-                        </Pressable>
+                        </View>
                     ))}
                     {intensity === 'severe' && <RedFlags />}
 
@@ -245,15 +258,29 @@ const styles = StyleSheet.create({
     chipSelected: { borderColor: colors.primary, backgroundColor: colors.surfaceHighlight },
     chipText: { ...typography.body, fontSize: 14, color: colors.text },
     chipTextSelected: { color: colors.primary },
-    option: {
-        padding: spacing.m,
+    scaleHint: { ...typography.caption, color: colors.textSecondary, marginBottom: spacing.s },
+    scores: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.s, marginBottom: spacing.m },
+    score: {
+        width: 48,
+        height: 44,
+        alignItems: 'center',
+        justifyContent: 'center',
         borderRadius: borderRadius.m,
         borderWidth: 1,
         borderColor: colors.border,
         backgroundColor: colors.surface,
-        marginBottom: spacing.s,
     },
-    optionSelected: { borderColor: colors.primary },
+    scoreSelected: { borderColor: colors.primary, backgroundColor: colors.surfaceHighlight },
+    scoreText: { ...typography.bodyBold, color: colors.text },
+    scoreTextSelected: { color: colors.primary },
+    band: {
+        paddingVertical: spacing.s,
+        paddingHorizontal: spacing.m,
+        borderLeftWidth: 3,
+        borderLeftColor: colors.border,
+        marginBottom: spacing.xs,
+    },
+    bandSelected: { borderLeftColor: colors.primary },
     optionTitle: { ...typography.bodyBold },
     optionHint: { ...typography.caption, color: colors.textSecondary, marginTop: 2 },
     note: {

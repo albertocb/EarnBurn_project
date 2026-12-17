@@ -46,7 +46,7 @@ test('a fresh install migrates to the current schema', async () => {
   const discomfortColumns = all(raw, 'PRAGMA table_info(discomfort_reports)').map((c) => c.name);
   assert.deepEqual(discomfortColumns, [
     'id', 'workout_session_id', 'kind', 'exercise_name', 'region', 'side', 'spot',
-    'intensity', 'eased_with_warmup', 'trend', 'next_morning', 'note',
+    'intensity', 'eased_with_warmup', 'trend', 'next_morning', 'note', 'score',
   ]);
   // A report belongs to its session and goes with it.
   raw.exec(`INSERT INTO workout_sessions (id, date) VALUES ('s1', '2026-02-02T18:00:00.000Z')`);

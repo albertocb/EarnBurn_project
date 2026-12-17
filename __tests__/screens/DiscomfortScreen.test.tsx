@@ -44,14 +44,16 @@ describe('DiscomfortScreen', () => {
         expect(useWorkoutDraftStore.getState().discomfort).toEqual([]);
 
         fireEvent.press(getByTestId('spot-belowKneecap'));
-        fireEvent.press(getByTestId('intensity-moderate'));
+        fireEvent.press(getByTestId('score-5'));
+        // The score falls in a band, the one the rules read.
+        expect(getByTestId('intensity-moderate').props.style).toEqual(expect.arrayContaining([expect.objectContaining({ borderLeftColor: expect.any(String) })]));
         fireEvent.press(getByTestId('eased-yes'));
         fireEvent.changeText(getByTestId('discomfort-note'), '  Deep in the hole  ');
         fireEvent.press(getByTestId('discomfort-save'));
 
         expect(useWorkoutDraftStore.getState().discomfort).toEqual([expect.objectContaining({
             kind: 'exercise', exerciseKey: 'l1', exerciseName: 'Barbell Squat', region: 'knee', side: 'right',
-            spot: 'belowKneecap', intensity: 'moderate', easedWithWarmup: true, note: 'Deep in the hole',
+            spot: 'belowKneecap', intensity: 'moderate', score: 5, easedWithWarmup: true, note: 'Deep in the hole',
         })]);
         expect(mockBack).toHaveBeenCalled();
     });
@@ -67,7 +69,7 @@ describe('DiscomfortScreen', () => {
         fireEvent.press(getByTestId('discomfort-save'));
 
         expect(useWorkoutDraftStore.getState().discomfort).toEqual([expect.objectContaining({
-            kind: 'morning', region: 'ankleFoot', side: 'left', spot: 'achilles', trend: 'worse', intensity: undefined,
+            kind: 'morning', region: 'ankleFoot', side: 'left', spot: 'achilles', trend: 'worse', intensity: undefined, score: undefined,
         })]);
     });
 

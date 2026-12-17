@@ -13,6 +13,14 @@ jest.mock('../../src/repositories/workoutRepository', () => ({
     },
 }));
 
+const mockExport = jest.fn();
+jest.mock('../../src/services/discomfortExport', () => ({
+    exportDiscomfortReport: (options: unknown) => mockExport(options),
+}));
+jest.mock('@expo/vector-icons', () => ({ Ionicons: () => null }));
+jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }) }));
+jest.mock('expo-linear-gradient', () => ({ LinearGradient: ({ children }: { children?: React.ReactNode }) => children ?? null }));
+
 import DiscomfortHistoryScreen from '../../app/discomfort/history';
 
 // One clock per test: reports and the screen must agree on what "recent" means.
@@ -46,7 +54,7 @@ describe('DiscomfortHistoryScreen', () => {
     it('shows what is in force, each report by session, and only one zone when one is picked', async () => {
         act(() => useSettingsStore.getState().setLanguage('es'));
         mockHistory.mockImplementation(() => Promise.resolve([
-            report('a', 2, { exerciseName: 'Barbell Squat', side: 'right', intensity: 'moderate', note: 'Al bajar' }),
+            report('a', 2, { exerciseName: 'Barbell Squat', side: 'right', intensity: 'moderate', score: 4, note: 'Al bajar' }),
             report('b', 2, { kind: 'morning', side: 'right', trend: 'same' }),
             report('c', 9, {
                 exerciseName: 'Barbell Squat', side: 'right', spot: 'belowKneecap', intensity: 'severe',
@@ -63,7 +71,7 @@ describe('DiscomfortHistoryScreen', () => {
         expect(queryByText(/^Codo izquierdo:/)).toBeNull();
 
         // Every report, newest session first, with what it answers.
-        expect(getByText('Durante Sentadilla con barra · Moderada')).toBeTruthy();
+        expect(getByText('Durante Sentadilla con barra · Moderada 4/10')).toBeTruthy();
         expect(getByText('«Al bajar»')).toBeTruthy();
         expect(getByText('Rigidez o dolor por la mañana · igual que la semana anterior')).toBeTruthy();
         expect(getByText('Rodilla derecha · Debajo de la rótula (tendón rotuliano)')).toBeTruthy();
@@ -91,5 +99,33 @@ describe('DiscomfortHistoryScreen', () => {
         fireEvent.press(getByTestId('history-zone-all'));
         expect(getByTestId('history-report-a')).toBeTruthy();
         expect(queryByTestId('history-zone-summary')).toBeNull();
+    });
+
+    it('exports a report for a physiotherapist, in the period and language picked', async () => {
+        mockExport.mockReset();
+        mockExport.mockImplementationOnce(() => Promise.reject(new Error('no space'))).mockImplementation(() => Promise.resolve());
+        jest.spyOn(console, 'error').mockImplementation(() => {});
+        mockHistory.mockImplementation(() => Promise.resolve([report('a', 2, { exerciseName: 'Barbell Squat', side: 'right', intensity: 'mild', score: 2 })]));
+        const { getByTestId, getByText, queryByTestId } = await renderScreen();
+
+        fireEvent.press(getByTestId('history-export'));
+        expect(getByTestId('export-sheet')).toBeTruthy();
+        expect(getByTestId('export-period-8').props.accessibilityState).toEqual({ selected: true });
+        expect(getByTestId('export-language-en').props.accessibilityState).toEqual({ selected: true });
+
+        fireEvent.press(getByTestId('export-period-12'));
+        fireEvent.press(getByTestId('export-language-es'));
+        await act(async () => {
+            fireEvent.press(getByTestId('export-create'));
+        });
+        expect(mockExport).toHaveBeenLastCalledWith({ weeks: 12, language: 'es' });
+        // A failure says so and leaves the choices as they were.
+        expect(getByTestId('export-failed')).toBeTruthy();
+
+        await act(async () => {
+            fireEvent.press(getByTestId('export-create'));
+        });
+        expect(mockExport).toHaveBeenCalledTimes(2);
+        expect(queryByTestId('export-failed')).toBeNull();
     });
 });

@@ -1,8 +1,10 @@
+import { Ionicons } from '@expo/vector-icons';
 import { Stack } from 'expo-router';
 import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { BodyMap, BodyView } from '../../src/components/BodyMap';
 import { Card } from '../../src/components/common/Card';
+import { ExportReportSheet } from '../../src/components/ExportReportSheet';
 import { PhysioCard } from '../../src/components/PhysioCard';
 import { exercises as allExercises } from '../../src/data/exercises';
 import { dateLocale, Language } from '../../src/i18n';
@@ -11,7 +13,7 @@ import { describeRegion, describeZone } from '../../src/i18n/discomfort';
 import { useT } from '../../src/i18n/useT';
 import { workoutRepository } from '../../src/repositories/workoutRepository';
 import { borderRadius, colors, spacing, typography } from '../../src/theme/theme';
-import { BodyRegion, BodySide, DiscomfortIntensity, SavedDiscomfortReport, zoneKey } from '../../src/training/discomfort';
+import { BodyRegion, BodySide, DiscomfortIntensity, formatScore, SavedDiscomfortReport, zoneKey } from '../../src/training/discomfort';
 import { filterByZone, groupBySession, summarizeZones } from '../../src/training/discomfortHistory';
 import {
     DISCOMFORT_LOOKBACK_DAYS,
@@ -74,6 +76,7 @@ export default function DiscomfortHistoryScreen() {
     const { width } = useWindowDimensions();
     const [data, setData] = useState<Loaded | null>(null);
     const [selected, setSelected] = useState<string | null>(null);
+    const [exporting, setExporting] = useState(false);
 
     useEffect(() => {
         let cancelled = false;
@@ -155,7 +158,7 @@ export default function DiscomfortHistoryScreen() {
         const parts: string[] = [];
         if (report.kind === 'exercise') {
             parts.push(t('discomfort.in', { exercise: localizeExerciseName(report.exerciseName ?? '', language) }));
-            if (report.intensity) parts.push(intensityLabel(report.intensity));
+            if (report.intensity) parts.push(report.score !== undefined ? `${intensityLabel(report.intensity)} ${formatScore(report)}` : intensityLabel(report.intensity));
             if (report.easedWithWarmup !== undefined) parts.push(t(report.easedWithWarmup ? 'history.eased.yes' : 'history.eased.no'));
         } else {
             parts.push(t(report.kind === 'morning' ? 'history.kind.morning' : 'history.kind.spot'));
@@ -176,6 +179,16 @@ export default function DiscomfortHistoryScreen() {
         <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
             {header}
             <Text style={styles.intro}>{t('history.intro')}</Text>
+            <Pressable
+                onPress={() => setExporting(true)}
+                style={styles.export}
+                accessibilityRole="button"
+                testID="history-export"
+            >
+                <Ionicons name="document-text-outline" size={18} color={colors.primary} />
+                <Text style={styles.exportText}>{t('history.export')}</Text>
+            </Pressable>
+            <ExportReportSheet visible={exporting} onClose={() => setExporting(false)} />
 
             {states.length > 0 && (
                 <Card style={styles.nowCard}>
@@ -276,6 +289,19 @@ const styles = StyleSheet.create({
     content: { padding: spacing.m, paddingBottom: spacing.xl },
     intro: { ...typography.body, color: colors.textSecondary, marginBottom: spacing.m },
     empty: { padding: spacing.m },
+    export: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        alignSelf: 'flex-start',
+        gap: spacing.s,
+        paddingVertical: spacing.s,
+        paddingHorizontal: spacing.m,
+        borderRadius: borderRadius.round,
+        borderWidth: 1,
+        borderColor: colors.primary,
+        marginBottom: spacing.m,
+    },
+    exportText: { ...typography.bodyBold, color: colors.primary, fontSize: 14 },
     nowCard: { borderColor: colors.warning },
     nowTitle: { ...typography.bodyBold, color: colors.warning },
     nowLine: { ...typography.body, color: colors.text, fontSize: 15, marginTop: spacing.s },

@@ -51,6 +51,29 @@ export const REGION_SPOTS: Record<BodyRegion, readonly string[]> = {
 export const DISCOMFORT_INTENSITIES = ['mild', 'moderate', 'severe'] as const;
 export type DiscomfortIntensity = (typeof DISCOMFORT_INTENSITIES)[number];
 
+/** The scores of each intensity, out of 10. */
+export const INTENSITY_SCORES: Record<DiscomfortIntensity, { min: number; max: number }> = {
+    mild: { min: 1, max: 3 },
+    moderate: { min: 4, max: 5 },
+    severe: { min: 6, max: 10 },
+};
+
+/** The scores offered when reporting: 0 would be no discomfort, so they start at 1. */
+export const DISCOMFORT_SCORES = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] as const;
+
+/** The intensity a score out of 10 falls in; the rules read the intensity. */
+export function intensityFromScore(score: number): DiscomfortIntensity {
+    return score >= INTENSITY_SCORES.severe.min ? 'severe' : score >= INTENSITY_SCORES.moderate.min ? 'moderate' : 'mild';
+}
+
+/** "6/10", or the range of the intensity for reports made before scores ("4–5/10"); null when neither. */
+export function formatScore(report: { score?: number; intensity?: DiscomfortIntensity }): string | null {
+    if (report.score !== undefined) return `${report.score}/10`;
+    if (!report.intensity) return null;
+    const { min, max } = INTENSITY_SCORES[report.intensity];
+    return `${min}–${max}/10`;
+}
+
 /**
  * What a report answers: discomfort during an exercise, stiffness or pain that
  * morning, or pain in one exact spot (not like muscle soreness).
@@ -78,6 +101,11 @@ export interface DiscomfortReport extends DiscomfortZone {
     /** The exercise it was felt in, for `exercise` reports. */
     exerciseName?: string;
     intensity?: DiscomfortIntensity;
+    /**
+     * How much, from 1 to 10, for `exercise` reports; `intensity` is its band.
+     * Reports made before scores existed only have the intensity.
+     */
+    score?: number;
     /** Whether it eased as the athlete warmed up; unanswered when undefined. */
     easedWithWarmup?: boolean;
     /** For `morning` reports. */

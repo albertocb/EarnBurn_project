@@ -93,6 +93,7 @@ npm run test:ui     # component tests (Jest, files in __tests__/)
 -   `drizzle/`: SQL migrations, applied on startup. Add new ones to `meta/_journal.json` and `migrations.js`.
 -   `docs/planning-consistency.md`: Rules the plan generator follows.
 -   `docs/tendon-load.md`: Evidence-based rules for tendon and joint load (return after a break, new exercises, discomfort, holds), with sources; `docs/tendon-load-roadmap.md` is the plan in Spanish.
+-   `docs/discomfort-report.md`: The PDF of the discomfort history for a physiotherapist, and the 1–10 discomfort score.
 -   `docs/myo-reps.md`: MyoReps sets (activation, mini-sets to a total), their progression and how they are stored.
 -   `docs/RELEASING.md`: Building a signed APK and publishing it on GitHub Releases (`npm run release`).
 -   `docs/ISSUES.md`: How notes about the app are filed as GitHub issues (in Spanish, for the owner).

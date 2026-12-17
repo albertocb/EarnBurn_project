@@ -12,6 +12,7 @@ import m0007 from './0007_skipped_exercises.sql';
 import m0008 from './0008_discomfort_reports.sql';
 import m0009 from './0009_hold_seconds.sql';
 import m0010 from './0010_set_kind.sql';
+import m0011 from './0011_discomfort_score.sql';
 import journal from './meta/_journal.json';
 
 export default {
@@ -27,6 +28,7 @@ export default {
     m0007,
     m0008,
     m0009,
-    m0010
+    m0010,
+    m0011
   }
 }

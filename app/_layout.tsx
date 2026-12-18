@@ -1,11 +1,12 @@
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
-import { ActivityIndicator, Text, View } from 'react-native';
+import { ActivityIndicator, AppState, Text, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { useRunMigrations } from '../src/db/migrations';
 import { useProgramStore } from '../src/store/programStore';
 import { useTimerStore } from '../src/store/timerStore';
+import { useUpdateStore } from '../src/store/updateStore';
 import { useUserStore } from '../src/store/userStore';
 import { useWorkoutDraftStore } from '../src/store/workoutDraftStore';
 import { colors } from '../src/theme/theme';
@@ -26,6 +27,16 @@ export default function RootLayout() {
             }
         }
     }, [success]);
+
+    // Look for a newer release when the app opens or comes back to the
+    // foreground; the store keeps it to once a day.
+    useEffect(() => {
+        useUpdateStore.getState().checkIfDue();
+        const subscription = AppState.addEventListener('change', (state) => {
+            if (state === 'active') useUpdateStore.getState().checkIfDue();
+        });
+        return () => subscription.remove();
+    }, []);
 
     if (error) {
         return (

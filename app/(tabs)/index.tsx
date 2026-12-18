@@ -7,6 +7,7 @@ import { VolumeWidget } from '../../src/components/analytics/VolumeWidget';
 import { AppScreen } from '../../src/components/AppScreen';
 import { Button } from '../../src/components/common/Button';
 import { Card } from '../../src/components/common/Card';
+import { UpdateBanner } from '../../src/components/UpdateNotice';
 import { WorkoutDayStatusData, workoutDayStatusRepository } from '../../src/repositories/workoutDayStatusRepository';
 import { workoutRepository } from '../../src/repositories/workoutRepository';
 import { AnalyticsService, OneRepMax, VolumeStat } from '../../src/services/analyticsService';
@@ -177,6 +178,7 @@ export default function PlanScreen() {
         return (
             <AppScreen contentContainerStyle={styles.scroll}>
                 {header}
+                <UpdateBanner />
                 {resumeBanner}
 
                 {/* Analytics Dashboard (Even without active plan) */}
@@ -195,6 +197,7 @@ export default function PlanScreen() {
     return (
         <AppScreen contentContainerStyle={styles.scroll}>
             {header}
+            <UpdateBanner />
             {resumeBanner}
 
             {/* Analytics Dashboard */}

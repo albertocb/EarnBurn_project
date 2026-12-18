@@ -6,6 +6,7 @@ import { AppScreen } from '../../src/components/AppScreen';
 import { Card } from '../../src/components/common/Card';
 import { HoldButton } from '../../src/components/common/HoldButton';
 import { Input } from '../../src/components/common/Input';
+import { UpdateSettings } from '../../src/components/UpdateNotice';
 import { resetDatabase } from '../../src/db/reset';
 import { LANGUAGES } from '../../src/i18n';
 import { useT } from '../../src/i18n/useT';
@@ -300,6 +301,8 @@ export default function ProfileScreen() {
                     })}
                 </Text>
             </Card>
+
+            <UpdateSettings />
 
             {/* Held, then confirmed: a stray tap while scrolling cannot reach the dialog. */}
             <HoldButton

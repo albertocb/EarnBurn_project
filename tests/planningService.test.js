@@ -21,7 +21,6 @@ const baseMesocycle = {
   progressionModel: 'Linear',
   splitStrategy: 'PPL',
   sessionsPerWeek: 5,
-  volumePreset: 'Hypertrophy',
   volumeRamp: true,
   targetRir: 2,
 };
@@ -254,14 +253,14 @@ test('volume ramp adds sets through the block; without it every work week matche
 });
 
 test('sets per exercise stay within sane bounds for every configuration', () => {
-  for (const volumePreset of ['Hypertrophy', 'Strength']) {
+  for (const focus of ['Hypertrophy', 'HighRep', 'Strength']) {
     for (const splitStrategy of SPLITS) {
       for (const sessionsPerWeek of SESSION_COUNTS) {
-        const meso = { ...baseMesocycle, weeks: 8, volumePreset, splitStrategy, sessionsPerWeek, exercises: [] };
+        const meso = { ...baseMesocycle, weeks: 8, focus, splitStrategy, sessionsPerWeek, exercises: [] };
         for (const week of PlanningService.buildPersistedPlan(meso, exercises)) {
           for (const session of week.sessions) {
             for (const exercise of session.exercises) {
-              const where = `${volumePreset} ${splitStrategy} x${sessionsPerWeek} ${session.name} ${exercise.name}`;
+              const where = `${focus} ${splitStrategy} x${sessionsPerWeek} ${session.name} ${exercise.name}`;
               assert.ok(exercise.numSets >= 1 && exercise.numSets <= 6, `${where}: ${exercise.numSets} sets`);
               if (!week.isDeload) assert.ok(exercise.numSets >= 2, `${where}: ${exercise.numSets} sets`);
             }
@@ -273,7 +272,7 @@ test('sets per exercise stay within sane bounds for every configuration', () => 
 });
 
 test('strength blocks use low reps on main lifts only', () => {
-  const meso = { ...baseMesocycle, volumePreset: 'Strength', splitStrategy: 'Upper/Lower', sessionsPerWeek: 4, exercises: [] };
+  const meso = { ...baseMesocycle, focus: 'Strength', splitStrategy: 'Upper/Lower', sessionsPerWeek: 4, exercises: [] };
   const [upper] = PlanningService.buildPersistedPlan(meso, exercises)[0].sessions;
 
   assert.equal(upper.exercises[0].targetReps, '4-6');
@@ -349,7 +348,7 @@ test('tendon holds go on the leg days, after the main lifts and before the acces
     // The protocols: 4 × 20 s and 5 sets of 4 × 3 s. The reps are an accessory's, for a swap.
     assert.equal(knee.numSets, 4);
     assert.equal(calf.numSets, 5);
-    assert.equal(knee.targetReps, '10-15');
+    assert.equal(knee.targetReps, '10-20');
   }
 
   // The ramp adds no sets to a hold; the deload halves them.
@@ -406,4 +405,76 @@ test('a selection of holds alone still plans every exercise counted in reps', ()
   assert.ok(push.exercises.length > 2 && pull.exercises.length > 2, 'accessories as if nothing was chosen');
   assert.equal(ids(legs)[2], KNEE_HOLD);
   assert.ok(ids(push).every((id) => !HOLD_IDS.has(id)));
+});
+
+test('hypertrophy blocks keep main lifts at 8-12 and take isolation work to 10-20', () => {
+  const meso = { ...baseMesocycle, splitStrategy: 'Upper/Lower', sessionsPerWeek: 4, exercises: [] };
+  const [upper] = PlanningService.buildPersistedPlan(meso, exercises)[0].sessions;
+
+  assert.equal(upper.exercises[0].targetReps, '8-12');
+  const last = upper.exercises[upper.exercises.length - 1];
+  assert.equal(byId.get(last.exerciseId).pattern, 'Isolation');
+  assert.equal(last.targetReps, '10-20');
+});
+
+test('a block without a focus plans as hypertrophy', () => {
+  const { focus, ...noFocus } = baseMesocycle;
+  assert.equal(focus, 'Hypertrophy');
+  assert.deepEqual(
+    PlanningService.buildPersistedPlan(noFocus, exercises),
+    PlanningService.buildPersistedPlan(baseMesocycle, exercises)
+  );
+});
+
+test('older peaking blocks plan like strength', () => {
+  const plan = (focus) => PlanningService.buildPersistedPlan({ ...baseMesocycle, focus, exercises: [] }, exercises);
+  assert.deepEqual(plan('Peaking'), plan('Strength'));
+});
+
+const idOf = (name) => exercises.find((exercise) => exercise.name === name).id;
+
+test('high-rep blocks go to 15-30 reps, within what each kind of lift allows', () => {
+  for (const splitStrategy of SPLITS) {
+    for (const sessionsPerWeek of SESSION_COUNTS) {
+      const recommended = getRecommendedExerciseIds({ splitStrategy, focus: 'HighRep', sessionsPerWeek });
+      for (const ids of [recommended, []]) {
+        const meso = { ...baseMesocycle, focus: 'HighRep', splitStrategy, sessionsPerWeek, exercises: ids };
+        for (const week of PlanningService.buildPersistedPlan(meso, exercises)) {
+          for (const session of week.sessions) {
+            for (const planned of session.exercises) {
+              const exercise = byId.get(planned.exerciseId);
+              if (exercise.hold) continue;
+              const where = `${splitStrategy} x${sessionsPerWeek} ${session.name} ${exercise.name}`;
+              const axial = ['Squat', 'Hinge'].includes(exercise.pattern)
+                && ['Barbell', 'Dumbbell', 'Bodyweight'].includes(exercise.equipment)
+                && !/split squat|lunge|hip thrust/i.test(exercise.name);
+              assert.ok(['8-12', '15-20', '20-30'].includes(planned.targetReps), `${where}: ${planned.targetReps}`);
+              if (axial) assert.equal(planned.targetReps, '8-12', where);
+              else assert.notEqual(planned.targetReps, '8-12', where);
+              // Long sets are taken closer to failure: RIR 2 at most outside the deload.
+              if (planned.targetReps === '20-30' && !week.isDeload) {
+                assert.ok(planned.targetRpe >= 8, `${where}: RPE ${planned.targetRpe}`);
+                assert.match(planned.prescription, /@ [0-2] RIR$/, where);
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+});
+
+test('high-rep blocks pick a machine squat over a barbell squat, and keep the barbell at 8-12 when it is all there is', () => {
+  const legs = (ids) => PlanningService.buildPersistedPlan(
+    { ...baseMesocycle, focus: 'HighRep', exercises: ids },
+    exercises
+  )[0].sessions[2].exercises;
+
+  const both = legs([idOf('Barbell Squat'), idOf('Leg Press')]);
+  assert.equal(both[0].exerciseId, idOf('Leg Press'));
+  assert.equal(both[0].targetReps, '20-30');
+
+  const barbellOnly = legs([idOf('Barbell Squat')]);
+  assert.equal(barbellOnly[0].exerciseId, idOf('Barbell Squat'));
+  assert.equal(barbellOnly[0].targetReps, '8-12');
 });

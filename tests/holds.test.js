@@ -173,7 +173,7 @@ test('holds never take a slot of reps, can be swapped in, and have no rep ranges
   const repsOnly = (plan) => plan.map((week) => week.sessions.map((session) =>
     session.exercises.filter((planned) => !byName(planned.name).hold).map((planned) => planned.exerciseId)));
   for (const splitStrategy of ['Full Body', 'Upper/Lower', 'PPL']) {
-    const meso = { weeks: 4, splitStrategy, sessionsPerWeek: 4, volumePreset: 'Hypertrophy', volumeRamp: false };
+    const meso = { weeks: 4, splitStrategy, sessionsPerWeek: 4, volumeRamp: false };
     // Choosing the holds adds them; the exercises counted in reps stay the same.
     assert.deepEqual(
       repsOnly(PlanningService.buildPersistedPlan({ ...meso, exercises: ids }, exercises)),

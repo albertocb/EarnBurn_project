@@ -13,11 +13,15 @@ export interface MetricEntry {
     bodyFat: number;
 }
 
-export type Focus = 'Hypertrophy' | 'Strength' | 'Peaking';
+/**
+ * What the block trains for; it sets the reps and sets of the plan. HighRep is
+ * hypertrophy at 15-30 reps, easier on tendons and joints. Peaking is no longer
+ * offered: older blocks may still carry it, and plan like Strength.
+ */
+export type Focus = 'Hypertrophy' | 'HighRep' | 'Strength' | 'Peaking';
 
 export type SplitStrategy = 'Full Body' | 'Upper/Lower' | 'PPL';
 export type ProgressionModel = 'Linear' | 'Double Progression' | 'RPE Stop';
-export type VolumePreset = 'Hypertrophy' | 'Strength';
 
 export interface Mesocycle {
     id: string;
@@ -29,7 +33,6 @@ export interface Mesocycle {
     splitId?: string;
     splitStrategy: SplitStrategy;
     sessionsPerWeek: number;
-    volumePreset: VolumePreset;
     /** Add sets through the block instead of repeating week 1. */
     volumeRamp: boolean;
     /** Reps in reserve in the last work week; earlier weeks start easier. */

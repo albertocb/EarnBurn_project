@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { exercises } from '../data/exercises';
 import { programRepository } from '../repositories/programRepository';
 import { ExerciseRef, PlanningService } from '../services/planningService';
+import { ChainId, chainedBlocks } from '../training/season';
 import { createId } from '../utils/id';
 import { Macrocycle, Mesocycle } from './types';
 
@@ -24,7 +25,8 @@ interface ProgramState {
     init: () => Promise<void>;
     /** These reject when the write fails; the store is already back in sync by then. */
     createMacrocycle: (name: string) => Promise<void>;
-    addMesocycle: (macrocycleId: string, meso: Mesocycle) => Promise<void>;
+    /** Adds the block, then the blocks of the chain after it, each with its plan. */
+    addMesocycle: (macrocycleId: string, meso: Mesocycle, chain?: ChainId) => Promise<void>;
     deleteMesocycle: (id: string) => Promise<void>;
     deleteMacrocycle: (id: string) => Promise<void>;
     reset: () => void;
@@ -77,9 +79,12 @@ export const useProgramStore = create<ProgramState>((set, get) => {
             set({ activeMacrocycleId: macro.id });
         },
 
-        addMesocycle: async (macrocycleId, meso) => {
-            const plan = PlanningService.buildPersistedPlan(meso, exerciseCatalog);
-            await write('add mesocycle', () => programRepository.addMesocycle(macrocycleId, meso, plan));
+        addMesocycle: async (macrocycleId, meso, chain = 'none') => {
+            const blocks = chainedBlocks(meso, chain, () => createId('meso')).map((block) => ({
+                meso: block,
+                plan: PlanningService.buildPersistedPlan(block, exerciseCatalog),
+            }));
+            await write('add mesocycle', () => programRepository.addMesocycles(macrocycleId, blocks));
         },
 
         deleteMesocycle: async (id) => {

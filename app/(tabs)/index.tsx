@@ -20,6 +20,7 @@ import { useWorkoutDraftStore } from '../../src/store/workoutDraftStore';
 import { localizeDayName, localizeFocus, localizeProgression, localizeSplit } from '../../src/i18n/content';
 import { MessageKey } from '../../src/i18n';
 import { useT } from '../../src/i18n/useT';
+import { completedDays, isBlockWaiting, seasonProgress } from '../../src/training/season';
 import { borderRadius, colors, spacing, typography } from '../../src/theme/theme';
 
 function greetingFor(hour: number): MessageKey {
@@ -27,13 +28,6 @@ function greetingFor(hour: number): MessageKey {
     if (hour < 12) return 'plan.greeting.morning';
     if (hour < 20) return 'plan.greeting.afternoon';
     return 'plan.greeting.evening';
-}
-
-/** Days of one week of a mesocycle that are fully done. `weekNumber` is 1-based. */
-function countCompletedDays(statuses: WorkoutDayStatusData[], mesocycleId: string, weekNumber: number): number {
-    return statuses.filter(
-        (s) => s.mesocycleId === mesocycleId && s.week === String(weekNumber) && s.status === 'completed'
-    ).length;
 }
 
 export default function PlanScreen() {
@@ -219,9 +213,12 @@ export default function PlanScreen() {
                 <Text style={styles.subtitle}>{t('plan.noBlocks')}</Text>
             )}
 
+            {activeMacro.mesocycles.length > 1 && <SeasonCard macro={activeMacro} statuses={allStatuses} />}
+
             {activeMacro.mesocycles.map((meso, index) => {
                 const sessionsPerWeek = PlanningService.getSplitTemplate(meso).daysPerWeek;
                 const blockLabel = t('plan.block', { n: index + 1 });
+                const waiting = isBlockWaiting(activeMacro.mesocycles, index, allStatuses);
 
                 return (
                     <Card key={meso.id} style={styles.mesoCard}>
@@ -238,6 +235,9 @@ export default function PlanScreen() {
                                 </TouchableOpacity>
                             </View>
                         </View>
+                        {waiting && (
+                            <Text style={styles.mesoWaiting}>{t('plan.blockWaiting', { previous: index })}</Text>
+                        )}
                         <View style={styles.mesoDetails}>
                             <Text style={styles.mesoDetailText}>
                                 {[
@@ -253,14 +253,36 @@ export default function PlanScreen() {
                                 const weekNumber = wIndex + 1;
                                 const scheme = PlanningService.getWeekScheme(meso, wIndex);
                                 const isDeload = scheme.isDeload;
-                                const doneDays = countCompletedDays(allStatuses, meso.id, weekNumber);
+                                const doneDays = completedDays(allStatuses, meso.id, weekNumber);
                                 const isWeekDone = doneDays >= sessionsPerWeek;
 
-                                // Week 1 is always open. Week N opens once every day of week N-1 is done.
+                                // Week 1 opens with the block; it waits while the block before is unfinished.
+                                // Week N opens once every day of week N-1 is done.
                                 const isWeekLocked = wIndex > 0
-                                    && countCompletedDays(allStatuses, meso.id, wIndex) < sessionsPerWeek;
+                                    ? completedDays(allStatuses, meso.id, wIndex) < sessionsPerWeek
+                                    : waiting;
+
+                                const openWeek = () => router.push({
+                                    pathname: '/microcycle/[week]',
+                                    params: {
+                                        week: String(weekNumber),
+                                        type: isDeload ? 'deload' : 'standard',
+                                        mesocycleId: meso.id
+                                    }
+                                });
 
                                 const handleWeekPress = () => {
+                                    if (wIndex === 0 && waiting) {
+                                        Alert.alert(
+                                            t('plan.blockWaiting.title', { n: index + 1 }),
+                                            t('plan.blockWaiting.message', { previous: index }),
+                                            [
+                                                { text: t('common.cancel'), style: 'cancel' },
+                                                { text: t('plan.blockWaiting.open'), onPress: openWeek },
+                                            ]
+                                        );
+                                        return;
+                                    }
                                     if (isWeekLocked) {
                                         Alert.alert(
                                             t('plan.weekLocked.title'),
@@ -268,14 +290,7 @@ export default function PlanScreen() {
                                         );
                                         return;
                                     }
-                                    router.push({
-                                        pathname: '/microcycle/[week]',
-                                        params: {
-                                            week: String(weekNumber),
-                                            type: isDeload ? 'deload' : 'standard',
-                                            mesocycleId: meso.id
-                                        }
-                                    });
+                                    openWeek();
                                 };
 
                                 return (
@@ -339,6 +354,50 @@ export default function PlanScreen() {
     );
 }
 
+/** Where the season stands: one segment per block, as long as its weeks. */
+function SeasonCard({ macro, statuses }: { macro: Macrocycle; statuses: WorkoutDayStatusData[] }) {
+    const { t, language } = useT();
+    const season = seasonProgress(macro, statuses);
+    const current = season.phases[season.currentIndex];
+
+    return (
+        <Card style={styles.seasonCard}>
+            <Text style={styles.seasonTitle}>
+                {t('plan.season.title', { week: season.currentWeek, total: season.totalWeeks })}
+            </Text>
+            <View
+                style={styles.seasonBar}
+                accessible
+                accessibilityLabel={t('plan.season.a11y', { week: season.currentWeek, total: season.totalWeeks })}
+            >
+                {season.phases.map((phase) => (
+                    <View
+                        key={phase.mesocycleId}
+                        testID={`season-phase-${phase.state}`}
+                        style={[styles.seasonSegment, { flex: phase.weeks }]}
+                    >
+                        <View
+                            style={[
+                                styles.seasonFill,
+                                phase.state === 'upcoming' && styles.seasonFillUpcoming,
+                                { width: `${Math.round((phase.doneWeeks / phase.weeks) * 100)}%` },
+                            ]}
+                        />
+                    </View>
+                ))}
+            </View>
+            <Text style={styles.seasonNow}>
+                {current
+                    ? t('plan.season.now', {
+                        block: t('plan.block', { n: season.currentIndex + 1 }),
+                        focus: localizeFocus(current.focus, language),
+                    })
+                    : t('plan.season.done')}
+            </Text>
+        </Card>
+    );
+}
+
 const styles = StyleSheet.create({
     emptyState: { alignItems: 'center', padding: spacing.l, marginTop: spacing.xl },
     header: {
@@ -386,6 +445,18 @@ const styles = StyleSheet.create({
     mesoFocus: { ...typography.bodyBold, color: colors.secondary },
     mesoDetails: { flexDirection: 'row', gap: spacing.s, marginBottom: spacing.m },
     mesoDetailText: { ...typography.caption, color: colors.textSecondary },
+    mesoWaiting: { ...typography.caption, color: colors.textDim, marginBottom: spacing.s },
+    seasonCard: { padding: spacing.l, gap: spacing.s },
+    seasonTitle: { ...typography.bodyBold, color: colors.text },
+    seasonBar: { flexDirection: 'row', gap: 4, height: 10 },
+    seasonSegment: {
+        backgroundColor: colors.surfaceHighlight,
+        borderRadius: borderRadius.s,
+        overflow: 'hidden',
+    },
+    seasonFill: { height: '100%', backgroundColor: colors.primary },
+    seasonFillUpcoming: { backgroundColor: colors.textDim },
+    seasonNow: { ...typography.caption, color: colors.textSecondary },
     addButton: { marginTop: spacing.m },
     weeksContainer: { marginTop: spacing.m, gap: spacing.s },
     weekRow: {

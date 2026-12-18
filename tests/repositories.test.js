@@ -490,3 +490,29 @@ test('a hold is saved with the seconds of each contraction and read back with th
     [3, 3, null]
   );
 });
+
+test('addMesocycles writes chained blocks in order after the ones already there, each with its plan', async () => {
+  await seedMesocycle('a');
+  const blocks = [mesocycle('b'), mesocycle('c', { focus: 'HighRep', weeks: 3 })]
+    .map((meso) => ({ meso, plan: PlanningService.buildPersistedPlan(meso, exercises) }));
+  await programRepository.addMesocycles('macro', blocks);
+
+  const [macro] = await programRepository.getAllMacrocycles();
+  assert.deepEqual(macro.mesocycles.map((m) => m.id), ['a', 'b', 'c']);
+  assert.equal(macro.mesocycles[2].focus, 'HighRep');
+  assert.ok(await programRepository.getMicrocyclePlan('c', 3));
+  assert.equal(await programRepository.getMicrocyclePlan('c', 4), null);
+});
+
+test('addMesocycles writes no block when one of them cannot be stored', async () => {
+  const good = mesocycle('b');
+  const bad = mesocycle('c');
+  const badPlan = PlanningService.buildPersistedPlan(bad, exercises);
+  badPlan[1].sessions[1].dayOfWeek = badPlan[1].sessions[0].dayOfWeek;
+
+  await assert.rejects(programRepository.addMesocycles('macro', [
+    { meso: good, plan: PlanningService.buildPersistedPlan(good, exercises) },
+    { meso: bad, plan: badPlan },
+  ]));
+  for (const table of PLAN_TABLES) assert.equal(count(table), 0, `${table} kept rows from a failed insert`);
+});

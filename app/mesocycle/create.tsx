@@ -12,7 +12,9 @@ import { Focus, Mesocycle, ProgressionModel, SplitStrategy } from '../../src/sto
 import { createId } from '../../src/utils/id';
 import { getHoldDays, getSplitTemplate, PlanningService } from '../../src/services/planningService';
 import { exercises } from '../../src/data/exercises';
+import { localizeFocus } from '../../src/i18n/content';
 import { useT } from '../../src/i18n/useT';
+import { blockName, CHAIN_IDS, ChainId, chainPhases, phasesCalendarWeeks } from '../../src/training/season';
 import { borderRadius, colors, spacing, typography } from '../../src/theme/theme';
 
 /** The holds with studies behind them (knee and calf): what the switch adds. */
@@ -34,17 +36,16 @@ const FOCUS_HINTS = {
     Strength: 'meso.focus.hint.Strength',
     Peaking: 'meso.focus.hint.Strength',
 } as const;
-/** Stored names stay in English, like the rest of the plan. */
-const BLOCK_NAMES: Record<Focus, string> = {
-    Hypertrophy: 'Hypertrophy',
-    HighRep: 'High-Rep',
-    Strength: 'Strength',
-    Peaking: 'Peaking',
-};
+const CHAIN_LABELS = {
+    none: 'meso.chain.none',
+    alternate: 'meso.chain.alternate',
+    repeat: 'meso.chain.repeat',
+    strength: 'meso.chain.strength',
+} as const;
 
 export default function CreateMesocycle() {
     const router = useRouter();
-    const { t, tp } = useT();
+    const { t, tp, language } = useT();
     const { activeMacrocycleId, addMesocycle } = useProgramStore();
     const {
         selectedExerciseIds,
@@ -63,6 +64,7 @@ export default function CreateMesocycle() {
     const [progression, setProgression] = useState<ProgressionModel>('Linear');
     const [rir, setRir] = useState(2);
     const [volumeRamp, setVolumeRamp] = useState(true);
+    const [chain, setChain] = useState<ChainId>('none');
     const [saving, setSaving] = useState(false);
 
     const recommendationParams = useMemo(() => ({
@@ -102,6 +104,8 @@ export default function CreateMesocycle() {
         PlanningService.getWeekScheme({ weeks, volumeRamp, targetRir: rir }, weekIndex).rir
     ).join(' · ');
 
+    const seasonPhases = chainPhases({ focus, weeks }, chain);
+
     const withHolds = TENDON_HOLD_IDS.some((id) => selectedExerciseIds.includes(id));
     const holdDays = getHoldDays(getSplitTemplate({ splitStrategy, sessionsPerWeek })).length;
 
@@ -114,7 +118,7 @@ export default function CreateMesocycle() {
 
         const newMeso: Mesocycle = {
             id: createId('meso'),
-            name: `${BLOCK_NAMES[focus]} Block (${splitStrategy})`,
+            name: blockName(focus, splitStrategy),
             weeks,
             focus,
             splitStrategy,
@@ -127,7 +131,7 @@ export default function CreateMesocycle() {
 
         setSaving(true);
         try {
-            await addMesocycle(activeMacrocycleId, newMeso);
+            await addMesocycle(activeMacrocycleId, newMeso, chain);
         } catch {
             setSaving(false);
             Alert.alert(t('meso.saveFailed'), t('common.nothingSaved'));
@@ -207,6 +211,25 @@ export default function CreateMesocycle() {
             />
             <Text style={styles.helperText}>
                 {t('meso.deloadHelper', { weeks: PlanningService.getCalendarWeekCount(weeks) })}
+            </Text>
+
+            <SectionHeader title={t('meso.chain')} variant="pillDivider" icon="🔗" />
+            <Select
+                label=""
+                value={chain}
+                onChange={(v) => setChain(v as ChainId)}
+                options={CHAIN_IDS.map((value) => ({ label: t(CHAIN_LABELS[value]), value }))}
+            />
+            <Text style={styles.helperText} testID="meso-chain-hint">
+                {chain === 'none'
+                    ? t('meso.chain.noneHint')
+                    : t('meso.chain.hint', {
+                        phases: seasonPhases.map((phase) => t('meso.chain.phase', {
+                            focus: localizeFocus(phase.focus, language),
+                            n: phase.weeks,
+                        })).join(' → '),
+                        weeks: phasesCalendarWeeks(seasonPhases),
+                    })}
             </Text>
 
             <View style={styles.row}>

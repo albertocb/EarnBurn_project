@@ -10,6 +10,7 @@ import { resetDatabase } from '../../src/db/reset';
 import { LANGUAGES } from '../../src/i18n';
 import { useT } from '../../src/i18n/useT';
 import { AnalyticsService } from '../../src/services/analyticsService';
+import { useGymScheduleStore } from '../../src/store/gymScheduleStore';
 import { useSettingsStore } from '../../src/store/settingsStore';
 import { useProgramStore } from '../../src/store/programStore';
 import { useTimerStore } from '../../src/store/timerStore';
@@ -17,6 +18,7 @@ import { AthleteStats } from '../../src/store/types';
 import { useUserStore } from '../../src/store/userStore';
 import { useWorkoutDraftStore } from '../../src/store/workoutDraftStore';
 import { borderRadius, colors, spacing, typography } from '../../src/theme/theme';
+import { formatClock, reminderTimes } from '../../src/training/gymReminders';
 import { formatDecimal, parseDecimal, parseWholeNumber } from '../../src/utils/number';
 import {
     cmToDisplay,
@@ -125,6 +127,8 @@ export default function ProfileScreen() {
     const updateProfile = useUserStore((state) => state.updateProfile);
     const language = useSettingsStore((state) => state.language);
     const setLanguage = useSettingsStore((state) => state.setLanguage);
+    const gymSchedule = useGymScheduleStore();
+    const gymTimes = reminderTimes(gymSchedule);
     const { t } = useT();
 
     // Text is edited locally and saved when a field loses focus, so partial
@@ -255,6 +259,28 @@ export default function ProfileScreen() {
                     <View style={styles.linkText}>
                         <Text style={styles.settingText}>{t('profile.discomfort')}</Text>
                         <Text style={styles.linkHint}>{t('profile.discomfort.hint')}</Text>
+                    </View>
+                    <Ionicons name="chevron-forward" size={20} color={colors.textSecondary} />
+                </Card>
+            </Pressable>
+
+            <Pressable
+                onPress={() => router.push('/gym-schedule')}
+                accessibilityRole="button"
+                testID="profile-gym"
+            >
+                <Card style={styles.linkCard}>
+                    <Ionicons name="alarm-outline" size={22} color={colors.primary} />
+                    <View style={styles.linkText}>
+                        <Text style={styles.settingText}>{t('profile.gym')}</Text>
+                        <Text style={styles.linkHint}>
+                            {gymSchedule.enabled
+                                ? t('profile.gym.hintOn', {
+                                    prepare: formatClock(gymTimes.prepare),
+                                    leave: formatClock(gymTimes.leave),
+                                })
+                                : t('profile.gym.hint')}
+                        </Text>
                     </View>
                     <Ionicons name="chevron-forward" size={20} color={colors.textSecondary} />
                 </Card>

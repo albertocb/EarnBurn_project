@@ -13,6 +13,7 @@
   "files": [
     "src/data/exerciseIcons.ts",
     "src/data/exercises.ts",
+    "src/db/backupData.ts",
     "src/db/client.ts",
     "src/db/reset.ts",
     "src/db/schema.ts",
@@ -26,6 +27,7 @@
     "src/repositories/workoutDayStatusRepository.ts",
     "src/repositories/workoutRepository.ts",
     "src/services/analyticsService.ts",
+    "src/services/backupSchedule.ts",
     "src/services/discomfortReportHtml.ts",
     "src/services/planningService.ts",
     "src/services/updateCheck.ts",

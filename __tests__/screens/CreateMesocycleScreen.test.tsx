@@ -5,7 +5,7 @@ import { useSettingsStore } from '../../src/store/settingsStore';
 import type { Mesocycle } from '../../src/store/types';
 
 const mockBack = jest.fn();
-const mockAdd = jest.fn((_macrocycleId: string, _meso: Mesocycle) => Promise.resolve());
+const mockAdd = jest.fn((_macrocycleId: string, _meso: Mesocycle, _chain?: string) => Promise.resolve());
 jest.mock('expo-router', () => ({ Stack: { Screen: () => null }, useRouter: () => ({ back: mockBack, push: jest.fn() }) }));
 jest.mock('../../src/store/programStore', () => ({
     useProgramStore: () => ({ activeMacrocycleId: 'macro-1', addMesocycle: mockAdd }),
@@ -72,5 +72,20 @@ describe('CreateMesocycle', () => {
         expect(saved.focus).toBe('HighRep');
         expect(saved.name).toBe('High-Rep Block (Full Body)');
         expect(saved).not.toHaveProperty('volumePreset');
+    });
+
+    it('chains the next blocks after this one and says how long the season is', async () => {
+        const { getByTestId, getByText } = render(<CreateMesocycle />);
+
+        expect(getByTestId('meso-chain-hint').props.children).toBe('You can add more blocks later.');
+
+        fireEvent.press(getByText('+ High reps + Hypertrophy'));
+        // 4 work weeks by default: 5 + 5 + 6 calendar weeks.
+        expect(getByTestId('meso-chain-hint').props.children).toMatch(
+            /^Season: Hypertrophy 4 wk → High-rep hypertrophy 4 wk → Hypertrophy 5 wk\. 16 weeks with the deloads\./
+        );
+
+        await act(async () => fireEvent.press(getByText('Add to Plan')));
+        expect(mockAdd.mock.calls[0][2]).toBe('alternate');
     });
 });

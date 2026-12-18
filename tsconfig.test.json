@@ -47,6 +47,7 @@
     "src/training/repRanges.ts",
     "src/training/rest.ts",
     "src/training/sessionClock.ts",
+    "src/training/season.ts",
     "src/training/sessionSummary.ts",
     "src/training/setValidation.ts",
     "src/utils/date.ts",

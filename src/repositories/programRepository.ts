@@ -125,43 +125,50 @@ export const programRepository = {
 
     /** Writes the mesocycle and its whole plan, or nothing at all. */
     addMesocycle: async (macroId: string, meso: Mesocycle, plan: PlannedMicrocycleDraft[]) => {
+        await programRepository.addMesocycles(macroId, [{ meso, plan }]);
+    },
+
+    /** Writes blocks that follow one another, in order, each with its plan; all of them or nothing. */
+    addMesocycles: async (macroId: string, blocks: { meso: Mesocycle; plan: PlannedMicrocycleDraft[] }[]) => {
         const microRows: (typeof microcycles.$inferInsert)[] = [];
         const sessionRows: (typeof plannedSessions.$inferInsert)[] = [];
         const exerciseRows: (typeof plannedExercises.$inferInsert)[] = [];
         const schemeRows: (typeof plannedSetSchemes.$inferInsert)[] = [];
 
-        for (const micro of plan) {
-            const microId = `${meso.id}-week-${micro.order}`;
-            microRows.push({ id: microId, mesocycleId: meso.id, order: micro.order, isDeload: micro.isDeload });
+        for (const { meso, plan } of blocks) {
+            for (const micro of plan) {
+                const microId = `${meso.id}-week-${micro.order}`;
+                microRows.push({ id: microId, mesocycleId: meso.id, order: micro.order, isDeload: micro.isDeload });
 
-            for (const session of micro.sessions) {
-                const sessionId = `${microId}-d${session.dayOfWeek}`;
-                sessionRows.push({
-                    id: sessionId,
-                    microcycleId: microId,
-                    dayOfWeek: session.dayOfWeek,
-                    name: session.name,
-                    focus: session.focus,
-                });
+                for (const session of micro.sessions) {
+                    const sessionId = `${microId}-d${session.dayOfWeek}`;
+                    sessionRows.push({
+                        id: sessionId,
+                        microcycleId: microId,
+                        dayOfWeek: session.dayOfWeek,
+                        name: session.name,
+                        focus: session.focus,
+                    });
 
-                for (const exercise of session.exercises) {
-                    const plannedExerciseId = `${sessionId}-e${exercise.order}`;
-                    exerciseRows.push({
-                        id: plannedExerciseId,
-                        sessionId,
-                        order: exercise.order,
-                        exerciseId: exercise.exerciseId,
-                        originalExerciseId: exercise.originalExerciseId,
-                        name: exercise.name,
-                        targetRpe: exercise.targetRpe,
-                        prescription: exercise.prescription,
-                    });
-                    schemeRows.push({
-                        id: `${plannedExerciseId}-scheme`,
-                        exerciseId: plannedExerciseId,
-                        numSets: exercise.numSets,
-                        targetReps: exercise.targetReps,
-                    });
+                    for (const exercise of session.exercises) {
+                        const plannedExerciseId = `${sessionId}-e${exercise.order}`;
+                        exerciseRows.push({
+                            id: plannedExerciseId,
+                            sessionId,
+                            order: exercise.order,
+                            exerciseId: exercise.exerciseId,
+                            originalExerciseId: exercise.originalExerciseId,
+                            name: exercise.name,
+                            targetRpe: exercise.targetRpe,
+                            prescription: exercise.prescription,
+                        });
+                        schemeRows.push({
+                            id: `${plannedExerciseId}-scheme`,
+                            exerciseId: plannedExerciseId,
+                            numSets: exercise.numSets,
+                            targetReps: exercise.targetReps,
+                        });
+                    }
                 }
             }
         }
@@ -174,10 +181,11 @@ export const programRepository = {
                 .where(eq(mesocycles.macrocycleId, macroId))
                 .get();
 
-            tx.insert(mesocycles).values({
+            const first = (last?.value ?? -1) + 1;
+            blocks.forEach(({ meso }, index) => tx.insert(mesocycles).values({
                 id: meso.id,
                 macrocycleId: macroId,
-                order: (last?.value ?? -1) + 1,
+                order: first + index,
                 name: meso.name,
                 focus: meso.focus,
                 weeks: meso.weeks,
@@ -189,7 +197,7 @@ export const programRepository = {
                 volumePreset: volumePresetFor(meso.focus),
                 targetRir: meso.targetRir,
                 exerciseIds: JSON.stringify(meso.exercises ?? []),
-            }).run();
+            }).run());
 
             for (const rows of chunked(microRows)) tx.insert(microcycles).values(rows).run();
             for (const rows of chunked(sessionRows)) tx.insert(plannedSessions).values(rows).run();

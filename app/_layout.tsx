@@ -4,6 +4,7 @@ import { useEffect } from 'react';
 import { ActivityIndicator, AppState, Text, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { useRunMigrations } from '../src/db/migrations';
+import { useGymReminderSync } from '../src/hooks/useGymReminderSync';
 import { useProgramStore } from '../src/store/programStore';
 import { useTimerStore } from '../src/store/timerStore';
 import { useUpdateStore } from '../src/store/updateStore';
@@ -13,6 +14,7 @@ import { colors } from '../src/theme/theme';
 
 export default function RootLayout() {
     const { success, error } = useRunMigrations();
+    useGymReminderSync(success);
 
     useEffect(() => {
         if (success) {
@@ -78,6 +80,7 @@ export default function RootLayout() {
                 >
                     <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
                     <Stack.Screen name="workout/discomfort" options={{ title: '' }} />
+                    <Stack.Screen name="gym-schedule" options={{ title: '' }} />
                     <Stack.Screen
                         name="workout/warmup"
                         options={{

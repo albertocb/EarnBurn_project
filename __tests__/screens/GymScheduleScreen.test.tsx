@@ -1,0 +1,61 @@
+import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
+import React from 'react';
+import { useGymScheduleStore } from '../../src/store/gymScheduleStore';
+import { useSettingsStore } from '../../src/store/settingsStore';
+import { DEFAULT_GYM_SCHEDULE } from '../../src/training/gymReminders';
+
+jest.mock('expo-router', () => ({ Stack: { Screen: () => null } }));
+jest.mock('@expo/vector-icons', () => ({ Ionicons: () => null }));
+jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }) }));
+jest.mock('expo-linear-gradient', () => ({ LinearGradient: ({ children }: { children?: React.ReactNode }) => children ?? null }));
+jest.mock('expo-haptics', () => ({ impactAsync: jest.fn(), notificationAsync: jest.fn(), ImpactFeedbackStyle: {}, NotificationFeedbackType: {} }));
+
+const mockRequestPermission = jest.fn();
+jest.mock('../../src/services/gymReminderService', () => ({
+    requestGymReminderPermission: () => mockRequestPermission(),
+    openExactAlarmSettings: jest.fn(),
+}));
+
+import GymScheduleScreen from '../../app/gym-schedule';
+
+describe('GymScheduleScreen', () => {
+    beforeEach(() => {
+        useSettingsStore.setState({ language: 'es' });
+        useGymScheduleStore.setState({ ...DEFAULT_GYM_SCHEDULE });
+        mockRequestPermission.mockReset();
+    });
+
+    it('shows when to get ready and leave, and follows the trip and the start time', () => {
+        const screen = render(<GymScheduleScreen />);
+        expect(screen.getByTestId('gym-preview')).toHaveTextContent('Prepárate a las 11:50 · Sal a las 12:10');
+
+        fireEvent.press(screen.getByTestId('gym-travel-increase'));
+        expect(screen.getByTestId('gym-travel-value')).toHaveTextContent('25 min');
+        fireEvent.press(screen.getByTestId('gym-start-decrease'));
+        expect(screen.getByTestId('gym-start-value')).toHaveTextContent('12:15');
+        expect(screen.getByTestId('gym-preview')).toHaveTextContent('Prepárate a las 11:30 · Sal a las 11:50');
+    });
+
+    it('toggles gym days', () => {
+        const screen = render(<GymScheduleScreen />);
+        fireEvent.press(screen.getByTestId('gym-day-2'));
+        expect(useGymScheduleStore.getState().weekdays).toEqual([1, 2, 3, 5]);
+        fireEvent.press(screen.getByTestId('gym-day-1'));
+        expect(useGymScheduleStore.getState().weekdays).toEqual([2, 3, 5]);
+    });
+
+    it('turns the reminders on only once notifications are allowed', async () => {
+        mockRequestPermission.mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+        const screen = render(<GymScheduleScreen />);
+
+        await act(async () => {
+            fireEvent(screen.getByTestId('gym-enabled'), 'valueChange', true);
+        });
+        expect(useGymScheduleStore.getState().enabled).toBe(false);
+
+        await act(async () => {
+            fireEvent(screen.getByTestId('gym-enabled'), 'valueChange', true);
+        });
+        await waitFor(() => expect(useGymScheduleStore.getState().enabled).toBe(true));
+    });
+});

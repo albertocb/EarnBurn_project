@@ -2,7 +2,7 @@
   "expo": {
     "name": "EarnBurn",
     "slug": "EarnBurn_project",
-    "version": "1.0.10",
+    "version": "1.0.11",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "earnburnproject",
@@ -13,7 +13,7 @@
     },
     "android": {
       "package": "com.albertocb.earnburn",
-      "versionCode": 11,
+      "versionCode": 12,
       "adaptiveIcon": {
         "backgroundColor": "#000000",
         "foregroundImage": "./assets/images/android-icon-foreground.png",

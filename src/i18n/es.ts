@@ -387,10 +387,10 @@ export const es: Messages = {
     'meso.split.helper': 'Más frecuencia (cuerpo completo) permite más series de calidad por grupo muscular a lo largo de la semana.',
     'meso.sessions': 'Sesiones por semana',
     'meso.sessionsUnit': ' sesiones',
-    'meso.volume': 'Volumen semanal',
-    'meso.volume.hypertrophy': 'Hipertrofia (moderado)',
-    'meso.volume.strength': 'Orientado a fuerza',
-    'meso.focus': 'Objetivo',
+    'meso.focus': 'Enfoque',
+    'meso.focus.hint.Hypertrophy': 'Básicos a 8-12 reps y accesorios a 10-20. Lo clásico para ganar músculo.',
+    'meso.focus.hint.HighRep': 'De 15 a 30 reps con menos carga: más suave para tendones y articulaciones. Se eligen primero máquinas (prensa, hack) y la sentadilla libre y el peso muerto se quedan en 8-12.',
+    'meso.focus.hint.Strength': 'Básicos a 4-6 reps con una serie más; accesorios a 8-12.',
     'meso.weeks': 'Semanas de trabajo',
     'meso.weeksUnit': ' semanas de trabajo',
     'meso.deloadHelper': 'Se añade automáticamente una semana de descarga ({weeks} semanas en el calendario).',
@@ -428,6 +428,7 @@ export const es: Messages = {
 
     // Plan settings stored as English values
     'focus.Hypertrophy': 'Hipertrofia',
+    'focus.HighRep': 'Hipertrofia de reps altas',
     'focus.Strength': 'Fuerza',
     'focus.Peaking': 'Puesta a punto',
     'split.Full Body': 'Cuerpo completo',

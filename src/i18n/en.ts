@@ -389,10 +389,10 @@ export const en = {
     'meso.split.helper': 'Higher frequency (Full Body) allows for more quality sets per muscle group across the week.',
     'meso.sessions': 'Sessions per Week',
     'meso.sessionsUnit': ' Sessions',
-    'meso.volume': 'Weekly Volume Preset',
-    'meso.volume.hypertrophy': 'Hypertrophy (Moderate)',
-    'meso.volume.strength': 'Strength-Biased',
     'meso.focus': 'Focus',
+    'meso.focus.hint.Hypertrophy': 'Main lifts at 8-12 reps, accessories at 10-20. The classic way to build muscle.',
+    'meso.focus.hint.HighRep': '15 to 30 reps with lighter loads: easier on tendons and joints. Machines (leg press, hack squat) come first; free squats and deadlifts stay at 8-12.',
+    'meso.focus.hint.Strength': 'Main lifts at 4-6 reps with one more set; accessories at 8-12.',
     'meso.weeks': 'Work Weeks',
     'meso.weeksUnit': ' Work Weeks',
     'meso.deloadHelper': 'A deload week is added automatically ({weeks} weeks on the calendar).',
@@ -430,6 +430,7 @@ export const en = {
 
     // Plan settings stored as English values
     'focus.Hypertrophy': 'Hypertrophy',
+    'focus.HighRep': 'High-rep hypertrophy',
     'focus.Strength': 'Strength',
     'focus.Peaking': 'Peaking',
     'split.Full Body': 'Full Body',

@@ -28,7 +28,6 @@ function mesocycle(id, overrides = {}) {
     progressionModel: 'Double Progression',
     splitStrategy: 'PPL',
     sessionsPerWeek: 6,
-    volumePreset: 'Hypertrophy',
     volumeRamp: true,
     targetRir: 1,
     exercises: [],

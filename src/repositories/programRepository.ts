@@ -2,7 +2,7 @@ import { and, asc, between, eq, gte, inArray, sql } from 'drizzle-orm';
 import { db } from '../db/client';
 import { macrocycles, mesocycles, microcycles, plannedExercises, plannedSessions, plannedSetSchemes } from '../db/schema';
 import { DEFAULT_TARGET_RIR, PlannedMicrocycleDraft } from '../services/planningService';
-import { Focus, Macrocycle, Mesocycle, ProgressionModel, SplitStrategy, VolumePreset } from '../store/types';
+import { Focus, Macrocycle, Mesocycle, ProgressionModel, SplitStrategy } from '../store/types';
 import { formatPrescription } from '../training/repRanges';
 
 /** Rows per INSERT; keeps every statement far below SQLite's bound-variable limit. */
@@ -15,7 +15,7 @@ function chunked<T>(rows: T[], size = INSERT_CHUNK): T[][] {
 }
 
 function asFocus(value: string): Focus {
-    if (value === 'Strength' || value === 'Peaking') return value;
+    if (value === 'HighRep' || value === 'Strength' || value === 'Peaking') return value;
     return 'Hypertrophy';
 }
 
@@ -29,8 +29,12 @@ function asSplit(value: string): SplitStrategy {
     return 'Full Body';
 }
 
-function asVolume(value: string): VolumePreset {
-    return value === 'Strength' ? 'Strength' : 'Hypertrophy';
+/**
+ * volume_preset used to set the reps; the focus does now. The column cannot be
+ * empty, so it mirrors the focus. Nothing reads it any more.
+ */
+function volumePresetFor(focus: Focus): string {
+    return focus === 'Strength' || focus === 'Peaking' ? 'Strength' : 'Hypertrophy';
 }
 
 function parseExerciseIds(raw: string | null): string[] {
@@ -53,7 +57,6 @@ function mapMesocycle(meso: typeof mesocycles.$inferSelect): Mesocycle {
         splitId: meso.splitId ?? undefined,
         splitStrategy: asSplit(meso.splitStrategy ?? 'Full Body'),
         sessionsPerWeek: meso.sessionsPerWeek ?? 4,
-        volumePreset: asVolume(meso.volumePreset ?? 'Hypertrophy'),
         volumeRamp: meso.volumeRamp ?? false,
         targetRir: meso.targetRir ?? DEFAULT_TARGET_RIR,
         exercises: parseExerciseIds(meso.exerciseIds),
@@ -183,7 +186,7 @@ export const programRepository = {
                 volumeRamp: meso.volumeRamp,
                 splitStrategy: meso.splitStrategy,
                 sessionsPerWeek: meso.sessionsPerWeek,
-                volumePreset: meso.volumePreset,
+                volumePreset: volumePresetFor(meso.focus),
                 targetRir: meso.targetRir,
                 exerciseIds: JSON.stringify(meso.exercises ?? []),
             }).run();

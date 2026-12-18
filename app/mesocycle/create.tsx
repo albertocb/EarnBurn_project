@@ -8,7 +8,7 @@ import { Select } from '../../src/components/common/Select';
 import { Slider } from '../../src/components/common/Slider';
 import { useProgramStore } from '../../src/store/programStore';
 import { useSelectionStore } from '../../src/store/selectionStore';
-import { Focus, Mesocycle, ProgressionModel, SplitStrategy, VolumePreset } from '../../src/store/types';
+import { Focus, Mesocycle, ProgressionModel, SplitStrategy } from '../../src/store/types';
 import { createId } from '../../src/utils/id';
 import { getHoldDays, getSplitTemplate, PlanningService } from '../../src/services/planningService';
 import { exercises } from '../../src/data/exercises';
@@ -19,6 +19,28 @@ import { borderRadius, colors, spacing, typography } from '../../src/theme/theme
 const TENDON_HOLD_IDS = exercises
     .filter((exercise) => exercise.hold?.evidence === 'studied')
     .map((exercise) => exercise.id);
+
+/** Peaking is no longer offered; older blocks may still carry it. */
+const FOCUS_OPTIONS = ['Hypertrophy', 'HighRep', 'Strength'] as const;
+const FOCUS_LABELS = {
+    Hypertrophy: 'focus.Hypertrophy',
+    HighRep: 'focus.HighRep',
+    Strength: 'focus.Strength',
+    Peaking: 'focus.Peaking',
+} as const;
+const FOCUS_HINTS = {
+    Hypertrophy: 'meso.focus.hint.Hypertrophy',
+    HighRep: 'meso.focus.hint.HighRep',
+    Strength: 'meso.focus.hint.Strength',
+    Peaking: 'meso.focus.hint.Strength',
+} as const;
+/** Stored names stay in English, like the rest of the plan. */
+const BLOCK_NAMES: Record<Focus, string> = {
+    Hypertrophy: 'Hypertrophy',
+    HighRep: 'High-Rep',
+    Strength: 'Strength',
+    Peaking: 'Peaking',
+};
 
 export default function CreateMesocycle() {
     const router = useRouter();
@@ -37,7 +59,6 @@ export default function CreateMesocycle() {
     const [weeks, setWeeks] = useState(4);
     const [splitStrategy, setSplitStrategy] = useState<SplitStrategy>('Full Body');
     const [sessionsPerWeek, setSessionsPerWeek] = useState(5);
-    const [volumePreset, setVolumePreset] = useState<VolumePreset>('Hypertrophy');
     const [focus, setFocus] = useState<Focus>('Hypertrophy');
     const [progression, setProgression] = useState<ProgressionModel>('Linear');
     const [rir, setRir] = useState(2);
@@ -93,12 +114,11 @@ export default function CreateMesocycle() {
 
         const newMeso: Mesocycle = {
             id: createId('meso'),
-            name: `${focus} Block (${splitStrategy})`,
+            name: `${BLOCK_NAMES[focus]} Block (${splitStrategy})`,
             weeks,
             focus,
             splitStrategy,
             sessionsPerWeek,
-            volumePreset,
             progressionModel: progression,
             volumeRamp,
             targetRir: rir,
@@ -167,30 +187,14 @@ export default function CreateMesocycle() {
                 onValueChange={setSessionsPerWeek}
             />
 
-            <SectionHeader title={t('meso.volume')} variant="pillDivider" icon="📊" />
-            <Select
-                label=""
-                value={volumePreset}
-                onChange={(v) => setVolumePreset(v as VolumePreset)}
-                options={[
-                    { label: t('meso.volume.hypertrophy'), value: 'Hypertrophy' },
-                    { label: t('meso.volume.strength'), value: 'Strength' },
-                ]}
-            />
-
-            <View style={styles.divider} />
-
             <SectionHeader title={t('meso.focus')} variant="pillDivider" icon="🎯" />
             <Select
                 label=""
                 value={focus}
                 onChange={(v) => setFocus(v as Focus)}
-                options={[
-                    { label: t('focus.Hypertrophy'), value: 'Hypertrophy' },
-                    { label: t('focus.Strength'), value: 'Strength' },
-                    { label: t('focus.Peaking'), value: 'Peaking' },
-                ]}
+                options={FOCUS_OPTIONS.map((value) => ({ label: t(FOCUS_LABELS[value]), value }))}
             />
+            <Text style={styles.helperText} testID="meso-focus-hint">{t(FOCUS_HINTS[focus])}</Text>
 
             <SectionHeader title={t('meso.weeks')} variant="pillDivider" icon="⏱️" />
             <Slider

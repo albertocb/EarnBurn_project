@@ -56,4 +56,21 @@ describe('CreateMesocycle', () => {
         expect(selected()).not.toContain(CALF_HOLD);
         expect(selected().length).toBeGreaterThan(0);
     });
+
+    it('offers one focus selector, explains it and saves the high-rep focus', async () => {
+        const { getByTestId, getByText, queryByText } = render(<CreateMesocycle />);
+
+        expect(queryByText('Weekly Volume Preset')).toBeNull();
+        expect(queryByText('Peaking')).toBeNull();
+        expect(getByTestId('meso-focus-hint').props.children).toMatch(/^Main lifts at 8-12 reps/);
+
+        fireEvent.press(getByText('High-rep hypertrophy'));
+        expect(getByTestId('meso-focus-hint').props.children).toMatch(/^15 to 30 reps/);
+
+        await act(async () => fireEvent.press(getByText('Add to Plan')));
+        const saved = mockAdd.mock.calls[0][1];
+        expect(saved.focus).toBe('HighRep');
+        expect(saved.name).toBe('High-Rep Block (Full Body)');
+        expect(saved).not.toHaveProperty('volumePreset');
+    });
 });

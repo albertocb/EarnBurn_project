@@ -79,7 +79,7 @@ test('upcoming sessions skip the days already logged, in plan order', () => {
     id: 'macro', name: 'Plan', startDate: '2026-12-01',
     mesocycles: [{
       id: 'meso', name: 'Block', weeks: 1, focus: 'Hypertrophy', progressionModel: 'Linear',
-      splitStrategy: 'Full Body', sessionsPerWeek: 3, volumePreset: 'Hypertrophy', volumeRamp: false, targetRir: 1,
+      splitStrategy: 'Full Body', sessionsPerWeek: 3, volumeRamp: false, targetRir: 1,
     }],
   };
   const all = upcomingSessions(macro, []);

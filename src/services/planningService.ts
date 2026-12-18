@@ -1,6 +1,6 @@
-import { Mesocycle, SplitStrategy } from '../store/types';
+import { Focus, Mesocycle, SplitStrategy } from '../store/types';
 import { HoldProtocol, holdSets } from '../training/holds';
-import { formatPrescription } from '../training/repRanges';
+import { formatPrescription, getRepRangeCategory, rirForRange } from '../training/repRanges';
 
 export const DELOAD_EXTRA_WEEKS = 1;
 export const DEFAULT_TARGET_RIR = 2;
@@ -72,8 +72,8 @@ export interface PlannedMicrocycleDraft {
     sessions: PlannedSessionDraft[];
 }
 
-type PlanMesocycle = Pick<Mesocycle, 'weeks' | 'splitStrategy' | 'sessionsPerWeek' | 'volumePreset' | 'volumeRamp'>
-    & Partial<Pick<Mesocycle, 'targetRir' | 'exercises'>>;
+type PlanMesocycle = Pick<Mesocycle, 'weeks' | 'splitStrategy' | 'sessionsPerWeek' | 'volumeRamp'>
+    & Partial<Pick<Mesocycle, 'focus' | 'targetRir' | 'exercises'>>;
 
 // --- Calendar ---
 
@@ -353,21 +353,80 @@ function pickForSlot(
     return undefined;
 }
 
-function repsFor(slot: Slot, exercise: ExerciseRef, volumePreset: Mesocycle['volumePreset']): string {
-    if (slot.role === 'main') return volumePreset === 'Strength' ? '4-6' : '8-12';
+// --- Focus ---
+
+/** How a focus plans. Peaking is no longer offered; older blocks that carry it plan like Strength. */
+type FocusProfile = 'Hypertrophy' | 'HighRep' | 'Strength';
+
+function profileOf(focus: Focus | undefined): FocusProfile {
+    if (focus === 'Strength' || focus === 'Peaking') return 'Strength';
+    if (focus === 'HighRep') return 'HighRep';
+    return 'Hypertrophy';
+}
+
+/**
+ * Free-weight squats and hinges on both legs: barbell squat, deadlift, RDL.
+ * Past 12 reps breathing and the lower back give out before the legs, and
+ * technique slips. Hip thrusts rest the back on a bench, so they are left out.
+ * Exercises outside the catalog count when they are compound squats or hinges.
+ */
+function isHeavyAxial(exercise: ExerciseRef): boolean {
+    if (exercise.pattern !== 'Squat' && exercise.pattern !== 'Hinge') return false;
+    if (isUnilateral(exercise) || /hip thrust/i.test(exercise.name)) return false;
+    const category = getRepRangeCategory(exercise.id);
+    return category === 'freeCompound' || (category === null && isCompound(exercise));
+}
+
+/**
+ * High-rep hypertrophy: 15-30 reps, within the limits of `repRanges`. Free-weight
+ * compounds stop at 15-20, machines, cables and isolation lifts go to 20-30, and
+ * heavy squats and hinges stay at 8-12 (see `isHeavyAxial`).
+ */
+function highRepRange(exercise: ExerciseRef): string {
+    if (isHeavyAxial(exercise)) return '8-12';
+    const category = getRepRangeCategory(exercise.id) ?? (isCompound(exercise) ? 'freeCompound' : 'isolation');
+    return category === 'freeCompound' ? '15-20' : '20-30';
+}
+
+/** Reps of an accessory that is not a compound, and of the slot a hold stands in for. */
+function isolationReps(profile: FocusProfile): string {
+    if (profile === 'Strength') return '8-12';
+    if (profile === 'HighRep') return '20-30';
+    return '10-20';
+}
+
+function repsFor(slot: Slot, exercise: ExerciseRef, profile: FocusProfile): string {
+    if (profile === 'HighRep') return highRepRange(exercise);
+    if (slot.role === 'main') return profile === 'Strength' ? '4-6' : '8-12';
     if (isCompound(exercise)) return '8-12';
-    return volumePreset === 'Strength' ? '8-12' : '10-15';
+    return isolationReps(profile);
+}
+
+/**
+ * High-rep blocks pick stable lifts first (leg press over barbell squat), so
+ * the slot gets its full rep range. A heavy squat or hinge is still used when
+ * nothing else fits, at 8-12.
+ */
+function preferStable(pool: ExerciseRef[], profile: FocusProfile): ExerciseRef[] {
+    if (profile !== 'HighRep') return pool;
+    return [...pool.filter((e) => !isHeavyAxial(e)), ...pool.filter(isHeavyAxial)];
+}
+
+/** Effort of one exercise: long sets of 20+ reps are taken to 2 RIR at most. */
+function effortFor(scheme: WeekScheme, targetReps: string): { rir: number; targetRpe: number } {
+    const rir = rirForRange(scheme.rir, scheme.isDeload, targetReps);
+    return { rir, targetRpe: 10 - rir };
 }
 
 function setsFor(
     slot: Slot,
-    meso: PlanMesocycle,
+    profile: FocusProfile,
     scheme: WeekScheme,
     sessionsOfFocusPerWeek: number
 ): number {
     const base = baseSets(sessionsOfFocusPerWeek);
     const weekOne = slot.role === 'main'
-        ? base + (meso.volumePreset === 'Strength' ? 1 : 0)
+        ? base + (profile === 'Strength' ? 1 : 0)
         : Math.max(2, base - 1);
 
     if (scheme.isDeload) return applyDeloadToScheme({ numSets: weekOne }).numSets;
@@ -386,7 +445,8 @@ function buildSessionExercises(
     holds: ExerciseRef[] = []
 ): PlannedExerciseDraft[] {
     // Slots are counted in reps. Holds have their own sets and seconds: `planHolds` places them.
-    const plannable = allCatalog.filter((exercise) => !exercise.hold);
+    const profile = profileOf(meso.focus);
+    const plannable = preferStable(allCatalog.filter((exercise) => !exercise.hold), profile);
     const selectedIds = meso.exercises ?? [];
     // With nothing chosen, or only holds, everything counted in reps may be planned.
     const chosen = plannable.filter((exercise) => selectedIds.includes(exercise.id));
@@ -404,8 +464,9 @@ function buildSessionExercises(
         if (!picked) continue;
         used.add(picked.id);
 
-        const numSets = setsFor(slot, meso, scheme, sessionsOfFocusPerWeek);
-        const targetReps = repsFor(slot, picked, meso.volumePreset);
+        const numSets = setsFor(slot, profile, scheme, sessionsOfFocusPerWeek);
+        const targetReps = repsFor(slot, picked, profile);
+        const effort = effortFor(scheme, targetReps);
         if (slot.role === 'main') mainCount++;
 
         exercises.push({
@@ -414,10 +475,10 @@ function buildSessionExercises(
             originalExerciseId: picked.id,
             name: picked.name,
             description: picked.description,
-            targetRpe: scheme.targetRpe,
+            targetRpe: effort.targetRpe,
             numSets,
             targetReps,
-            prescription: formatPrescription(numSets, targetReps, scheme.rir),
+            prescription: formatPrescription(numSets, targetReps, effort.rir),
         });
     }
 
@@ -428,17 +489,18 @@ function buildSessionExercises(
         const numSets = holdSets(exercise.hold, scheme.isDeload);
         // The hold brings its own seconds. The reps are an accessory's, for when the
         // slot is swapped for an exercise counted in reps.
-        const targetReps = meso.volumePreset === 'Strength' ? '8-12' : '10-15';
+        const targetReps = isolationReps(profile);
+        const effort = effortFor(scheme, targetReps);
         return [{
             order: 0,
             exerciseId: exercise.id,
             originalExerciseId: exercise.id,
             name: exercise.name,
             description: exercise.description,
-            targetRpe: scheme.targetRpe,
+            targetRpe: effort.targetRpe,
             numSets,
             targetReps,
-            prescription: formatPrescription(numSets, targetReps, scheme.rir),
+            prescription: formatPrescription(numSets, targetReps, effort.rir),
         }];
     });
     exercises.splice(mainCount, 0, ...held);

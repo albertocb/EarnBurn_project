@@ -68,6 +68,14 @@ Open `https://github.com/albertocb/EarnBurn_project/releases/latest`, tap the
 `.apk` under **Assets** and allow the browser to install apps when Android
 asks. Play Protect may warn about an unknown developer; install anyway.
 
+The app also looks for new versions itself: once a day when it opens, it
+asks GitHub for the latest release (`src/services/updateCheck.ts`) and, if it
+is newer than the installed `version`, shows a notice on the Plan tab with the
+release notes and a **Download** button that opens the APK. Profile shows the
+installed version and a **Check for updates** button. A release is only
+offered if its tag is the version (`v1.0.9`), it is not a draft or pre-release,
+and it has the `.apk` attached, which `npm run release` does.
+
 [Obtainium](https://github.com/ImranR98/Obtainium) can follow the repository's
 releases and install each new version, so updates need no browser.
 

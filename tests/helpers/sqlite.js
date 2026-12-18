@@ -17,6 +17,8 @@ const ROOT = path.join(__dirname, '..', '..');
 function toExpoClient(database) {
   return {
     execSync: (source) => database.exec(source),
+    getAllSync: (source, params = []) => database.prepare(source).all(...params).map((row) => ({ ...row })),
+    runSync: (source, params = []) => database.prepare(source).run(...params),
     prepareSync(source) {
       const statement = database.prepare(source);
       return {

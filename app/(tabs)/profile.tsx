@@ -11,6 +11,7 @@ import { resetDatabase } from '../../src/db/reset';
 import { LANGUAGES } from '../../src/i18n';
 import { useT } from '../../src/i18n/useT';
 import { AnalyticsService } from '../../src/services/analyticsService';
+import { useBackupStore } from '../../src/store/backupStore';
 import { useGymScheduleStore } from '../../src/store/gymScheduleStore';
 import { useSettingsStore } from '../../src/store/settingsStore';
 import { useProgramStore } from '../../src/store/programStore';
@@ -20,6 +21,7 @@ import { useUserStore } from '../../src/store/userStore';
 import { useWorkoutDraftStore } from '../../src/store/workoutDraftStore';
 import { borderRadius, colors, spacing, typography } from '../../src/theme/theme';
 import { formatClock, reminderTimes } from '../../src/training/gymReminders';
+import { formatDayMonth, toLocalDayKey } from '../../src/utils/date';
 import { formatDecimal, parseDecimal, parseWholeNumber } from '../../src/utils/number';
 import {
     cmToDisplay,
@@ -130,6 +132,8 @@ export default function ProfileScreen() {
     const setLanguage = useSettingsStore((state) => state.setLanguage);
     const gymSchedule = useGymScheduleStore();
     const gymTimes = reminderTimes(gymSchedule);
+    const backupAuto = useBackupStore((state) => state.autoEnabled);
+    const lastAutoBackup = useBackupStore((state) => state.lastAutoAt);
     const { t } = useT();
 
     // Text is edited locally and saved when a field loses focus, so partial
@@ -281,6 +285,25 @@ export default function ProfileScreen() {
                                     leave: formatClock(gymTimes.leave),
                                 })
                                 : t('profile.gym.hint')}
+                        </Text>
+                    </View>
+                    <Ionicons name="chevron-forward" size={20} color={colors.textSecondary} />
+                </Card>
+            </Pressable>
+
+            <Pressable
+                onPress={() => router.push('/backup')}
+                accessibilityRole="button"
+                testID="profile-backup"
+            >
+                <Card style={styles.linkCard}>
+                    <Ionicons name="cloud-download-outline" size={22} color={colors.secondary} />
+                    <View style={styles.linkText}>
+                        <Text style={styles.settingText}>{t('profile.backup')}</Text>
+                        <Text style={styles.linkHint}>
+                            {backupAuto && lastAutoBackup
+                                ? t('profile.backup.hintOn', { date: formatDayMonth(toLocalDayKey(new Date(lastAutoBackup))) })
+                                : t('profile.backup.hint')}
                         </Text>
                     </View>
                     <Ionicons name="chevron-forward" size={20} color={colors.textSecondary} />

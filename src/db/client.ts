@@ -4,7 +4,8 @@ import * as schema from './schema';
 
 const DB_NAME = 'earn_burn.db';
 
-const expoDb = openDatabaseSync(DB_NAME);
+/** The raw connection, for what Drizzle does not cover (backups). */
+export const expoDb = openDatabaseSync(DB_NAME);
 
 // SQLite leaves foreign keys off for every new connection, so without this
 // none of the ON DELETE CASCADE rules in the schema would run.

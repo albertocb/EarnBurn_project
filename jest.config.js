@@ -5,7 +5,7 @@ module.exports = {
         '^.+\\.[jt]sx?$': ['babel-jest', { configFile: './babel.config.js', caller: { supportsReactCompiler: true } }],
     },
     transformIgnorePatterns: [
-        'node_modules/(?!((jest-)?react-native|@react-native(-community)?)|expo(nent)?|@expo(nent)?/.*|@expo-google-fonts/.*|react-navigation|@react-navigation/.*|native-base|react-native-svg)',
+        'node_modules/(?!((jest-)?react-native|@react-native(-community)?)|expo(nent)?|@expo(nent)?/.*|@expo-google-fonts/.*|react-navigation|@react-navigation/.*|native-base|react-native-svg|shared-health-contract)',
     ],
     moduleFileExtensions: ['ts', 'tsx', 'js', 'jsx', 'json'],
     testPathIgnorePatterns: ['/node_modules/', '/tests/'],

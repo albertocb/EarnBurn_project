@@ -34,6 +34,21 @@ export const es: Messages = {
     'plan.resume.subtitle': '{day} • Semana {week}',
     'plan.resume.action': 'Continuar',
 
+    // Totales de Pollo y Arroz (pestaña Plan)
+    'nutrition.title': 'Nutrición de hoy',
+    'nutrition.ofTarget': '{eaten} de {target}',
+    'nutrition.protein': '{amount} g proteína',
+    'nutrition.carbsFat': '{carbs} g hidratos • {fat} g grasa',
+    'nutrition.water': '{n} ml agua',
+    'nutrition.caffeine': '{n} mg cafeína',
+    'nutrition.creatine': '{n} g creatina',
+    'nutrition.collagen': '{n} g colágeno',
+    'nutrition.vitaminC': '{n} mg vitamina C',
+    'nutrition.vitaminD': '{n} µg vitamina D',
+    'nutrition.nothingToday': 'Todavía no has apuntado nada hoy.',
+    'nutrition.source': 'De Pollo y Arroz, en este móvil.',
+    'nutrition.incompatible': 'Actualiza EarnBurn y Pollo y Arroz para ver tus totales.',
+
     // Actualizaciones (aviso en Plan y Perfil)
     'update.available': 'Hay una actualización: v{version}',
     'update.whatsNew': 'Novedades',

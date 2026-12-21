@@ -48,6 +48,7 @@
           "color": "#E1FF00"
         }
       ],
+      "shared-health-contract",
       "./plugins/withReleaseSigning"
     ],
     "experiments": {

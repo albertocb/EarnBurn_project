@@ -20,6 +20,7 @@ jest.mock('../../src/store/userStore', () => ({
     useUserStore: (select: (s: unknown) => unknown) => select({ profile: { name: 'Alberto', units: 'kg' } }),
 }));
 jest.mock('../../src/components/UpdateNotice', () => ({ UpdateBanner: () => null }));
+jest.mock('../../src/components/NutritionCard', () => ({ NutritionCard: () => null }));
 jest.mock('../../src/components/analytics/PRWidget', () => ({ PRWidget: () => null }));
 jest.mock('../../src/components/analytics/VolumeWidget', () => ({ VolumeWidget: () => null }));
 jest.mock('../../src/repositories/workoutRepository', () => ({

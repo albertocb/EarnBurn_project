@@ -3,7 +3,7 @@ import { getCalendarWeekCount, getSplitTemplate, isDeloadWeekIndex } from '../se
 import type { AthleteStats, Focus, Macrocycle, Mesocycle } from '../store/types';
 import { WARMUP_MS } from '../constants/timer';
 import { toLocalDayKey } from '../utils/date';
-import { formatClock, GymSchedule, LoggedDay, SKIPPED_AFTER_MS, upcomingPlanDays } from './gymReminders';
+import { formatClock, GymSchedule, isTodaySkipped, LoggedDay, upcomingPlanDays } from './gymReminders';
 
 /**
  * The `training_days` dataset shared with Pollo y Arroz: one row per calendar
@@ -239,8 +239,7 @@ export function buildTrainingDays(input: TrainingDaysInput): TrainingDaysRow[] {
             continue;
         }
 
-        const start = new Date(day.getFullYear(), day.getMonth(), day.getDate(), 0, schedule.sessionStart);
-        if (now.getTime() - start.getTime() > SKIPPED_AFTER_MS) {
+        if (offset === 0 && isTodaySkipped(schedule, now)) {
             pushIdle(date, 'skipped');
             continue;
         }

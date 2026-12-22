@@ -20,12 +20,13 @@ export const useGymScheduleStore = create<GymScheduleState>()(
         {
             name: 'earnburn.gymSchedule',
             storage: persistStorage,
-            partialize: ({ enabled, weekdays, sessionStart, travelMinutes, prepMinutes }) => ({
+            partialize: ({ enabled, weekdays, sessionStart, travelMinutes, prepMinutes, skippedDay }) => ({
                 enabled,
                 weekdays,
                 sessionStart,
                 travelMinutes,
                 prepMinutes,
+                skippedDay,
             }),
         }
     )
@@ -33,6 +34,6 @@ export const useGymScheduleStore = create<GymScheduleState>()(
 
 /** The schedule alone, without the store's actions. */
 export function currentGymSchedule(): GymSchedule {
-    const { enabled, weekdays, sessionStart, travelMinutes, prepMinutes } = useGymScheduleStore.getState();
-    return { enabled, weekdays, sessionStart, travelMinutes, prepMinutes };
+    const { enabled, weekdays, sessionStart, travelMinutes, prepMinutes, skippedDay } = useGymScheduleStore.getState();
+    return { enabled, weekdays, sessionStart, travelMinutes, prepMinutes, skippedDay };
 }

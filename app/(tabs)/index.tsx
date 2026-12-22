@@ -8,6 +8,7 @@ import { AppScreen } from '../../src/components/AppScreen';
 import { Button } from '../../src/components/common/Button';
 import { Card } from '../../src/components/common/Card';
 import { NutritionCard } from '../../src/components/NutritionCard';
+import { TodaySessionCard } from '../../src/components/TodaySessionCard';
 import { UpdateBanner } from '../../src/components/UpdateNotice';
 import { WorkoutDayStatusData, workoutDayStatusRepository } from '../../src/repositories/workoutDayStatusRepository';
 import { workoutRepository } from '../../src/repositories/workoutRepository';
@@ -175,6 +176,7 @@ export default function PlanScreen() {
                 {header}
                 <UpdateBanner />
                 {resumeBanner}
+                <TodaySessionCard />
                 <NutritionCard />
 
                 {/* Analytics Dashboard (Even without active plan) */}
@@ -195,6 +197,7 @@ export default function PlanScreen() {
             {header}
             <UpdateBanner />
             {resumeBanner}
+            <TodaySessionCard />
             <NutritionCard />
 
             {/* Analytics Dashboard */}

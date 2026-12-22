@@ -33,9 +33,9 @@ describe('nutrition card', () => {
     it('shows the totals of today, leaving out what was not logged', async () => {
         mockRead.mockResolvedValue({ status: 'ok', rows: [row(localDate())] });
         const screen = render(<NutritionCard />);
-        await waitFor(() => screen.getByText('1850 de 2600 kcal'));
+        await waitFor(() => screen.getByText('1.850 de 2.600 kcal'));
         screen.getByText('120 de 160 g proteína');
-        screen.getByText('1500 ml agua • 2,5 g creatina');
+        screen.getByText('1.500 ml agua • 2,5 g creatina');
     });
 
     it('updates when Pollo y Arroz changes them', async () => {
@@ -44,7 +44,17 @@ describe('nutrition card', () => {
         await waitFor(() => screen.getByText('Todavía no has apuntado nada hoy.'));
         mockRead.mockResolvedValueOnce({ status: 'ok', rows: [row(localDate())] });
         await act(async () => mockWatch.mock.calls[0][2]());
-        screen.getByText('1850 de 2600 kcal');
+        screen.getByText('1.850 de 2.600 kcal');
+    });
+
+    it('keeps the newest totals when two reads end out of order', async () => {
+        let endFirst: (value: unknown) => void = () => {};
+        mockRead.mockReturnValueOnce(new Promise((resolve) => { endFirst = resolve; }));
+        mockRead.mockResolvedValueOnce({ status: 'ok', rows: [{ ...row(localDate()), kcal: 395 }] });
+        const screen = render(<NutritionCard />);
+        await act(async () => mockWatch.mock.calls[0][2]());
+        await act(async () => endFirst({ status: 'ok', rows: [row(localDate())] }));
+        screen.getByText('400 de 2.600 kcal');
     });
 
     it.each(['unavailable', 'not_installed', 'denied', 'unknown_dataset', 'error'])('is hidden when the read says %s', async (status) => {

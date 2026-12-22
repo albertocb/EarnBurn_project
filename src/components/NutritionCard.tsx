@@ -18,10 +18,13 @@ function useDailyIntake(): { result: ReadResult<DailyIntakeRow> | null; today: s
         useCallback(() => {
             let cancelled = false;
             let unwatch: (() => void) | null = null;
+            let latest = 0;
             const load = async () => {
+                const turn = ++latest;
                 const today = localDate();
                 const result = await read('polloyarroz', 'daily_intake', { from: addDays(-SHARED_DAYS), to: today });
-                if (!cancelled) setState({ result, today });
+                // Two reads can end out of order: only the last one asked for counts.
+                if (!cancelled && turn === latest) setState({ result, today });
             };
             const start = () => {
                 // Null while the other app is not installed: tried again on the way back.
@@ -60,10 +63,15 @@ export const NutritionCard = () => {
     }
     if (result?.status !== 'ok' || result.rows.length === 0) return null;
 
+    // "2.880" and "2,5" in Spanish, "2,880" and "2.5" in English, like Pollo y Arroz.
     const n = (value: number, decimals = false) => {
-        const text = decimals ? formatDecimal(value) : String(Math.round(value));
-        return language === 'es' ? text.replace('.', ',') : text;
+        const [whole, fraction] = (decimals ? formatDecimal(value) : String(Math.round(value))).split('.');
+        const [thousands, point] = language === 'es' ? ['.', ','] : [',', '.'];
+        const grouped = whole.replace(/\B(?=(\d{3})+$)/g, thousands);
+        return fraction ? `${grouped}${point}${fraction}` : grouped;
     };
+    // Energy goes to the nearest 10, as Pollo y Arroz shows it: food tables are not more exact than that.
+    const kcal = (value: number) => Math.round(value / 10) * 10;
     const row = result.rows.find((r) => r.date === today);
     const extras = row
         ? [
@@ -84,7 +92,7 @@ export const NutritionCard = () => {
             {row ? (
                 <>
                     <View style={styles.row}>
-                        <Text style={styles.main}>{amount(row.kcal, row.kcal_target)} kcal</Text>
+                        <Text style={styles.main}>{amount(kcal(row.kcal), row.kcal_target == null ? null : kcal(row.kcal_target))} kcal</Text>
                         <Text style={styles.main}>{t('nutrition.protein', { amount: amount(row.protein_g, row.protein_target_g) })}</Text>
                     </View>
                     <Text style={styles.detail}>{t('nutrition.carbsFat', { carbs: n(row.carbs_g), fat: n(row.fat_g) })}</Text>

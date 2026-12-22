@@ -20,6 +20,7 @@ export function useTrainingDaysSync(ready: boolean) {
     const activeMacrocycleId = useProgramStore((state) => state.activeMacrocycleId);
     const language = useSettingsStore((state) => state.language);
     const shareTraining = useSettingsStore((state) => state.shareTraining);
+    const warmupEffort = useSettingsStore((state) => state.warmupEffort);
     const enabled = useGymScheduleStore((state) => state.enabled);
     const weekdays = useGymScheduleStore((state) => state.weekdays);
     const sessionStart = useGymScheduleStore((state) => state.sessionStart);
@@ -33,7 +34,7 @@ export function useTrainingDaysSync(ready: boolean) {
         if (!canSync) return;
         const timeout = setTimeout(() => syncTrainingDays(), SETTLE_MS);
         return () => clearTimeout(timeout);
-    }, [canSync, macrocycles, activeMacrocycleId, language, shareTraining, enabled, weekdays, sessionStart, profile, isTraining]);
+    }, [canSync, macrocycles, activeMacrocycleId, language, shareTraining, warmupEffort, enabled, weekdays, sessionStart, profile, isTraining]);
 
     useEffect(() => {
         if (!canSync || !shareTraining) return;

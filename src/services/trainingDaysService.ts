@@ -22,7 +22,7 @@ async function sync() {
         workoutRepository.getSessionsSince(since.toISOString()),
         athleteRepository.getProfile(),
     ]);
-    const { language, shareTraining } = useSettingsStore.getState();
+    const { language, shareTraining, warmupEffort } = useSettingsStore.getState();
     // Turned off while reading: the next run in line clears what was shared.
     if (!shareTraining) return;
     const { macrocycles, activeMacrocycleId } = useProgramStore.getState();
@@ -35,6 +35,7 @@ async function sync() {
         statuses,
         sessions,
         athlete: profile,
+        warmupEffort,
         localizeName: (name) => localizeDayName(name, language),
     }));
 }

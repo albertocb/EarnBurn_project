@@ -29,6 +29,7 @@ function build(overrides = {}) {
     statuses: [],
     sessions: [],
     athlete,
+    warmupEffort: 'moderate',
     localizeName: (name) => `~${name}`,
     ...overrides,
   });
@@ -48,7 +49,7 @@ test('gym days ahead take the sessions of the plan in order, across blocks', () 
   assert.deepEqual(on('2026-12-16'), {
     date: '2026-12-16', is_training_day: true, planned_start_time: '12:30', session_name: '~Pull A',
     block_focus: 'hypertrophy', is_deload: false, block_week: 1, season_week: 1,
-    status: 'planned', estimated_duration_min: 60, estimated_kcal: 213,
+    status: 'planned', estimated_duration_min: 60, estimated_kcal: 226,
   });
   assert.equal(on('2026-12-18').session_name, '~Legs A');
   const deload = on('2026-12-21');
@@ -66,7 +67,7 @@ test('a trained day is what was logged, also off schedule', () => {
   const { on } = build({ statuses: [status(15)], sessions: [session(15, { durationMin: 75.4 })] });
   const row = on('2026-12-15');
   assert.deepEqual([row.is_training_day, row.status, row.session_name, row.planned_start_time], [true, 'completed', '~Push A', null]);
-  assert.deepEqual([row.estimated_duration_min, row.estimated_kcal], [75, 264]);
+  assert.deepEqual([row.estimated_duration_min, row.estimated_kcal], [75, 277]);
 });
 
 test('today, once trained, does not take another session', () => {
@@ -137,16 +138,19 @@ test('no history or no weight gives no estimate rather than a made-up one', () =
 });
 
 test('energy: warm-up and lifting apart, minus what this athlete burns at rest', () => {
-  // At rest: (800 + 1125 - 150 + 5) / 24 = 74.2 kcal/h. Spent: 80 x (4 x 10 + 3.5 x 50) / 60 = 286.7.
+  // At rest: (800 + 1125 - 150 + 5) / 24 = 74.2 kcal/h. Spent: 80 x (5 x 10 + 3.5 x 50) / 60 = 300.
   assert.equal(Math.round(restingKcalPerHour(athlete) * 10) / 10, 74.2);
-  assert.equal(estimateSessionKcal(60, 10, athlete), 213);
-  assert.equal(estimateSessionKcal(60, 0, athlete), 206);
+  assert.equal(estimateSessionKcal(60, 10, 'moderate', athlete), 226);
+  assert.equal(estimateSessionKcal(60, 0, 'hard', athlete), 206);
   // The same body burns less at rest when female, so the session adds a little more.
-  assert.equal(estimateSessionKcal(60, 10, { ...athlete, sex: 'female' }), 219);
+  assert.equal(estimateSessionKcal(60, 10, 'moderate', { ...athlete, sex: 'female' }), 233);
   // Without the sex, rest is 1 kcal per kg and hour.
-  assert.equal(estimateSessionKcal(60, 10, { ...athlete, sex: null }), 207);
+  assert.equal(estimateSessionKcal(60, 10, 'moderate', { ...athlete, sex: null }), 220);
   // A warm-up longer than the session is cut to it.
-  assert.equal(estimateSessionKcal(10, 30, { ...athlete, sex: null }), 40);
+  assert.equal(estimateSessionKcal(10, 30, 'moderate', { ...athlete, sex: null }), 53);
+  // The harder the warm-up, the more it adds.
+  assert.equal(estimateSessionKcal(60, 10, 'light', athlete), 206);
+  assert.equal(estimateSessionKcal(60, 10, 'hard', athlete), 259);
 });
 
 test('the warm-up counts as stored, and as the countdown of the app when it was not', () => {

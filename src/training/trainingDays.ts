@@ -22,8 +22,14 @@ const MAX_SESSION_MIN = 240;
 
 /** Resistance training, multiple exercises, 8-15 reps (Compendium of Physical Activities, 02054). */
 const LIFTING_MET = 3.5;
-/** The app does not know what the warm-up is: between light calisthenics (3.5) and moderate elliptical (5). */
-const WARMUP_MET = 4;
+/** How hard the athlete warms up; the app cannot tell, so they say it in Profile. */
+export type WarmupEffort = 'light' | 'moderate' | 'hard';
+export const WARMUP_EFFORTS: WarmupEffort[] = ['light', 'moderate', 'hard'];
+/**
+ * From the same Compendium: light or moderate calisthenics (02030), elliptical
+ * or rowing under 100 W (02048, 02071), and rowing at 100-149 W (02072).
+ */
+const WARMUP_MET: Record<WarmupEffort, number> = { light: 3.5, moderate: 5, hard: 7.5 };
 /** The app's own countdown, for sessions whose warm-up was not stored. */
 const DEFAULT_WARMUP_MIN = WARMUP_MS / 60_000;
 
@@ -54,6 +60,7 @@ export interface TrainingDaysInput {
     sessions: LoggedSession[];
     /** Null when the athlete never saved a profile: then no energy is estimated. */
     athlete: Athlete | null;
+    warmupEffort: WarmupEffort;
     /** Day name in the app's language. */
     localizeName: (name: string) => string;
 }
@@ -116,10 +123,15 @@ export function restingKcalPerHour({ weight, height, age, sex }: Athlete): numbe
  * own rate, minus what this athlete would have burned resting, so adding it to
  * a day's needs does not count the resting part twice.
  */
-export function estimateSessionKcal(durationMin: number | null, warmupMin: number, athlete: Athlete | null): number | null {
+export function estimateSessionKcal(
+    durationMin: number | null,
+    warmupMin: number,
+    warmupEffort: WarmupEffort,
+    athlete: Athlete | null
+): number | null {
     if (durationMin === null || athlete === null) return null;
     const warmup = Math.min(Math.max(0, warmupMin), durationMin);
-    const spent = athlete.weight * (WARMUP_MET * warmup + LIFTING_MET * (durationMin - warmup)) / 60;
+    const spent = athlete.weight * (WARMUP_MET[warmupEffort] * warmup + LIFTING_MET * (durationMin - warmup)) / 60;
     return Math.max(0, Math.round(spent - restingKcalPerHour(athlete) * durationMin / 60));
 }
 
@@ -130,7 +142,7 @@ export function estimateSessionKcal(durationMin: number | null, warmupMin: numbe
  * (and today, until it is trained) are left out instead of passing as rest.
  */
 export function buildTrainingDays(input: TrainingDaysInput): TrainingDaysRow[] {
-    const { now, schedule, macrocycles, activeMacrocycleId, statuses, sessions, athlete, localizeName } = input;
+    const { now, schedule, macrocycles, activeMacrocycleId, statuses, sessions, athlete, warmupEffort, localizeName } = input;
     const hasSchedule = schedule.enabled && schedule.weekdays.length > 0;
     const macro = macrocycles.find((item) => item.id === activeMacrocycleId);
     const upcoming = upcomingPlanDays(macro, statuses);
@@ -181,7 +193,7 @@ export function buildTrainingDays(input: TrainingDaysInput): TrainingDaysRow[] {
             ...position,
             status: isCompleted ? 'completed' : 'partial',
             estimated_duration_min: duration,
-            estimated_kcal: estimateSessionKcal(duration, warmup, athlete),
+            estimated_kcal: estimateSessionKcal(duration, warmup, warmupEffort, athlete),
         };
     };
 
@@ -245,7 +257,7 @@ export function buildTrainingDays(input: TrainingDaysInput): TrainingDaysRow[] {
             ...position,
             status: 'planned',
             estimated_duration_min: duration,
-            estimated_kcal: estimateSessionKcal(duration, usualWarmup, athlete),
+            estimated_kcal: estimateSessionKcal(duration, usualWarmup, warmupEffort, athlete),
         };
         rows.push(row);
     }

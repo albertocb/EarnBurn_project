@@ -22,6 +22,7 @@ import { useUserStore } from '../../src/store/userStore';
 import { useWorkoutDraftStore } from '../../src/store/workoutDraftStore';
 import { borderRadius, colors, spacing, typography } from '../../src/theme/theme';
 import { formatClock, reminderTimes } from '../../src/training/gymReminders';
+import { WARMUP_EFFORTS } from '../../src/training/trainingDays';
 import { formatDayMonth, toLocalDayKey } from '../../src/utils/date';
 import { formatDecimal, parseDecimal, parseWholeNumber } from '../../src/utils/number';
 import {
@@ -133,6 +134,8 @@ export default function ProfileScreen() {
     const setLanguage = useSettingsStore((state) => state.setLanguage);
     const shareTraining = useSettingsStore((state) => state.shareTraining);
     const setShareTraining = useSettingsStore((state) => state.setShareTraining);
+    const warmupEffort = useSettingsStore((state) => state.warmupEffort);
+    const setWarmupEffort = useSettingsStore((state) => state.setWarmupEffort);
     const gymSchedule = useGymScheduleStore();
     const gymTimes = reminderTimes(gymSchedule);
     const backupAuto = useBackupStore((state) => state.autoEnabled);
@@ -357,6 +360,33 @@ export default function ProfileScreen() {
                     {shareTraining && !(gymSchedule.enabled && gymSchedule.weekdays.length > 0) && (
                         <Text style={styles.settingHint}>{t('profile.share.noSchedule')}</Text>
                     )}
+                    {shareTraining && (
+                        <>
+                            <View style={styles.settingDivider} />
+                            <Text style={styles.settingText}>{t('profile.warmup')}</Text>
+                            <View style={[styles.languageOptions, styles.chipsBelow]} accessibilityRole="radiogroup">
+                                {WARMUP_EFFORTS.map((effort) => {
+                                    const selected = effort === warmupEffort;
+                                    return (
+                                        <Pressable
+                                            key={effort}
+                                            onPress={() => setWarmupEffort(effort)}
+                                            style={[styles.languageChip, selected && styles.languageChipSelected]}
+                                            accessibilityRole="radio"
+                                            accessibilityState={{ selected }}
+                                            hitSlop={4}
+                                            testID={`profile-warmup-${effort}`}
+                                        >
+                                            <Text style={[styles.languageText, selected && styles.languageTextSelected]}>
+                                                {t(`profile.warmup.${effort}`)}
+                                            </Text>
+                                        </Pressable>
+                                    );
+                                })}
+                            </View>
+                            <Text style={styles.settingHint}>{t(`profile.warmup.${warmupEffort}Hint`)}</Text>
+                        </>
+                    )}
                 </Card>
             )}
 
@@ -449,6 +479,7 @@ const styles = StyleSheet.create({
     settingHint: { ...typography.caption, color: colors.textDim, marginTop: spacing.s },
     settingDivider: { height: 1, backgroundColor: colors.border, marginVertical: spacing.m },
     languageOptions: { flexDirection: 'row', gap: spacing.s },
+    chipsBelow: { marginTop: spacing.s },
     languageChip: {
         paddingHorizontal: spacing.m,
         paddingVertical: spacing.xs,

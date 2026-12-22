@@ -36,6 +36,16 @@ describe('ProfileScreen: sharing with Pollo y Arroz', () => {
         expect(screen.getByText(/Activa «Mi horario»/)).toBeTruthy();
     });
 
+    it('asks how hard the warm-up is only while sharing', () => {
+        const screen = render(<ProfileScreen />);
+        expect(screen.queryByTestId('profile-warmup-hard')).toBeNull();
+
+        fireEvent(screen.getByTestId('profile-share-training'), 'valueChange', true);
+        fireEvent.press(screen.getByTestId('profile-warmup-hard'));
+        expect(useSettingsStore.getState().warmupEffort).toBe('hard');
+        expect(screen.getByText(/Remo a 100 W o más/)).toBeTruthy();
+    });
+
     it('does not ask for a schedule that is already on', () => {
         useSettingsStore.setState({ shareTraining: true });
         useGymScheduleStore.setState({ enabled: true });

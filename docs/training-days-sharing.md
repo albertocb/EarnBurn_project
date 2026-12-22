@@ -23,7 +23,8 @@ what was shared. The switch is hidden in Expo Go, which lacks the library.
 - A day without a session stays in the block and week of the last session, or of the next when there is none before.
 - `estimated_duration_min`: the real length once trained; before, the median of the last 8 weeks (deloads against deloads when there are any). Clocks under 10 min or over 4 h are ignored.
 - `estimated_kcal`: what the session adds above rest, so it can be added to a day's needs without counting rest twice.
-  - Spent: weight × (4 MET × warm-up + 3.5 MET × lifting), in hours. 3.5 is lifting with multiple exercises, 8-15 reps, in the [Compendium of Physical Activities](https://pacompendium.com/conditioning-exercise). 4 is an assumption: the app does not know what the warm-up is, and the Compendium goes from 3.5 (light calisthenics) to 5 (moderate elliptical).
+  - Spent: weight × (warm-up MET × warm-up + 3.5 MET × lifting), in hours. The values come from the [Compendium of Physical Activities](https://pacompendium.com/conditioning-exercise); 3.5 is lifting with multiple exercises, 8-15 reps.
+  - The warm-up is as hard as the athlete says in Profile, while sharing is on: light 3.5 (calisthenics), moderate 5 (elliptical, or rowing under 100 W; the default), hard 7.5 (rowing at 100-149 W). It applies to every session.
   - Minus rest: Mifflin-St Jeor from the weight, height, age and sex in Profile; 1 kcal per kg and hour while the sex is not set.
   - The warm-up is stored with each session since migration 0012; before that, the app's 10-minute countdown is assumed.
   - Null without a saved profile. A rough estimate, not a measurement.

@@ -12,7 +12,7 @@ what was shared. The switch is hidden in Expo Go, which lacks the library.
 
 - `src/training/trainingDays.ts`: pure logic, builds the rows. Tested in `tests/trainingDays.test.js`.
 - `src/services/trainingDaysService.ts`: reads the data and publishes it, or clears it.
-- `src/hooks/useTrainingDaysSync.ts`: publishes on start, when the plan, schedule, language or body weight change, when a workout is saved, and on opening and leaving the app.
+- `src/hooks/useTrainingDaysSync.ts`: publishes on start, when the plan, schedule, language or profile change, when a workout is saved, and on opening and leaving the app.
 
 ## Rules
 
@@ -22,7 +22,11 @@ what was shared. The switch is hidden in Expo Go, which lacks the library.
 - **Without a gym schedule** (its switch off) the days ahead have no row, and today has none until it is trained: unknown is not rest.
 - A day without a session stays in the block and week of the last session, or of the next when there is none before.
 - `estimated_duration_min`: the real length once trained; before, the median of the last 8 weeks (deloads against deloads when there are any). Clocks under 10 min or over 4 h are ignored.
-- `estimated_kcal`: (3.5 − 1) MET × body weight × hours. 3.5 MET is lifting with multiple exercises in the [Compendium of Physical Activities](https://pacompendium.com/conditioning-exercise); the resting MET is taken off, so it can be added to a day's needs without counting rest twice. Null without a saved weight. A rough estimate, not a measurement.
+- `estimated_kcal`: what the session adds above rest, so it can be added to a day's needs without counting rest twice.
+  - Spent: weight × (4 MET × warm-up + 3.5 MET × lifting), in hours. 3.5 is lifting with multiple exercises, 8-15 reps, in the [Compendium of Physical Activities](https://pacompendium.com/conditioning-exercise). 4 is an assumption: the app does not know what the warm-up is, and the Compendium goes from 3.5 (light calisthenics) to 5 (moderate elliptical).
+  - Minus rest: Mifflin-St Jeor from the weight, height, age and sex in Profile; 1 kcal per kg and hour while the sex is not set.
+  - The warm-up is stored with each session since migration 0012; before that, the app's 10-minute countdown is assumed.
+  - Null without a saved profile. A rough estimate, not a measurement.
 - Discomfort is not shared (Alberto, 2026-12-22): Pollo y Arroz has no use for it.
 - The rows are as fresh as the last time EarnBurn was open.
 

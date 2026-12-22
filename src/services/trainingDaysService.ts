@@ -34,7 +34,7 @@ async function sync() {
         activeMacrocycleId,
         statuses,
         sessions,
-        weightKg: profile?.weight ?? null,
+        athlete: profile,
         localizeName: (name) => localizeDayName(name, language),
     }));
 }

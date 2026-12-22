@@ -11,7 +11,7 @@ const SETTLE_MS = 600;
 
 /**
  * Keeps the training days shared with Pollo y Arroz in step with the plan, the
- * schedule, the workouts and the body weight. Also on opening and leaving the
+ * schedule, the workouts and the profile. Also on opening and leaving the
  * app, so the days move on with the calendar.
  */
 export function useTrainingDaysSync(ready: boolean) {
@@ -23,7 +23,7 @@ export function useTrainingDaysSync(ready: boolean) {
     const enabled = useGymScheduleStore((state) => state.enabled);
     const weekdays = useGymScheduleStore((state) => state.weekdays);
     const sessionStart = useGymScheduleStore((state) => state.sessionStart);
-    const weight = useUserStore((state) => state.profile.weight);
+    const profile = useUserStore((state) => state.profile);
     // The draft closes once its workout is saved.
     const isTraining = useWorkoutDraftStore((state) => state.draft !== null);
 
@@ -33,7 +33,7 @@ export function useTrainingDaysSync(ready: boolean) {
         if (!canSync) return;
         const timeout = setTimeout(() => syncTrainingDays(), SETTLE_MS);
         return () => clearTimeout(timeout);
-    }, [canSync, macrocycles, activeMacrocycleId, language, shareTraining, enabled, weekdays, sessionStart, weight, isTraining]);
+    }, [canSync, macrocycles, activeMacrocycleId, language, shareTraining, enabled, weekdays, sessionStart, profile, isTraining]);
 
     useEffect(() => {
         if (!canSync || !shareTraining) return;

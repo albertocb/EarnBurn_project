@@ -1,7 +1,8 @@
-import { fireEvent, render } from '@testing-library/react-native';
+import { act, fireEvent, render } from '@testing-library/react-native';
 import React from 'react';
 import { useGymScheduleStore } from '../../src/store/gymScheduleStore';
 import { useSettingsStore } from '../../src/store/settingsStore';
+import { useUserStore } from '../../src/store/userStore';
 import { DEFAULT_GYM_SCHEDULE } from '../../src/training/gymReminders';
 
 const mockIsAvailable = jest.fn();
@@ -13,7 +14,7 @@ jest.mock('expo-linear-gradient', () => ({ LinearGradient: ({ children }: { chil
 jest.mock('expo-haptics', () => ({ impactAsync: jest.fn(), notificationAsync: jest.fn(), ImpactFeedbackStyle: {}, NotificationFeedbackType: {} }));
 jest.mock('../../src/components/UpdateNotice', () => ({ UpdateSettings: () => null }));
 jest.mock('../../src/db/reset', () => ({ resetDatabase: jest.fn() }));
-jest.mock('../../src/repositories/athleteRepository', () => ({ athleteRepository: {} }));
+jest.mock('../../src/repositories/athleteRepository', () => ({ athleteRepository: { updateProfile: jest.fn() } }));
 jest.mock('../../src/repositories/programRepository', () => ({ programRepository: {} }));
 
 import ProfileScreen from '../../app/(tabs)/profile';
@@ -44,5 +45,16 @@ describe('ProfileScreen: sharing with Pollo y Arroz', () => {
     it('is hidden on a build without the library', () => {
         mockIsAvailable.mockReturnValue(false);
         expect(render(<ProfileScreen />).queryByTestId('profile-share-training')).toBeNull();
+    });
+});
+
+describe('ProfileScreen: sex', () => {
+    it('is unset until picked, and tapping it again takes it back', async () => {
+        const screen = render(<ProfileScreen />);
+        expect(useUserStore.getState().profile.sex).toBeNull();
+        await act(async () => fireEvent.press(screen.getByTestId('profile-sex-male')));
+        expect(useUserStore.getState().profile.sex).toBe('male');
+        await act(async () => fireEvent.press(screen.getByTestId('profile-sex-male')));
+        expect(useUserStore.getState().profile.sex).toBeNull();
     });
 });

@@ -16,7 +16,7 @@ jest.mock('shared-health-contract', () => ({
 const mockGetSessions = jest.fn();
 jest.mock('../../src/repositories/workoutRepository', () => ({ workoutRepository: { getSessionsSince: () => mockGetSessions() } }));
 jest.mock('../../src/repositories/workoutDayStatusRepository', () => ({ workoutDayStatusRepository: { getAllStatuses: async () => [] } }));
-jest.mock('../../src/repositories/athleteRepository', () => ({ athleteRepository: { getProfile: async () => ({ weight: 80 }) } }));
+jest.mock('../../src/repositories/athleteRepository', () => ({ athleteRepository: { getProfile: async () => ({ weight: 80, height: 180, age: 30, sex: null }) } }));
 jest.mock('../../src/repositories/programRepository', () => ({ programRepository: {} }));
 
 import { syncTrainingDays } from '../../src/services/trainingDaysService';
@@ -26,7 +26,7 @@ describe('syncTrainingDays', () => {
         [mockPublish, mockClear, mockIsAvailable, mockGetSessions].forEach((mock) => mock.mockReset());
         mockIsAvailable.mockReturnValue(true);
         mockGetSessions.mockResolvedValue([
-            { date: new Date().toISOString(), durationMin: 61.7, mesocycleId: 'a', week: 1, dayIndex: 0 },
+            { date: new Date().toISOString(), durationMin: 61.7, warmupMin: 10.2, mesocycleId: 'a', week: 1, dayIndex: 0 },
         ]);
         useSettingsStore.setState({ language: 'es', shareTraining: true });
         useGymScheduleStore.setState({ ...DEFAULT_GYM_SCHEDULE, enabled: true });

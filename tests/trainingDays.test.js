@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { DEFAULT_GYM_SCHEDULE } = require('../.tmp-test/training/gymReminders.js');
-const { buildTrainingDays, estimateSessionKcal } = require('../.tmp-test/training/trainingDays.js');
+const { buildTrainingDays, estimateSessionKcal, restingKcalPerHour } = require('../.tmp-test/training/trainingDays.js');
 
 const block = (id, overrides = {}) => ({
   id, name: id, weeks: 1, focus: 'Hypertrophy', progressionModel: 'Linear',
@@ -15,8 +15,10 @@ const macro = {
 // Wednesday 16 Dec 2026, 08:00 local time. Gym on Monday, Wednesday and Friday at 12:30.
 const now = new Date(2026, 11, 16, 8, 0);
 const iso = (day, hour = 13) => new Date(2026, 11, day, hour, 0).toISOString();
-const session = (day, overrides = {}) => ({ date: iso(day), durationMin: 60, mesocycleId: 'a', week: 1, dayIndex: 0, ...overrides });
+const session = (day, overrides = {}) => ({ date: iso(day), durationMin: 60, warmupMin: 10, mesocycleId: 'a', week: 1, dayIndex: 0, ...overrides });
 const status = (day, overrides = {}) => ({ mesocycleId: 'a', week: '1', dayId: 'day-1', status: 'completed', completedAt: iso(day), ...overrides });
+
+const athlete = { weight: 80, height: 180, age: 30, sex: 'male' };
 
 function build(overrides = {}) {
   const rows = buildTrainingDays({
@@ -26,7 +28,7 @@ function build(overrides = {}) {
     activeMacrocycleId: 'macro',
     statuses: [],
     sessions: [],
-    weightKg: 80,
+    athlete,
     localizeName: (name) => `~${name}`,
     ...overrides,
   });
@@ -46,7 +48,7 @@ test('gym days ahead take the sessions of the plan in order, across blocks', () 
   assert.deepEqual(on('2026-12-16'), {
     date: '2026-12-16', is_training_day: true, planned_start_time: '12:30', session_name: '~Pull A',
     block_focus: 'hypertrophy', is_deload: false, block_week: 1, season_week: 1,
-    status: 'planned', estimated_duration_min: 60, estimated_kcal: 200,
+    status: 'planned', estimated_duration_min: 60, estimated_kcal: 213,
   });
   assert.equal(on('2026-12-18').session_name, '~Legs A');
   const deload = on('2026-12-21');
@@ -64,7 +66,7 @@ test('a trained day is what was logged, also off schedule', () => {
   const { on } = build({ statuses: [status(15)], sessions: [session(15, { durationMin: 75.4 })] });
   const row = on('2026-12-15');
   assert.deepEqual([row.is_training_day, row.status, row.session_name, row.planned_start_time], [true, 'completed', '~Push A', null]);
-  assert.deepEqual([row.estimated_duration_min, row.estimated_kcal], [75, 250]);
+  assert.deepEqual([row.estimated_duration_min, row.estimated_kcal], [75, 264]);
 });
 
 test('today, once trained, does not take another session', () => {
@@ -131,6 +133,26 @@ test('a planned session is expected to last as usual, ignoring clocks left runni
 test('no history or no weight gives no estimate rather than a made-up one', () => {
   assert.equal(build().on('2026-12-16').estimated_duration_min, null);
   assert.equal(build().on('2026-12-16').estimated_kcal, null);
-  assert.equal(build({ weightKg: null, sessions: [session(14)] }).on('2026-12-14').estimated_kcal, null);
-  assert.equal(estimateSessionKcal(60, 80), 200);
+  assert.equal(build({ athlete: null, sessions: [session(14)] }).on('2026-12-14').estimated_kcal, null);
+});
+
+test('energy: warm-up and lifting apart, minus what this athlete burns at rest', () => {
+  // At rest: (800 + 1125 - 150 + 5) / 24 = 74.2 kcal/h. Spent: 80 x (4 x 10 + 3.5 x 50) / 60 = 286.7.
+  assert.equal(Math.round(restingKcalPerHour(athlete) * 10) / 10, 74.2);
+  assert.equal(estimateSessionKcal(60, 10, athlete), 213);
+  assert.equal(estimateSessionKcal(60, 0, athlete), 206);
+  // The same body burns less at rest when female, so the session adds a little more.
+  assert.equal(estimateSessionKcal(60, 10, { ...athlete, sex: 'female' }), 219);
+  // Without the sex, rest is 1 kcal per kg and hour.
+  assert.equal(estimateSessionKcal(60, 10, { ...athlete, sex: null }), 207);
+  // A warm-up longer than the session is cut to it.
+  assert.equal(estimateSessionKcal(10, 30, { ...athlete, sex: null }), 40);
+});
+
+test('the warm-up counts as stored, and as the countdown of the app when it was not', () => {
+  const kcal = (warmupMin) => build({ sessions: [session(14, { warmupMin })] }).on('2026-12-14').estimated_kcal;
+  assert.equal(kcal(null), kcal(10));
+  assert.equal(kcal(0), 206);
+  // Days ahead expect the usual warm-up.
+  assert.equal(build({ sessions: [session(14, { warmupMin: 0 })] }).on('2026-12-16').estimated_kcal, 206);
 });

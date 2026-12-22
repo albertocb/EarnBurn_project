@@ -241,6 +241,33 @@ export default function ProfileScreen() {
                         <Input label={t('profile.bodyFat')} suffix="%" keyboardType="decimal-pad" {...fieldProps('bodyFat')} />
                     </View>
                 </View>
+                <View style={styles.settingRow}>
+                    <View style={styles.linkText}>
+                        <Text style={styles.settingText}>{t('profile.sex')}</Text>
+                        <Text style={styles.linkHint}>{t('profile.sex.hint')}</Text>
+                    </View>
+                    <View style={styles.languageOptions} accessibilityRole="radiogroup">
+                        {(['male', 'female'] as const).map((sex) => {
+                            const selected = profile.sex === sex;
+                            return (
+                                <Pressable
+                                    key={sex}
+                                    // Tapping it again takes the answer back.
+                                    onPress={() => updateProfile({ sex: selected ? null : sex })}
+                                    style={[styles.languageChip, selected && styles.languageChipSelected]}
+                                    accessibilityRole="radio"
+                                    accessibilityState={{ selected }}
+                                    hitSlop={4}
+                                    testID={`profile-sex-${sex}`}
+                                >
+                                    <Text style={[styles.languageText, selected && styles.languageTextSelected]}>
+                                        {t(`profile.sex.${sex}`)}
+                                    </Text>
+                                </Pressable>
+                            );
+                        })}
+                    </View>
+                </View>
                 {invalidField && (
                     <View style={styles.invalidRow}>
                         <Text style={styles.invalidText}>{t('profile.invalid')}</Text>

@@ -24,6 +24,8 @@ export interface WorkoutSessionData {
     date: string;
     durationSeconds?: number;
     durationMs?: number;
+    /** The warm-up, counted in the duration. */
+    warmupMs?: number;
     rpe?: number;
     notes?: string;
     plannedSessionId?: string;
@@ -132,6 +134,7 @@ export const workoutRepository = {
                 date: session.date,
                 durationSeconds: session.durationSeconds,
                 durationMs: session.durationMs,
+                warmupMs: session.warmupMs,
                 rpe: session.rpe,
                 notes: session.notes,
                 plannedSessionId: session.plannedSessionId,
@@ -316,6 +319,7 @@ export const workoutRepository = {
                 date: workoutSessions.date,
                 durationMs: workoutSessions.durationMs,
                 durationSeconds: workoutSessions.durationSeconds,
+                warmupMs: workoutSessions.warmupMs,
                 mesocycleId: microcycles.mesocycleId,
                 weekOrder: microcycles.order,
                 dayIndex: plannedSessions.dayOfWeek,
@@ -327,11 +331,12 @@ export const workoutRepository = {
             .where(gte(workoutSessions.date, since))
             .orderBy(workoutSessions.date);
 
-        return rows.map(({ date, durationMs, durationSeconds, mesocycleId, weekOrder, dayIndex }) => {
+        return rows.map(({ date, durationMs, durationSeconds, warmupMs, mesocycleId, weekOrder, dayIndex }) => {
             const ms = durationMs ?? (durationSeconds === null ? null : durationSeconds * 1000);
             return {
                 date,
                 durationMin: ms === null ? null : ms / 60_000,
+                warmupMin: warmupMs === null ? null : warmupMs / 60_000,
                 mesocycleId,
                 week: weekOrder === null ? null : weekOrder + 1,
                 dayIndex,

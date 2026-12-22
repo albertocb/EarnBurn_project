@@ -85,6 +85,13 @@
       "when": 1801094400000,
       "tag": "0011_discomfort_score",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "6",
+      "when": 1802217600000,
+      "tag": "0012_sex_and_warmup",
+      "breakpoints": true
     }
   ]
 }

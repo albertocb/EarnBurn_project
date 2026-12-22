@@ -16,6 +16,7 @@ export const athleteRepository = {
             weight: p.weight,
             bodyFat: p.bodyFat ?? 0,
             units: p.units === 'imperial' ? 'imperial' : 'metric',
+            sex: p.sex === 'male' || p.sex === 'female' ? p.sex : null,
         };
     },
 
@@ -28,6 +29,7 @@ export const athleteRepository = {
             weight: stats.weight,
             bodyFat: stats.bodyFat,
             units: stats.units,
+            sex: stats.sex,
         };
 
         db.transaction((tx) => {

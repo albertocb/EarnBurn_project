@@ -1,6 +1,7 @@
 import type { TrainingDaysRow } from 'shared-health-contract';
 import { getCalendarWeekCount, getSplitTemplate, isDeloadWeekIndex } from '../services/planningService';
-import type { Focus, Macrocycle, Mesocycle } from '../store/types';
+import type { AthleteStats, Focus, Macrocycle, Mesocycle } from '../store/types';
+import { WARMUP_MS } from '../constants/timer';
 import { toLocalDayKey } from '../utils/date';
 import { formatClock, GymSchedule, LoggedDay, SKIPPED_AFTER_MS, upcomingPlanDays } from './gymReminders';
 
@@ -19,21 +20,29 @@ export const DURATION_LOOKBACK_DAYS = 56;
 const MIN_SESSION_MIN = 10;
 const MAX_SESSION_MIN = 240;
 
-/** Resistance training, multiple exercises, 8-15 reps (Compendium of Physical Activities). */
+/** Resistance training, multiple exercises, 8-15 reps (Compendium of Physical Activities, 02054). */
 const LIFTING_MET = 3.5;
-const RESTING_MET = 1;
+/** The app does not know what the warm-up is: between light calisthenics (3.5) and moderate elliptical (5). */
+const WARMUP_MET = 4;
+/** The app's own countdown, for sessions whose warm-up was not stored. */
+const DEFAULT_WARMUP_MIN = WARMUP_MS / 60_000;
 
 /** A logged workout, with its place in the plan when it came from one. */
 export interface LoggedSession {
     /** ISO timestamp. */
     date: string;
     durationMin: number | null;
+    /** The warm-up, part of the duration; null when it was not stored. */
+    warmupMin: number | null;
     mesocycleId: string | null;
     /** 1-based calendar week inside the mesocycle. */
     week: number | null;
     /** 0-based day of the split. */
     dayIndex: number | null;
 }
+
+/** What the energy estimate needs from the profile: kg, cm and years. */
+export type Athlete = Pick<AthleteStats, 'weight' | 'height' | 'age' | 'sex'>;
 
 export interface TrainingDaysInput {
     now: Date;
@@ -43,8 +52,8 @@ export interface TrainingDaysInput {
     statuses: (LoggedDay & { status: 'completed' | 'partial' })[];
     /** Sessions of the last DURATION_LOOKBACK_DAYS days. */
     sessions: LoggedSession[];
-    /** Null when the athlete never saved it: then no energy is estimated. */
-    weightKg: number | null;
+    /** Null when the athlete never saved a profile: then no energy is estimated. */
+    athlete: Athlete | null;
     /** Day name in the app's language. */
     localizeName: (name: string) => string;
 }
@@ -94,12 +103,24 @@ function median(values: number[]): number | null {
 }
 
 /**
- * Energy a session adds to the day, in kcal: what lifting burns above resting,
- * so adding it to a day's needs does not count the resting part twice.
+ * Energy at rest, in kcal per hour (Mifflin-St Jeor). Without the sex, the
+ * usual 1 kcal per kg and hour.
  */
-export function estimateSessionKcal(durationMin: number | null, weightKg: number | null): number | null {
-    if (durationMin === null || weightKg === null) return null;
-    return Math.round((LIFTING_MET - RESTING_MET) * weightKg * (durationMin / 60));
+export function restingKcalPerHour({ weight, height, age, sex }: Athlete): number {
+    if (sex === null) return weight;
+    return (10 * weight + 6.25 * height - 5 * age + (sex === 'male' ? 5 : -161)) / 24;
+}
+
+/**
+ * Energy a session adds to the day, in kcal: warm-up and lifting, each at its
+ * own rate, minus what this athlete would have burned resting, so adding it to
+ * a day's needs does not count the resting part twice.
+ */
+export function estimateSessionKcal(durationMin: number | null, warmupMin: number, athlete: Athlete | null): number | null {
+    if (durationMin === null || athlete === null) return null;
+    const warmup = Math.min(Math.max(0, warmupMin), durationMin);
+    const spent = athlete.weight * (WARMUP_MET * warmup + LIFTING_MET * (durationMin - warmup)) / 60;
+    return Math.max(0, Math.round(spent - restingKcalPerHour(athlete) * durationMin / 60));
 }
 
 /**
@@ -109,7 +130,7 @@ export function estimateSessionKcal(durationMin: number | null, weightKg: number
  * (and today, until it is trained) are left out instead of passing as rest.
  */
 export function buildTrainingDays(input: TrainingDaysInput): TrainingDaysRow[] {
-    const { now, schedule, macrocycles, activeMacrocycleId, statuses, sessions, weightKg, localizeName } = input;
+    const { now, schedule, macrocycles, activeMacrocycleId, statuses, sessions, athlete, localizeName } = input;
     const hasSchedule = schedule.enabled && schedule.weekdays.length > 0;
     const macro = macrocycles.find((item) => item.id === activeMacrocycleId);
     const upcoming = upcomingPlanDays(macro, statuses);
@@ -124,6 +145,8 @@ export function buildTrainingDays(input: TrainingDaysInput): TrainingDaysRow[] {
         const minutes = median(durationsOf(deload)) ?? median(durationsOf(null));
         return minutes === null ? null : Math.round(minutes);
     };
+
+    const usualWarmup = median(sessions.map((s) => s.warmupMin).filter((minutes) => minutes !== null)) ?? DEFAULT_WARMUP_MIN;
 
     const sessionsByDay = new Map<string, LoggedSession[]>();
     for (const session of sessions) {
@@ -143,10 +166,13 @@ export function buildTrainingDays(input: TrainingDaysInput): TrainingDaysRow[] {
             && status.mesocycleId === s.mesocycleId
             && status.week === String(s.week)
             && toLocalDayKey(new Date(status.completedAt)) === date));
-        const known = done.map((s) => plausibleDuration(s.durationMin)).filter((minutes) => minutes !== null);
+        const known = done.filter((s) => plausibleDuration(s.durationMin) !== null);
         const duration = known.length > 0
-            ? Math.round(known.reduce((sum, minutes) => sum + minutes, 0))
+            ? Math.round(known.reduce((sum, s) => sum + (s.durationMin ?? 0), 0))
             : usualDuration(position.is_deload);
+        const warmup = known.length > 0
+            ? known.reduce((sum, s) => sum + (s.warmupMin ?? DEFAULT_WARMUP_MIN), 0)
+            : usualWarmup;
         return {
             date,
             is_training_day: true,
@@ -155,7 +181,7 @@ export function buildTrainingDays(input: TrainingDaysInput): TrainingDaysRow[] {
             ...position,
             status: isCompleted ? 'completed' : 'partial',
             estimated_duration_min: duration,
-            estimated_kcal: estimateSessionKcal(duration, weightKg),
+            estimated_kcal: estimateSessionKcal(duration, warmup, athlete),
         };
     };
 
@@ -219,7 +245,7 @@ export function buildTrainingDays(input: TrainingDaysInput): TrainingDaysRow[] {
             ...position,
             status: 'planned',
             estimated_duration_min: duration,
-            estimated_kcal: estimateSessionKcal(duration, weightKg),
+            estimated_kcal: estimateSessionKcal(duration, usualWarmup, athlete),
         };
         rows.push(row);
     }

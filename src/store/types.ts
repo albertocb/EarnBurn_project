@@ -5,6 +5,8 @@ export interface AthleteStats {
     weight: number; // in kg
     bodyFat: number; // percentage
     units: 'metric' | 'imperial';
+    /** Only used to estimate the energy spent at rest. Null until the athlete says. */
+    sex: 'male' | 'female' | null;
 }
 
 export interface MetricEntry {

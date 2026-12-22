@@ -3,6 +3,8 @@ import React from 'react';
 import { useGymScheduleStore } from '../../src/store/gymScheduleStore';
 import { useSettingsStore } from '../../src/store/settingsStore';
 import { useUserStore } from '../../src/store/userStore';
+import { useMeasurementStore } from '../../src/store/measurementStore';
+import { toLocalDayKey } from '../../src/utils/date';
 import { DEFAULT_GYM_SCHEDULE } from '../../src/training/gymReminders';
 
 const mockIsAvailable = jest.fn();
@@ -15,6 +17,7 @@ jest.mock('expo-haptics', () => ({ impactAsync: jest.fn(), notificationAsync: je
 jest.mock('../../src/components/UpdateNotice', () => ({ UpdateSettings: () => null }));
 jest.mock('../../src/db/reset', () => ({ resetDatabase: jest.fn() }));
 jest.mock('../../src/repositories/athleteRepository', () => ({ athleteRepository: { updateProfile: jest.fn() } }));
+jest.mock('../../src/repositories/measurementRepository', () => ({ measurementRepository: {} }));
 jest.mock('../../src/repositories/programRepository', () => ({ programRepository: {} }));
 
 import ProfileScreen from '../../app/(tabs)/profile';
@@ -66,5 +69,20 @@ describe('ProfileScreen: sex', () => {
         expect(useUserStore.getState().profile.sex).toBe('male');
         await act(async () => fireEvent.press(screen.getByTestId('profile-sex-male')));
         expect(useUserStore.getState().profile.sex).toBeNull();
+    });
+});
+
+describe('ProfileScreen: body measurements', () => {
+    it('says when it is time to measure again', () => {
+        const daysAgo = (days: number) => toLocalDayKey(new Date(Date.now() - days * 86_400_000));
+        useSettingsStore.setState({ language: 'es' });
+        const measured = (days: number) =>
+            act(() => useMeasurementStore.setState({ entries: [{ date: daysAgo(days), place: 'waist', valueCm: 84 }] }));
+        const screen = render(<ProfileScreen />);
+        expect(screen.getByText(/^Brazo, pecho, cintura/)).toBeTruthy();
+        measured(10);
+        expect(screen.getByText(/^Las últimas, el /)).toBeTruthy();
+        measured(30);
+        expect(screen.getByText(/^Toca volver a medirse/)).toBeTruthy();
     });
 });

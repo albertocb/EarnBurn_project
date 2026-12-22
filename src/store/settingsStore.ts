@@ -14,6 +14,9 @@ interface SettingsState {
     /** For the energy estimate of the training days. */
     warmupEffort: WarmupEffort;
     setWarmupEffort: (warmupEffort: WarmupEffort) => void;
+    /** Whether to notify when it is time to take the measurements again. */
+    measureReminder: boolean;
+    setMeasureReminder: (measureReminder: boolean) => void;
 }
 
 /**
@@ -29,11 +32,18 @@ export const useSettingsStore = create<SettingsState>()(
             setShareTraining: (shareTraining) => set({ shareTraining }),
             warmupEffort: 'moderate',
             setWarmupEffort: (warmupEffort) => set({ warmupEffort }),
+            measureReminder: false,
+            setMeasureReminder: (measureReminder) => set({ measureReminder }),
         }),
         {
             name: 'earnburn.settings',
             storage: persistStorage,
-            partialize: ({ language, shareTraining, warmupEffort }) => ({ language, shareTraining, warmupEffort }),
+            partialize: ({ language, shareTraining, warmupEffort, measureReminder }) => ({
+                language,
+                shareTraining,
+                warmupEffort,
+                measureReminder,
+            }),
         }
     )
 );

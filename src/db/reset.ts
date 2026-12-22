@@ -1,6 +1,7 @@
 import { db } from './client';
 import {
     athleteProfile,
+    bodyMeasurements,
     bodyMetrics,
     discomfortReports,
     macrocycles,
@@ -33,6 +34,7 @@ export const resetDatabase = async () => {
         tx.delete(mesocycles).run();
         tx.delete(macrocycles).run();
 
+        tx.delete(bodyMeasurements).run();
         tx.delete(bodyMetrics).run();
         tx.delete(athleteProfile).run();
     });

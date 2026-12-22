@@ -72,6 +72,21 @@ test('a backup from an older version is migrated and replaces every row', async 
   assert.equal(rows(current, 'SELECT COUNT(*) AS n FROM body_metrics')[0].n, 2);
 });
 
+test('measurements travel in the backup; one from before they existed restores with none', async () => {
+  const backup = await openDb();
+  backup.execSync(`INSERT INTO body_measurements (date, place, value_cm) VALUES ('2026-12-01', 'armLeft', 37.5)`);
+  stampBackup(backup, meta);
+  const current = await openDb();
+  replaceAllData(current, backup);
+  assert.deepEqual(rows(current, 'SELECT * FROM body_measurements'), [{ date: '2026-12-01', place: 'armLeft', value_cm: 37.5 }]);
+
+  const older = await openDb(12);
+  stampBackup(older, meta);
+  await migrate(drizzle(older));
+  replaceAllData(current, older);
+  assert.deepEqual(rows(current, 'SELECT * FROM body_measurements'), []);
+});
+
 test('a broken backup leaves the current data untouched', async () => {
   const current = await openDb();
   current.execSync(`INSERT INTO workout_sessions (id, date) VALUES ('keep', '2026-12-17T18:00:00.000Z')`);

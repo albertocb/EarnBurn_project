@@ -19,6 +19,16 @@ export const bodyMetrics = sqliteTable('body_metrics', {
     bodyFat: real('body_fat'),
 });
 
+// Tape measurements (src/training/measurements.ts): one value per place and
+// day. A paired place has its side in the name: 'armLeft', 'armRight'.
+export const bodyMeasurements = sqliteTable('body_measurements', {
+    date: text('date').notNull(), // local day, YYYY-MM-DD
+    place: text('place').notNull(),
+    valueCm: real('value_cm').notNull(),
+}, (table) => ({
+    pk: primaryKey({ columns: [table.date, table.place] }),
+}));
+
 // --- Program Structure ---
 export const macrocycles = sqliteTable('macrocycles', {
     id: text('id').primaryKey(), // UUID

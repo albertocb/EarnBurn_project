@@ -26,6 +26,7 @@ jest.mock('../../src/services/backupService', () => ({
     restoreBackup: (...args: unknown[]) => mockRestore(...args),
     shareBackup: jest.fn(),
 }));
+jest.mock('../../src/repositories/measurementRepository', () => ({ measurementRepository: { getAll: jest.fn().mockResolvedValue([]) } }));
 jest.mock('../../src/store/programStore', () => ({
     useProgramStore: { getState: () => ({ reset: jest.fn(), init: jest.fn().mockResolvedValue(undefined) }) },
 }));

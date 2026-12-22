@@ -21,6 +21,7 @@ import {
 } from '../src/services/backupService';
 import { useBackupStore } from '../src/store/backupStore';
 import { useGymScheduleStore } from '../src/store/gymScheduleStore';
+import { useMeasurementStore } from '../src/store/measurementStore';
 import { useProgramStore } from '../src/store/programStore';
 import { useSettingsStore } from '../src/store/settingsStore';
 import { useTimerStore } from '../src/store/timerStore';
@@ -49,7 +50,12 @@ async function reloadStores() {
     await Promise.all([useSettingsStore.persist.rehydrate(), useGymScheduleStore.persist.rehydrate()]);
     useProgramStore.getState().reset();
     useUserStore.getState().reset();
-    await Promise.all([useProgramStore.getState().init(), useUserStore.getState().init()]);
+    useMeasurementStore.getState().reset();
+    await Promise.all([
+        useProgramStore.getState().init(),
+        useUserStore.getState().init(),
+        useMeasurementStore.getState().init(),
+    ]);
 }
 
 /**

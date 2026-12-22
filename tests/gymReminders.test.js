@@ -5,6 +5,7 @@ const {
   formatClock,
   planReminders,
   reminderTimes,
+  todaySession,
   trainedOn,
   upcomingSessions,
 } = require('../.tmp-test/training/gymReminders.js');
@@ -93,4 +94,35 @@ test('trainedOn compares calendar days in local time', () => {
   const logged = [{ mesocycleId: 'm', week: '1', dayId: 'day-1', completedAt: new Date(2026, 11, 14, 13, 0).toISOString() }];
   assert.equal(trainedOn(monday, logged), true);
   assert.equal(trainedOn(new Date(2026, 11, 15, 8, 0), logged), false);
+});
+
+test('a day marked as skipped has no reminders and passes its session on at once', () => {
+  const skipped = { ...schedule, skippedDay: '2026-12-14' };
+  const input = { now: monday, upcoming: ['Push A', 'Pull A'], trainedToday: false, days: 3 };
+  assert.deepEqual(
+    planReminders({ ...input, schedule: skipped }).map((r) => [at(r.at), r.dayName]),
+    [['16 11:50', 'Push A'], ['16 12:10', 'Push A']]
+  );
+  // Undone, the reminders are the ones of any gym day.
+  assert.deepEqual(planReminders({ ...input, schedule: { ...skipped, skippedDay: null } }), planReminders({ ...input, schedule }));
+  // The mark expires with its day.
+  const wednesday = new Date(2026, 11, 16, 8, 0);
+  assert.equal(planReminders({ ...input, schedule: skipped, now: wednesday, days: 1 }).length, 2);
+});
+
+test('today can be skipped until it is trained or it is too late to go', () => {
+  const input = { schedule, now: monday, upcoming: ['Push A', 'Pull A'], trainedToday: false };
+  assert.deepEqual(todaySession(input), { dayName: 'Push A', skipped: false, nextGymDay: new Date(2026, 11, 16) });
+  assert.equal(todaySession({ ...input, schedule: { ...schedule, skippedDay: '2026-12-14' } }).skipped, true);
+  assert.equal(todaySession({ ...input, upcoming: [] }).dayName, null);
+  assert.equal(todaySession({ ...input, trainedToday: true }), null);
+  assert.equal(todaySession({ ...input, now: new Date(2026, 11, 14, 15, 31) }), null);
+  assert.equal(todaySession({ ...input, now: new Date(2026, 11, 15, 8, 0) }), null);
+  assert.equal(todaySession({ ...input, schedule: { ...schedule, enabled: false } }), null);
+});
+
+test('a skipped session moves to the next gym day, a week later when there is only one', () => {
+  const next = (weekdays, now) => todaySession({ schedule: { ...schedule, weekdays }, now, upcoming: [], trainedToday: false }).nextGymDay;
+  assert.deepEqual(next([1, 5], new Date(2026, 11, 18, 8, 0)), new Date(2026, 11, 21));
+  assert.deepEqual(next([1], monday), new Date(2026, 11, 21));
 });

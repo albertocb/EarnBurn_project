@@ -12,10 +12,13 @@ import { resetDatabase } from '../../src/db/reset';
 import { LANGUAGES } from '../../src/i18n';
 import { useT } from '../../src/i18n/useT';
 import { AnalyticsService } from '../../src/services/analyticsService';
+import { openHealthConnectSettings, hasHealthConnect } from '../../src/services/healthConnect';
+import { turnOffBodySharing, turnOnBodySharing } from '../../src/services/bodySharingService';
 import { useBackupStore } from '../../src/store/backupStore';
 import { useGymScheduleStore } from '../../src/store/gymScheduleStore';
 import { useSettingsStore } from '../../src/store/settingsStore';
 import { useProgramStore } from '../../src/store/programStore';
+import { useSharedBodyStore } from '../../src/store/sharedBodyStore';
 import { useTimerStore } from '../../src/store/timerStore';
 import { AthleteStats } from '../../src/store/types';
 import { useUserStore } from '../../src/store/userStore';
@@ -134,6 +137,8 @@ export default function ProfileScreen() {
     const setLanguage = useSettingsStore((state) => state.setLanguage);
     const shareTraining = useSettingsStore((state) => state.shareTraining);
     const setShareTraining = useSettingsStore((state) => state.setShareTraining);
+    const shareBody = useSettingsStore((state) => state.shareBody);
+    const bodyNeedsPermission = useSharedBodyStore((state) => state.needsPermission);
     const warmupEffort = useSettingsStore((state) => state.warmupEffort);
     const setWarmupEffort = useSettingsStore((state) => state.setWarmupEffort);
     const gymSchedule = useGymScheduleStore();
@@ -213,6 +218,26 @@ export default function ProfileScreen() {
                 },
             ]
         );
+    };
+
+    const startSharingBody = async () => {
+        try {
+            const result = await turnOnBodySharing();
+            if (result === 'on') return;
+            Alert.alert(
+                t('profile.body.title'),
+                t(`profile.body.${result}`),
+                result === 'denied'
+                    ? [
+                        { text: t('common.cancel'), style: 'cancel' },
+                        { text: t('profile.body.open'), onPress: openHealthConnectSettings },
+                    ]
+                    : undefined
+            );
+        } catch (e) {
+            console.error('Failed to turn on Health Connect', e);
+            Alert.alert(t('profile.body.title'), t('profile.body.unavailable'));
+        }
     };
 
     const units = profile.units;
@@ -343,7 +368,30 @@ export default function ProfileScreen() {
                 </Card>
             </Pressable>
 
-            {/* Only on builds with the library: not in Expo Go. */}
+            {/* Both cards, only on builds with their library: not in Expo Go. */}
+            {hasHealthConnect() && (
+                <Card>
+                    <View style={styles.settingRow}>
+                        <Text style={[styles.settingText, styles.linkText]}>{t('profile.body.title')}</Text>
+                        <Switch
+                            value={shareBody}
+                            onValueChange={(on) => (on ? startSharingBody() : turnOffBodySharing())}
+                            trackColor={{ false: colors.surfaceHighlight, true: colors.primary }}
+                            accessibilityLabel={t('profile.body.title')}
+                            testID="profile-share-body"
+                        />
+                    </View>
+                    <Text style={styles.settingHint}>{t('profile.body.hint')}</Text>
+                    {shareBody && bodyNeedsPermission && (
+                        <View style={styles.invalidRow}>
+                            <Text style={styles.invalidText}>{t('profile.body.needsPermission')}</Text>
+                            <Text style={styles.invalidAction} onPress={startSharingBody} testID="profile-body-allow">
+                                {t('profile.body.allow')}
+                            </Text>
+                        </View>
+                    )}
+                </Card>
+            )}
             {isAvailable() && (
                 <Card>
                     <View style={styles.settingRow}>

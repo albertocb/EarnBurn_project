@@ -11,6 +11,9 @@ interface SettingsState {
     /** Whether Pollo y Arroz can read the training days, on this phone. Off until the athlete turns it on. */
     shareTraining: boolean;
     setShareTraining: (shareTraining: boolean) => void;
+    /** Whether weight and body fat go through Health Connect. Off until the athlete turns it on. */
+    shareBody: boolean;
+    setShareBody: (shareBody: boolean) => void;
     /** For the energy estimate of the training days. */
     warmupEffort: WarmupEffort;
     setWarmupEffort: (warmupEffort: WarmupEffort) => void;
@@ -27,13 +30,15 @@ export const useSettingsStore = create<SettingsState>()(
             setLanguage: (language) => set({ language }),
             shareTraining: false,
             setShareTraining: (shareTraining) => set({ shareTraining }),
+            shareBody: false,
+            setShareBody: (shareBody) => set({ shareBody }),
             warmupEffort: 'moderate',
             setWarmupEffort: (warmupEffort) => set({ warmupEffort }),
         }),
         {
             name: 'earnburn.settings',
             storage: persistStorage,
-            partialize: ({ language, shareTraining, warmupEffort }) => ({ language, shareTraining, warmupEffort }),
+            partialize: ({ language, shareTraining, shareBody, warmupEffort }) => ({ language, shareTraining, shareBody, warmupEffort }),
         }
     )
 );

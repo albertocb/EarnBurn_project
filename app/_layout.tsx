@@ -5,6 +5,7 @@ import { ActivityIndicator, AppState, Text, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { useRunMigrations } from '../src/db/migrations';
 import { useAutoBackup } from '../src/hooks/useAutoBackup';
+import { useBodySharingSync } from '../src/hooks/useBodySharingSync';
 import { useGymReminderSync } from '../src/hooks/useGymReminderSync';
 import { useTrainingDaysSync } from '../src/hooks/useTrainingDaysSync';
 import { useProgramStore } from '../src/store/programStore';
@@ -19,6 +20,7 @@ export default function RootLayout() {
     useGymReminderSync(success);
     useAutoBackup(success);
     useTrainingDaysSync(success);
+    useBodySharingSync(success);
 
     useEffect(() => {
         if (success) {

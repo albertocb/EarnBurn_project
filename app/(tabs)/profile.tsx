@@ -2,6 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import React, { useEffect, useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
+import { isAvailable } from 'shared-health-contract';
 import { AppScreen } from '../../src/components/AppScreen';
 import { Card } from '../../src/components/common/Card';
 import { HoldButton } from '../../src/components/common/HoldButton';
@@ -21,6 +22,7 @@ import { useUserStore } from '../../src/store/userStore';
 import { useWorkoutDraftStore } from '../../src/store/workoutDraftStore';
 import { borderRadius, colors, spacing, typography } from '../../src/theme/theme';
 import { formatClock, reminderTimes } from '../../src/training/gymReminders';
+import { WARMUP_EFFORTS } from '../../src/training/trainingDays';
 import { formatDayMonth, toLocalDayKey } from '../../src/utils/date';
 import { formatDecimal, parseDecimal, parseWholeNumber } from '../../src/utils/number';
 import {
@@ -130,6 +132,10 @@ export default function ProfileScreen() {
     const updateProfile = useUserStore((state) => state.updateProfile);
     const language = useSettingsStore((state) => state.language);
     const setLanguage = useSettingsStore((state) => state.setLanguage);
+    const shareTraining = useSettingsStore((state) => state.shareTraining);
+    const setShareTraining = useSettingsStore((state) => state.setShareTraining);
+    const warmupEffort = useSettingsStore((state) => state.warmupEffort);
+    const setWarmupEffort = useSettingsStore((state) => state.setWarmupEffort);
     const gymSchedule = useGymScheduleStore();
     const gymTimes = reminderTimes(gymSchedule);
     const backupAuto = useBackupStore((state) => state.autoEnabled);
@@ -238,6 +244,33 @@ export default function ProfileScreen() {
                         <Input label={t('profile.bodyFat')} suffix="%" keyboardType="decimal-pad" {...fieldProps('bodyFat')} />
                     </View>
                 </View>
+                <View style={styles.settingRow}>
+                    <View style={styles.linkText}>
+                        <Text style={styles.settingText}>{t('profile.sex')}</Text>
+                        <Text style={styles.linkHint}>{t('profile.sex.hint')}</Text>
+                    </View>
+                    <View style={styles.languageOptions} accessibilityRole="radiogroup">
+                        {(['male', 'female'] as const).map((sex) => {
+                            const selected = profile.sex === sex;
+                            return (
+                                <Pressable
+                                    key={sex}
+                                    // Tapping it again takes the answer back.
+                                    onPress={() => updateProfile({ sex: selected ? null : sex })}
+                                    style={[styles.languageChip, selected && styles.languageChipSelected]}
+                                    accessibilityRole="radio"
+                                    accessibilityState={{ selected }}
+                                    hitSlop={4}
+                                    testID={`profile-sex-${sex}`}
+                                >
+                                    <Text style={[styles.languageText, selected && styles.languageTextSelected]}>
+                                        {t(`profile.sex.${sex}`)}
+                                    </Text>
+                                </Pressable>
+                            );
+                        })}
+                    </View>
+                </View>
                 {invalidField && (
                     <View style={styles.invalidRow}>
                         <Text style={styles.invalidText}>{t('profile.invalid')}</Text>
@@ -309,6 +342,53 @@ export default function ProfileScreen() {
                     <Ionicons name="chevron-forward" size={20} color={colors.textSecondary} />
                 </Card>
             </Pressable>
+
+            {/* Only on builds with the library: not in Expo Go. */}
+            {isAvailable() && (
+                <Card>
+                    <View style={styles.settingRow}>
+                        <Text style={[styles.settingText, styles.linkText]}>{t('profile.share')}</Text>
+                        <Switch
+                            value={shareTraining}
+                            onValueChange={setShareTraining}
+                            trackColor={{ false: colors.surfaceHighlight, true: colors.primary }}
+                            accessibilityLabel={t('profile.share')}
+                            testID="profile-share-training"
+                        />
+                    </View>
+                    <Text style={styles.settingHint}>{t('profile.share.hint')}</Text>
+                    {shareTraining && !(gymSchedule.enabled && gymSchedule.weekdays.length > 0) && (
+                        <Text style={styles.settingHint}>{t('profile.share.noSchedule')}</Text>
+                    )}
+                    {shareTraining && (
+                        <>
+                            <View style={styles.settingDivider} />
+                            <Text style={styles.settingText}>{t('profile.warmup')}</Text>
+                            <View style={[styles.languageOptions, styles.chipsBelow]} accessibilityRole="radiogroup">
+                                {WARMUP_EFFORTS.map((effort) => {
+                                    const selected = effort === warmupEffort;
+                                    return (
+                                        <Pressable
+                                            key={effort}
+                                            onPress={() => setWarmupEffort(effort)}
+                                            style={[styles.languageChip, selected && styles.languageChipSelected]}
+                                            accessibilityRole="radio"
+                                            accessibilityState={{ selected }}
+                                            hitSlop={4}
+                                            testID={`profile-warmup-${effort}`}
+                                        >
+                                            <Text style={[styles.languageText, selected && styles.languageTextSelected]}>
+                                                {t(`profile.warmup.${effort}`)}
+                                            </Text>
+                                        </Pressable>
+                                    );
+                                })}
+                            </View>
+                            <Text style={styles.settingHint}>{t(`profile.warmup.${warmupEffort}Hint`)}</Text>
+                        </>
+                    )}
+                </Card>
+            )}
 
             <Card>
                 <View style={styles.settingRow}>
@@ -399,6 +479,7 @@ const styles = StyleSheet.create({
     settingHint: { ...typography.caption, color: colors.textDim, marginTop: spacing.s },
     settingDivider: { height: 1, backgroundColor: colors.border, marginVertical: spacing.m },
     languageOptions: { flexDirection: 'row', gap: spacing.s },
+    chipsBelow: { marginTop: spacing.s },
     languageChip: {
         paddingHorizontal: spacing.m,
         paddingVertical: spacing.xs,

@@ -9,6 +9,7 @@ export const athleteProfile = sqliteTable('athlete_profile', {
     weight: real('weight').notNull(), // kg
     bodyFat: real('body_fat'), // percentage
     units: text('units', { enum: ['metric', 'imperial'] }).notNull().default('metric'),
+    sex: text('sex'), // 'male' | 'female'; null until the athlete says
 });
 
 export const bodyMetrics = sqliteTable('body_metrics', {
@@ -101,6 +102,7 @@ export const workoutSessions = sqliteTable('workout_sessions', {
     date: text('date').notNull(),
     durationSeconds: integer('duration_seconds'),
     durationMs: integer('duration_ms'),
+    warmupMs: integer('warmup_ms'), // part of the duration; null on sessions logged before migration 0012
     rpe: real('rpe'), // Session RPE
     notes: text('notes'),
 });

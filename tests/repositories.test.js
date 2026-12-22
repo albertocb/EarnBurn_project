@@ -434,7 +434,7 @@ test('discomfort is saved with its session, and a later session answers how it w
 test('the profile is a single row that later saves update', async () => {
   assert.equal(await athleteRepository.getProfile(), null);
 
-  const profile = { name: 'Alba', age: 30, height: 170, weight: 64.5, bodyFat: 20, units: 'metric' };
+  const profile = { name: 'Alba', age: 30, height: 170, weight: 64.5, bodyFat: 20, units: 'metric', sex: 'female' };
   await athleteRepository.updateProfile(profile);
   await athleteRepository.updateProfile({ ...profile, weight: 63.8, units: 'imperial' });
 
@@ -461,7 +461,7 @@ test('resetDatabase empties every table', async () => {
     skipped: [{ id: 's1-skip-0', exerciseName: 'Leg Press', reason: 'unwell' }],
     dayStatus: dayStatus(),
   }));
-  await athleteRepository.updateProfile({ name: 'Alba', age: 30, height: 170, weight: 64, bodyFat: 20, units: 'metric' });
+  await athleteRepository.updateProfile({ name: 'Alba', age: 30, height: 170, weight: 64, bodyFat: 20, units: 'metric', sex: 'female' });
   await athleteRepository.saveMetricForDay({ date: '2026-02-03', weight: 64, bodyFat: 20 });
 
   await resetDatabase();
@@ -515,4 +515,25 @@ test('addMesocycles writes no block when one of them cannot be stored', async ()
     { meso: bad, plan: badPlan },
   ]));
   for (const table of PLAN_TABLES) assert.equal(count(table), 0, `${table} kept rows from a failed insert`);
+});
+
+test('sessions come with their place in the plan, and stay when their block is deleted', async () => {
+  await resetDatabase();
+  await programRepository.createMacrocycle({ id: 'macro', name: 'Plan', startDate: '2026-01-01', mesocycles: [] });
+  await seedMesocycle('a');
+  const inPlan = workout('w1');
+  inPlan.session.plannedSessionId = 'a-week-1-d2';
+  inPlan.session.warmupMs = 540_000;
+  await workoutRepository.saveWorkout(inPlan);
+  await workoutRepository.saveWorkout(workout('w2', { session: { id: 'w2', date: '2026-02-03T18:00:00.000Z', durationSeconds: 1800 } }));
+
+  assert.deepEqual(await workoutRepository.getSessionsSince('2026-02-01'), [
+    { date: '2026-02-02T18:00:00.000Z', durationMin: 60, warmupMin: 9, mesocycleId: 'a', week: 2, dayIndex: 2 },
+    { date: '2026-02-03T18:00:00.000Z', durationMin: 30, warmupMin: null, mesocycleId: null, week: null, dayIndex: null },
+  ]);
+  assert.equal((await workoutRepository.getSessionsSince('2026-02-03')).length, 1);
+
+  await programRepository.deleteMesocycle('a');
+  const [first] = await workoutRepository.getSessionsSince('2026-02-01');
+  assert.deepEqual([first.mesocycleId, first.week, first.durationMin], [null, null, 60]);
 });

@@ -665,6 +665,7 @@ export default function WorkoutScreen() {
         const now = new Date().toISOString();
         // The warm-up is part of the session.
         const durationMs = useTimerStore.getState().getElapsedMs();
+        const warmupMs = useTimerStore.getState().warmupMs ?? undefined;
         const sessionId = createId('session');
         const skipped: SkippedExerciseData[] = exercises
             .filter((exercise) => exercise.skipReason !== undefined)
@@ -691,6 +692,7 @@ export default function WorkoutScreen() {
                     id: sessionId,
                     date: now,
                     durationMs,
+                    warmupMs,
                     durationSeconds: Math.floor(durationMs / 1000),
                     plannedSessionId: draft.plannedSessionId,
                 },

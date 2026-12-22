@@ -20,6 +20,7 @@ const DEFAULT_PROFILE: AthleteStats = {
     weight: 75,
     bodyFat: 15,
     units: 'metric',
+    sex: null,
 };
 
 export const useUserStore = create<UserState>((set, get) => ({

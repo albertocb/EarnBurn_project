@@ -1,12 +1,19 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { deviceLanguage, Language } from '../i18n';
+import type { WarmupEffort } from '../training/trainingDays';
 import { persistStorage } from './storage';
 
 interface SettingsState {
     /** Language of the interface; the phone's language until the user picks one. */
     language: Language;
     setLanguage: (language: Language) => void;
+    /** Whether Pollo y Arroz can read the training days, on this phone. Off until the athlete turns it on. */
+    shareTraining: boolean;
+    setShareTraining: (shareTraining: boolean) => void;
+    /** For the energy estimate of the training days. */
+    warmupEffort: WarmupEffort;
+    setWarmupEffort: (warmupEffort: WarmupEffort) => void;
 }
 
 /**
@@ -18,11 +25,15 @@ export const useSettingsStore = create<SettingsState>()(
         (set) => ({
             language: deviceLanguage(),
             setLanguage: (language) => set({ language }),
+            shareTraining: false,
+            setShareTraining: (shareTraining) => set({ shareTraining }),
+            warmupEffort: 'moderate',
+            setWarmupEffort: (warmupEffort) => set({ warmupEffort }),
         }),
         {
             name: 'earnburn.settings',
             storage: persistStorage,
-            partialize: (state) => ({ language: state.language }),
+            partialize: ({ language, shareTraining, warmupEffort }) => ({ language, shareTraining, warmupEffort }),
         }
     )
 );

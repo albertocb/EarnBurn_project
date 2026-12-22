@@ -98,6 +98,7 @@ npm run test:ui     # component tests (Jest, files in __tests__/)
 -   `docs/gym-reminders.md`: Reminders to get ready and to leave for the gym, from the schedule in Profile (local notifications).
 -   `docs/backup.md`: Exporting, restoring and the daily automatic backup of all data (Profile → Backup).
 -   `src/components/NutritionCard.tsx`: Today's totals from Pollo y Arroz, read on the phone through [shared_health_contract](https://github.com/albertocb/shared_health_contract). Needs a native build; in Expo Go it is hidden.
+-   `docs/training-days-sharing.md`: The training days EarnBurn shares with Pollo y Arroz through the same library, and how to add more data.
 -   `docs/myo-reps.md`: MyoReps sets (activation, mini-sets to a total), their progression and how they are stored.
 -   `docs/RELEASING.md`: Building a signed APK and publishing it on GitHub Releases (`npm run release`).
 -   `docs/ISSUES.md`: How notes about the app are filed as GitHub issues (in Spanish, for the owner).

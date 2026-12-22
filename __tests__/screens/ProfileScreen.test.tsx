@@ -1,0 +1,70 @@
+import { act, fireEvent, render } from '@testing-library/react-native';
+import React from 'react';
+import { useGymScheduleStore } from '../../src/store/gymScheduleStore';
+import { useSettingsStore } from '../../src/store/settingsStore';
+import { useUserStore } from '../../src/store/userStore';
+import { DEFAULT_GYM_SCHEDULE } from '../../src/training/gymReminders';
+
+const mockIsAvailable = jest.fn();
+jest.mock('shared-health-contract', () => ({ isAvailable: () => mockIsAvailable() }));
+jest.mock('expo-router', () => ({ useRouter: () => ({ push: jest.fn(), navigate: jest.fn() }) }));
+jest.mock('@expo/vector-icons', () => ({ Ionicons: () => null }));
+jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }) }));
+jest.mock('expo-linear-gradient', () => ({ LinearGradient: ({ children }: { children?: React.ReactNode }) => children ?? null }));
+jest.mock('expo-haptics', () => ({ impactAsync: jest.fn(), notificationAsync: jest.fn(), ImpactFeedbackStyle: {}, NotificationFeedbackType: {} }));
+jest.mock('../../src/components/UpdateNotice', () => ({ UpdateSettings: () => null }));
+jest.mock('../../src/db/reset', () => ({ resetDatabase: jest.fn() }));
+jest.mock('../../src/repositories/athleteRepository', () => ({ athleteRepository: { updateProfile: jest.fn() } }));
+jest.mock('../../src/repositories/programRepository', () => ({ programRepository: {} }));
+
+import ProfileScreen from '../../app/(tabs)/profile';
+
+describe('ProfileScreen: sharing with Pollo y Arroz', () => {
+    beforeEach(() => {
+        mockIsAvailable.mockReturnValue(true);
+        useSettingsStore.setState({ language: 'es', shareTraining: false });
+        useGymScheduleStore.setState({ ...DEFAULT_GYM_SCHEDULE });
+    });
+
+    it('is off until turned on, then says the days ahead need the schedule', () => {
+        const screen = render(<ProfileScreen />);
+        expect(screen.getByTestId('profile-share-training').props.value).toBe(false);
+        expect(screen.queryByText(/Activa «Mi horario»/)).toBeNull();
+
+        fireEvent(screen.getByTestId('profile-share-training'), 'valueChange', true);
+        expect(useSettingsStore.getState().shareTraining).toBe(true);
+        expect(screen.getByText(/Activa «Mi horario»/)).toBeTruthy();
+    });
+
+    it('asks how hard the warm-up is only while sharing', () => {
+        const screen = render(<ProfileScreen />);
+        expect(screen.queryByTestId('profile-warmup-hard')).toBeNull();
+
+        fireEvent(screen.getByTestId('profile-share-training'), 'valueChange', true);
+        fireEvent.press(screen.getByTestId('profile-warmup-hard'));
+        expect(useSettingsStore.getState().warmupEffort).toBe('hard');
+        expect(screen.getByText(/Remo a 100 W o más/)).toBeTruthy();
+    });
+
+    it('does not ask for a schedule that is already on', () => {
+        useSettingsStore.setState({ shareTraining: true });
+        useGymScheduleStore.setState({ enabled: true });
+        expect(render(<ProfileScreen />).queryByText(/Activa «Mi horario»/)).toBeNull();
+    });
+
+    it('is hidden on a build without the library', () => {
+        mockIsAvailable.mockReturnValue(false);
+        expect(render(<ProfileScreen />).queryByTestId('profile-share-training')).toBeNull();
+    });
+});
+
+describe('ProfileScreen: sex', () => {
+    it('is unset until picked, and tapping it again takes it back', async () => {
+        const screen = render(<ProfileScreen />);
+        expect(useUserStore.getState().profile.sex).toBeNull();
+        await act(async () => fireEvent.press(screen.getByTestId('profile-sex-male')));
+        expect(useUserStore.getState().profile.sex).toBe('male');
+        await act(async () => fireEvent.press(screen.getByTestId('profile-sex-male')));
+        expect(useUserStore.getState().profile.sex).toBeNull();
+    });
+});

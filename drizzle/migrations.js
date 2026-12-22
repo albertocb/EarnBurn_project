@@ -13,6 +13,7 @@ import m0008 from './0008_discomfort_reports.sql';
 import m0009 from './0009_hold_seconds.sql';
 import m0010 from './0010_set_kind.sql';
 import m0011 from './0011_discomfort_score.sql';
+import m0012 from './0012_sex_and_warmup.sql';
 import journal from './meta/_journal.json';
 
 export default {
@@ -29,6 +30,7 @@ export default {
     m0008,
     m0009,
     m0010,
-    m0011
+    m0011,
+    m0012
   }
 }

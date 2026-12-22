@@ -1,6 +1,6 @@
 import { and, desc, eq, gte, inArray, isNull, or, sql } from 'drizzle-orm';
 import { db } from '../db/client';
-import { discomfortReports, setEntries, skippedExercises, workoutDayStatus, workoutSessions } from '../db/schema';
+import { discomfortReports, microcycles, plannedSessions, setEntries, skippedExercises, workoutDayStatus, workoutSessions } from '../db/schema';
 import {
     BodyRegion,
     BodySide,
@@ -16,6 +16,7 @@ import { LastPerformance, pickRecentPerformances } from '../training/lastPerform
 import { LoggedExercise } from '../training/loadRamp';
 import { SetKind } from '../training/myoReps';
 import { SkipReason } from '../training/sessionSummary';
+import { LoggedSession } from '../training/trainingDays';
 import { WorkoutDayStatusData } from './workoutDayStatusRepository';
 
 export interface WorkoutSessionData {
@@ -23,6 +24,8 @@ export interface WorkoutSessionData {
     date: string;
     durationSeconds?: number;
     durationMs?: number;
+    /** The warm-up, counted in the duration. */
+    warmupMs?: number;
     rpe?: number;
     notes?: string;
     plannedSessionId?: string;
@@ -131,6 +134,7 @@ export const workoutRepository = {
                 date: session.date,
                 durationSeconds: session.durationSeconds,
                 durationMs: session.durationMs,
+                warmupMs: session.warmupMs,
                 rpe: session.rpe,
                 notes: session.notes,
                 plannedSessionId: session.plannedSessionId,
@@ -306,6 +310,38 @@ export const workoutRepository = {
             .innerJoin(workoutSessions, eq(setEntries.workoutSessionId, workoutSessions.id))
             .where(and(gte(workoutSessions.date, since), isWorkingSet))
             .orderBy(workoutSessions.date, setEntries.setOrder);
+    },
+
+    /** The sessions on or after `since` (an ISO timestamp) with their place in the plan, oldest first. */
+    getSessionsSince: async (since: string): Promise<LoggedSession[]> => {
+        const rows = await db
+            .select({
+                date: workoutSessions.date,
+                durationMs: workoutSessions.durationMs,
+                durationSeconds: workoutSessions.durationSeconds,
+                warmupMs: workoutSessions.warmupMs,
+                mesocycleId: microcycles.mesocycleId,
+                weekOrder: microcycles.order,
+                dayIndex: plannedSessions.dayOfWeek,
+            })
+            .from(workoutSessions)
+            // Left joins: a session outside a plan, or whose block was deleted, still counts.
+            .leftJoin(plannedSessions, eq(workoutSessions.plannedSessionId, plannedSessions.id))
+            .leftJoin(microcycles, eq(plannedSessions.microcycleId, microcycles.id))
+            .where(gte(workoutSessions.date, since))
+            .orderBy(workoutSessions.date);
+
+        return rows.map(({ date, durationMs, durationSeconds, warmupMs, mesocycleId, weekOrder, dayIndex }) => {
+            const ms = durationMs ?? (durationSeconds === null ? null : durationSeconds * 1000);
+            return {
+                date,
+                durationMin: ms === null ? null : ms / 60_000,
+                warmupMin: warmupMs === null ? null : warmupMs / 60_000,
+                mesocycleId,
+                week: weekOrder === null ? null : weekOrder + 1,
+                dayIndex,
+            };
+        });
     },
 
     /** Every exercise with working sets in a session on or after `since` (an ISO timestamp), once per session. */

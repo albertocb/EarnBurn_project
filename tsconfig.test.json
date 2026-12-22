@@ -50,6 +50,7 @@
     "src/training/season.ts",
     "src/training/sessionSummary.ts",
     "src/training/setValidation.ts",
+    "src/training/trainingDays.ts",
     "src/utils/date.ts",
     "src/utils/number.ts",
     "src/utils/units.ts"

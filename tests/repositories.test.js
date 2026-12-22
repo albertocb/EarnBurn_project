@@ -516,3 +516,23 @@ test('addMesocycles writes no block when one of them cannot be stored', async ()
   ]));
   for (const table of PLAN_TABLES) assert.equal(count(table), 0, `${table} kept rows from a failed insert`);
 });
+
+test('sessions come with their place in the plan, and stay when their block is deleted', async () => {
+  await resetDatabase();
+  await programRepository.createMacrocycle({ id: 'macro', name: 'Plan', startDate: '2026-01-01', mesocycles: [] });
+  await seedMesocycle('a');
+  const inPlan = workout('w1');
+  inPlan.session.plannedSessionId = 'a-week-1-d2';
+  await workoutRepository.saveWorkout(inPlan);
+  await workoutRepository.saveWorkout(workout('w2', { session: { id: 'w2', date: '2026-02-03T18:00:00.000Z', durationSeconds: 1800 } }));
+
+  assert.deepEqual(await workoutRepository.getSessionsSince('2026-02-01'), [
+    { date: '2026-02-02T18:00:00.000Z', durationMin: 60, mesocycleId: 'a', week: 2, dayIndex: 2 },
+    { date: '2026-02-03T18:00:00.000Z', durationMin: 30, mesocycleId: null, week: null, dayIndex: null },
+  ]);
+  assert.equal((await workoutRepository.getSessionsSince('2026-02-03')).length, 1);
+
+  await programRepository.deleteMesocycle('a');
+  const [first] = await workoutRepository.getSessionsSince('2026-02-01');
+  assert.deepEqual([first.mesocycleId, first.week, first.durationMin], [null, null, 60]);
+});

@@ -2,6 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import React, { useEffect, useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
+import { isAvailable } from 'shared-health-contract';
 import { AppScreen } from '../../src/components/AppScreen';
 import { Card } from '../../src/components/common/Card';
 import { HoldButton } from '../../src/components/common/HoldButton';
@@ -130,6 +131,8 @@ export default function ProfileScreen() {
     const updateProfile = useUserStore((state) => state.updateProfile);
     const language = useSettingsStore((state) => state.language);
     const setLanguage = useSettingsStore((state) => state.setLanguage);
+    const shareTraining = useSettingsStore((state) => state.shareTraining);
+    const setShareTraining = useSettingsStore((state) => state.setShareTraining);
     const gymSchedule = useGymScheduleStore();
     const gymTimes = reminderTimes(gymSchedule);
     const backupAuto = useBackupStore((state) => state.autoEnabled);
@@ -309,6 +312,26 @@ export default function ProfileScreen() {
                     <Ionicons name="chevron-forward" size={20} color={colors.textSecondary} />
                 </Card>
             </Pressable>
+
+            {/* Only on builds with the library: not in Expo Go. */}
+            {isAvailable() && (
+                <Card>
+                    <View style={styles.settingRow}>
+                        <Text style={[styles.settingText, styles.linkText]}>{t('profile.share')}</Text>
+                        <Switch
+                            value={shareTraining}
+                            onValueChange={setShareTraining}
+                            trackColor={{ false: colors.surfaceHighlight, true: colors.primary }}
+                            accessibilityLabel={t('profile.share')}
+                            testID="profile-share-training"
+                        />
+                    </View>
+                    <Text style={styles.settingHint}>{t('profile.share.hint')}</Text>
+                    {shareTraining && !(gymSchedule.enabled && gymSchedule.weekdays.length > 0) && (
+                        <Text style={styles.settingHint}>{t('profile.share.noSchedule')}</Text>
+                    )}
+                </Card>
+            )}
 
             <Card>
                 <View style={styles.settingRow}>

@@ -7,6 +7,9 @@ interface SettingsState {
     /** Language of the interface; the phone's language until the user picks one. */
     language: Language;
     setLanguage: (language: Language) => void;
+    /** Whether Pollo y Arroz can read the training days, on this phone. Off until the athlete turns it on. */
+    shareTraining: boolean;
+    setShareTraining: (shareTraining: boolean) => void;
 }
 
 /**
@@ -18,11 +21,13 @@ export const useSettingsStore = create<SettingsState>()(
         (set) => ({
             language: deviceLanguage(),
             setLanguage: (language) => set({ language }),
+            shareTraining: false,
+            setShareTraining: (shareTraining) => set({ shareTraining }),
         }),
         {
             name: 'earnburn.settings',
             storage: persistStorage,
-            partialize: (state) => ({ language: state.language }),
+            partialize: (state) => ({ language: state.language, shareTraining: state.shareTraining }),
         }
     )
 );

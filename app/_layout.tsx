@@ -6,6 +6,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { useRunMigrations } from '../src/db/migrations';
 import { useAutoBackup } from '../src/hooks/useAutoBackup';
 import { useGymReminderSync } from '../src/hooks/useGymReminderSync';
+import { useTrainingDaysSync } from '../src/hooks/useTrainingDaysSync';
 import { useProgramStore } from '../src/store/programStore';
 import { useTimerStore } from '../src/store/timerStore';
 import { useUpdateStore } from '../src/store/updateStore';
@@ -17,6 +18,7 @@ export default function RootLayout() {
     const { success, error } = useRunMigrations();
     useGymReminderSync(success);
     useAutoBackup(success);
+    useTrainingDaysSync(success);
 
     useEffect(() => {
         if (success) {

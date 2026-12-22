@@ -34,7 +34,8 @@ export interface PlannedReminder {
 }
 
 const MINUTES_PER_DAY = 24 * 60;
-const SKIPPED_AFTER_MS = 3 * 60 * 60 * 1000;
+/** Hours after the start with nothing logged, the day counts as skipped. */
+export const SKIPPED_AFTER_MS = 3 * 60 * 60 * 1000;
 
 /** Minutes after midnight, kept within one day. */
 function wrap(minutes: number): number {
@@ -61,24 +62,40 @@ export interface LoggedDay {
     completedAt: string;
 }
 
+/** A session of the plan and where it falls. */
+export interface PlanDay {
+    /** As the plan names it ("Push B"). */
+    name: string;
+    mesocycleId: string;
+    /** 1-based calendar week inside the mesocycle. */
+    week: number;
+}
+
 /**
  * The sessions of the plan still to do, in order: block by block, week by
  * week, day by day. A day counts as done once anything was logged for it.
  */
-export function upcomingSessions(macro: Macrocycle | undefined, logged: LoggedDay[]): string[] {
+export function upcomingPlanDays(macro: Macrocycle | undefined, logged: LoggedDay[]): PlanDay[] {
     if (!macro) return [];
     const done = new Set(logged.map((day) => `${day.mesocycleId}|${day.week}|${day.dayId}`));
-    const pending: string[] = [];
+    const pending: PlanDay[] = [];
     for (const meso of macro.mesocycles) {
         const split = getSplitTemplate(meso);
         const weeks = getCalendarWeekCount(meso.weeks);
         for (let week = 1; week <= weeks; week++) {
             for (const day of split.days) {
-                if (!done.has(`${meso.id}|${week}|day-${day.dayIndex + 1}`)) pending.push(day.name);
+                if (!done.has(`${meso.id}|${week}|day-${day.dayIndex + 1}`)) {
+                    pending.push({ name: day.name, mesocycleId: meso.id, week });
+                }
             }
         }
     }
     return pending;
+}
+
+/** The names of the sessions still to do, in order. */
+export function upcomingSessions(macro: Macrocycle | undefined, logged: LoggedDay[]): string[] {
+    return upcomingPlanDays(macro, logged).map((day) => day.name);
 }
 
 function localDayKey(date: Date): string {

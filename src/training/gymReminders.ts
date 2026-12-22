@@ -1,5 +1,6 @@
 import { getCalendarWeekCount, getSplitTemplate } from '../services/planningService';
 import type { Macrocycle } from '../store/types';
+import { toLocalDayKey } from '../utils/date';
 
 /** When the athlete trains, and how long getting there takes. */
 export interface GymSchedule {
@@ -12,6 +13,8 @@ export interface GymSchedule {
     travelMinutes: number;
     /** Packing the bag and getting changed, before leaving. */
     prepMinutes: number;
+    /** The day the athlete said they would not train (`YYYY-MM-DD`). Only today's matters. */
+    skippedDay: string | null;
 }
 
 export const DEFAULT_GYM_SCHEDULE: GymSchedule = {
@@ -20,6 +23,7 @@ export const DEFAULT_GYM_SCHEDULE: GymSchedule = {
     sessionStart: 12 * 60 + 30,
     travelMinutes: 20,
     prepMinutes: 20,
+    skippedDay: null,
 };
 
 export type ReminderKind = 'prepare' | 'leave';
@@ -35,7 +39,7 @@ export interface PlannedReminder {
 
 const MINUTES_PER_DAY = 24 * 60;
 /** Hours after the start with nothing logged, the day counts as skipped. */
-export const SKIPPED_AFTER_MS = 3 * 60 * 60 * 1000;
+const SKIPPED_AFTER_MS = 3 * 60 * 60 * 1000;
 
 /** Minutes after midnight, kept within one day. */
 function wrap(minutes: number): number {
@@ -108,6 +112,49 @@ export function trainedOn(now: Date, logged: LoggedDay[]): boolean {
     return logged.some((day) => localDayKey(new Date(day.completedAt)) === today);
 }
 
+/** Hours after today's start: whoever has not trained by now is not going. */
+function isTooLate(schedule: GymSchedule, now: Date): boolean {
+    const start = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, schedule.sessionStart);
+    return now.getTime() - start.getTime() > SKIPPED_AFTER_MS;
+}
+
+/** Whether today's session was given up: the athlete said so, or it is too late for it. */
+export function isTodaySkipped(schedule: GymSchedule, now: Date): boolean {
+    return schedule.skippedDay === toLocalDayKey(now) || isTooLate(schedule, now);
+}
+
+export interface TodaySession {
+    /** As the plan names it; null past the end of the plan. */
+    dayName: string | null;
+    /** The athlete said they are not going. */
+    skipped: boolean;
+    /** The gym day that takes the session when it is skipped. */
+    nextGymDay: Date;
+}
+
+/**
+ * Today's session while the athlete can still decide about it: null on other
+ * days, once trained, and when it is too late to go.
+ */
+export function todaySession(input: {
+    schedule: GymSchedule;
+    now: Date;
+    upcoming: string[];
+    trainedToday: boolean;
+}): TodaySession | null {
+    const { schedule, now, upcoming, trainedToday } = input;
+    if (!schedule.enabled || !schedule.weekdays.includes(now.getDay())) return null;
+    if (trainedToday || isTooLate(schedule, now)) return null;
+
+    let offset = 1;
+    while (!schedule.weekdays.includes((now.getDay() + offset) % 7)) offset++;
+    return {
+        dayName: upcoming[0] ?? null,
+        skipped: isTodaySkipped(schedule, now),
+        nextGymDay: new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset),
+    };
+}
+
 /**
  * The reminders for the next `days` days, from `now`. Each gym day takes the
  * next session of the plan, so a missed day moves its session to the next
@@ -136,10 +183,8 @@ export function planReminders(input: {
         const day = new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset);
         if (!schedule.weekdays.includes(day.getDay())) continue;
         if (offset === 0 && trainedToday) continue;
-        // Hours after today's start with nothing logged: the session was skipped and its
-        // place in the plan goes to the next gym day.
-        const start = new Date(day.getFullYear(), day.getMonth(), day.getDate(), 0, schedule.sessionStart);
-        if (offset === 0 && now.getTime() - start.getTime() > SKIPPED_AFTER_MS) continue;
+        // A skipped session gives its place in the plan to the next gym day.
+        if (offset === 0 && isTodaySkipped(schedule, now)) continue;
 
         const dayName = upcoming[next] ?? null;
         const at = (minutes: number, dayBefore: boolean) =>

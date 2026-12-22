@@ -37,6 +37,14 @@ export const en = {
     'plan.resume.action': 'Resume',
 
     // Totals from Pollo y Arroz (Plan tab)
+    'plan.today.title': 'Today is {day}',
+    'plan.today.titleNoPlan': 'Gym today',
+    'plan.today.start': 'You start at {start}',
+    'plan.today.skip': 'Not training today',
+    'plan.today.skipped': 'Not training today',
+    'plan.today.moved': '{day} moves to your next gym day, {weekday}.',
+    'plan.today.movedNoPlan': 'Your next gym day is {weekday}.',
+    'plan.today.undo': 'Undo',
     'nutrition.title': 'Nutrition today',
     'nutrition.ofTarget': '{eaten} of {target}',
     'nutrition.protein': '{amount} g protein',

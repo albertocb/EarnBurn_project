@@ -12,12 +12,12 @@ what was shared. The switch is hidden in Expo Go, which lacks the library.
 
 - `src/training/trainingDays.ts`: pure logic, builds the rows. Tested in `tests/trainingDays.test.js`.
 - `src/services/trainingDaysService.ts`: reads the data and publishes it, or clears it.
-- `src/hooks/useTrainingDaysSync.ts`: publishes on start, when the plan, schedule, language or profile change, when a workout is saved, and on opening and leaving the app.
+- `src/hooks/useTrainingDaysSync.ts`: publishes on start, when the plan, schedule, language or profile change, when today is skipped or that is undone, when a workout is saved, and on opening and leaving the app.
 
 ## Rules
 
 - One row per day, from 7 days ago to 28 ahead; each publication replaces them all.
-- Days ahead follow the gym reminders (`docs/gym-reminders.md`): each gym day takes the next session not yet logged. Three hours after today's start with nothing logged, today is `skipped`.
+- Days ahead follow the gym reminders (`docs/gym-reminders.md`): each gym day takes the next session not yet logged. Three hours after today's start with nothing logged, today is `skipped`; with "Not training today" on the Plan tab, at once. Undoing it makes the day `planned` again, and a workout logged anyway wins.
 - Days gone by are what was logged. A gym day with nothing logged is `skipped`, using the current schedule: past schedules are not kept.
 - **Without a gym schedule** (its switch off) the days ahead have no row, and today has none until it is trained: unknown is not rest.
 - A day without a session stays in the block and week of the last session, or of the next when there is none before.

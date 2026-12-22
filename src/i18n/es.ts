@@ -35,6 +35,14 @@ export const es: Messages = {
     'plan.resume.action': 'Continuar',
 
     // Totales de Pollo y Arroz (pestaña Plan)
+    'plan.today.title': 'Hoy toca {day}',
+    'plan.today.titleNoPlan': 'Hoy toca gimnasio',
+    'plan.today.start': 'Empiezas a las {start}',
+    'plan.today.skip': 'Hoy no entreno',
+    'plan.today.skipped': 'Hoy no entrenas',
+    'plan.today.moved': '{day} pasa a tu próximo día de gimnasio, el {weekday}.',
+    'plan.today.movedNoPlan': 'Tu próximo día de gimnasio es el {weekday}.',
+    'plan.today.undo': 'Deshacer',
     'nutrition.title': 'Nutrición de hoy',
     'nutrition.ofTarget': '{eaten} de {target}',
     'nutrition.protein': '{amount} g proteína',

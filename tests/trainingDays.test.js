@@ -107,6 +107,15 @@ test('hours after the start with nothing logged, today is skipped and its sessio
   assert.equal(on('2026-12-18').session_name, '~Push A');
 });
 
+test('today is skipped as soon as the athlete says so, unless they train after all', () => {
+  const schedule = { ...DEFAULT_GYM_SCHEDULE, enabled: true, skippedDay: '2026-12-16' };
+  const { on } = build({ schedule });
+  assert.deepEqual([on('2026-12-16').is_training_day, on('2026-12-16').status], [true, 'skipped']);
+  assert.equal(on('2026-12-18').session_name, '~Push A');
+  const trained = build({ schedule, statuses: [status(16)], sessions: [session(16)] });
+  assert.equal(trained.on('2026-12-16').status, 'completed');
+});
+
 test('days without a session stay in the week of the last one', () => {
   const { on } = build();
   // Friday 18 ends week 1 only after three sessions: 16, 18 and 21. The deload starts on 23.

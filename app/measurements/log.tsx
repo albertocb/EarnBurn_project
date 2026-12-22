@@ -176,7 +176,7 @@ export default function LogMeasurementsScreen() {
                             {site.places.map(({ place, side }) => (
                                 <View key={place} style={styles.flex}>
                                     <Input
-                                        label={side ? t(`measure.side.${side}`) : name}
+                                        label={side ? t(`measure.side.${side}`) : undefined}
                                         suffix={unit}
                                         value={textOf(place)}
                                         placeholder={previousText(place)}

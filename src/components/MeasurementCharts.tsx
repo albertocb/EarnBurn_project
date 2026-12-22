@@ -4,7 +4,7 @@ import Svg, { Circle, G, Line, Path, Rect, Text as SvgText } from 'react-native-
 import { colors, spacing, typography } from '../theme/theme';
 import { MeasurementPoint } from '../training/measurements';
 import type { WeekSets } from '../training/muscleSets';
-import { formatDayMonth, parseLocalDay } from '../utils/date';
+import { formatDayMonth, parseLocalDay, startOfWeekKey } from '../utils/date';
 import { formatDecimal } from '../utils/number';
 
 /** Told apart by colour-blind eyes too, on the dark card. Left first, always. */
@@ -26,7 +26,9 @@ export interface ChartSpan {
 
 function xScale(span: ChartSpan, width: number) {
     const start = parseLocalDay(span.from).getTime();
-    const length = Math.max(DAY_MS, parseLocalDay(span.to).getTime() - start);
+    // To the end of the last week, so its bar is as wide as the others.
+    const lastMonday = parseLocalDay(startOfWeekKey(parseLocalDay(span.to))).getTime();
+    const length = lastMonday + 7 * DAY_MS - start;
     const plot = width - AXIS_WIDTH - RIGHT_PAD;
     return {
         x: (day: string) => AXIS_WIDTH + ((parseLocalDay(day).getTime() - start) / length) * plot,

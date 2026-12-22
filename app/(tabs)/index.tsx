@@ -7,6 +7,7 @@ import { VolumeWidget } from '../../src/components/analytics/VolumeWidget';
 import { AppScreen } from '../../src/components/AppScreen';
 import { Button } from '../../src/components/common/Button';
 import { Card } from '../../src/components/common/Card';
+import { NutritionCard } from '../../src/components/NutritionCard';
 import { UpdateBanner } from '../../src/components/UpdateNotice';
 import { WorkoutDayStatusData, workoutDayStatusRepository } from '../../src/repositories/workoutDayStatusRepository';
 import { workoutRepository } from '../../src/repositories/workoutRepository';
@@ -174,6 +175,7 @@ export default function PlanScreen() {
                 {header}
                 <UpdateBanner />
                 {resumeBanner}
+                <NutritionCard />
 
                 {/* Analytics Dashboard (Even without active plan) */}
                 <PRWidget prs={prs} units={profile.units} />
@@ -193,6 +195,7 @@ export default function PlanScreen() {
             {header}
             <UpdateBanner />
             {resumeBanner}
+            <NutritionCard />
 
             {/* Analytics Dashboard */}
             <PRWidget prs={prs} units={profile.units} />

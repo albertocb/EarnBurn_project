@@ -36,6 +36,21 @@ export const en = {
     'plan.resume.subtitle': '{day} • Week {week}',
     'plan.resume.action': 'Resume',
 
+    // Totals from Pollo y Arroz (Plan tab)
+    'nutrition.title': 'Nutrition today',
+    'nutrition.ofTarget': '{eaten} of {target}',
+    'nutrition.protein': '{amount} g protein',
+    'nutrition.carbsFat': '{carbs} g carbs • {fat} g fat',
+    'nutrition.water': '{n} ml water',
+    'nutrition.caffeine': '{n} mg caffeine',
+    'nutrition.creatine': '{n} g creatine',
+    'nutrition.collagen': '{n} g collagen',
+    'nutrition.vitaminC': '{n} mg vitamin C',
+    'nutrition.vitaminD': '{n} µg vitamin D',
+    'nutrition.nothingToday': 'Nothing logged today yet.',
+    'nutrition.source': 'From Pollo y Arroz, on this phone.',
+    'nutrition.incompatible': 'Update EarnBurn and Pollo y Arroz to see your totals.',
+
     // Updates (Plan tab notice and Profile)
     'update.available': 'Update available: v{version}',
     'update.whatsNew': "What's new",

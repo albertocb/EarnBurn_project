@@ -7,6 +7,7 @@ import { AppScreen } from '../../src/components/AppScreen';
 import { Button } from '../../src/components/common/Button';
 import { Card } from '../../src/components/common/Card';
 import { Input } from '../../src/components/common/Input';
+import { useBlurOnBackground } from '../../src/hooks/useBlurOnBackground';
 import { shortDay } from '../../src/i18n/measurements';
 import { useT } from '../../src/i18n/useT';
 import { useMeasurementStore } from '../../src/store/measurementStore';
@@ -35,6 +36,7 @@ export default function LogMeasurementsScreen() {
     const saveDay = useMeasurementStore((state) => state.saveDay);
     const units = useUserStore((state) => state.profile.units);
     const unit = heightUnit(units);
+    useBlurOnBackground();
 
     const today = toLocalDayKey(new Date());
     const [date, setDate] = useState(params.date ?? today);
@@ -115,7 +117,7 @@ export default function LogMeasurementsScreen() {
     const wrongSites = MEASUREMENT_SITES.filter((site) => site.places.some(({ place }) => invalid.includes(place)));
 
     return (
-        <AppScreen contentContainerStyle={styles.scroll}>
+        <AppScreen contentContainerStyle={styles.scroll} avoidKeyboard>
             <Stack.Screen options={{ title: t('measure.log.title') }} />
 
             <Card style={styles.dateCard}>

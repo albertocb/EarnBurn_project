@@ -1,6 +1,6 @@
 import { act, fireEvent, render } from '@testing-library/react-native';
 import React from 'react';
-import { Alert } from 'react-native';
+import { Alert, AppState, Keyboard } from 'react-native';
 import { useMeasurementStore } from '../../src/store/measurementStore';
 import { useSettingsStore } from '../../src/store/settingsStore';
 import { useUserStore } from '../../src/store/userStore';
@@ -171,6 +171,17 @@ describe('LogMeasurementsScreen', () => {
         fireEvent.changeText(screen.getByTestId('measure-input-waist'), '33');
         await act(async () => fireEvent.press(screen.getByTestId('measure-save')));
         expect(mockSaveDay.mock.calls[0][1].waist).toBeCloseTo(83.82);
+    });
+
+    it('lets go of the field when the app is left, keeping what was typed', async () => {
+        const dismiss = jest.spyOn(Keyboard, 'dismiss').mockImplementation(() => {});
+        const screen = await settle(<LogMeasurementsScreen />);
+        fireEvent.changeText(screen.getByTestId('measure-input-waist'), '83');
+        const listeners = (AppState.addEventListener as jest.Mock).mock.calls.filter(([event]) => event === 'change').map(([, listener]) => listener);
+        act(() => listeners.forEach((listener) => listener('background')));
+        expect(dismiss).toHaveBeenCalledTimes(1);
+        expect(screen.getByTestId('measure-input-waist').props.value).toBe('83');
+        dismiss.mockRestore();
     });
 
     it('opens the guide of one measurement at a time', async () => {

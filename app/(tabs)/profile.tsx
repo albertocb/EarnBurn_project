@@ -9,6 +9,7 @@ import { HoldButton } from '../../src/components/common/HoldButton';
 import { Input } from '../../src/components/common/Input';
 import { UpdateSettings } from '../../src/components/UpdateNotice';
 import { resetDatabase } from '../../src/db/reset';
+import { useBlurOnBackground } from '../../src/hooks/useBlurOnBackground';
 import { LANGUAGES } from '../../src/i18n';
 import { useT } from '../../src/i18n/useT';
 import { AnalyticsService } from '../../src/services/analyticsService';
@@ -152,6 +153,7 @@ export default function ProfileScreen() {
     const lastMeasured = lastMeasuredDay(measurements);
     const measureDue = lastMeasured !== null && daysBetween(lastMeasured, toLocalDayKey(new Date())) >= MEASURE_EVERY_DAYS;
     const { t } = useT();
+    useBlurOnBackground();
 
     // Text is edited locally and saved when a field loses focus, so partial
     // input such as "72." is never parsed, and never reaches the database.

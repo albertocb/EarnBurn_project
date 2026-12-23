@@ -7,7 +7,9 @@ import { useRunMigrations } from '../src/db/migrations';
 import { useAutoBackup } from '../src/hooks/useAutoBackup';
 import { useBodySharingSync } from '../src/hooks/useBodySharingSync';
 import { useGymReminderSync } from '../src/hooks/useGymReminderSync';
+import { useMeasurementReminderSync } from '../src/hooks/useMeasurementReminderSync';
 import { useTrainingDaysSync } from '../src/hooks/useTrainingDaysSync';
+import { useMeasurementStore } from '../src/store/measurementStore';
 import { useProgramStore } from '../src/store/programStore';
 import { useTimerStore } from '../src/store/timerStore';
 import { useUpdateStore } from '../src/store/updateStore';
@@ -20,6 +22,7 @@ export default function RootLayout() {
     useGymReminderSync(success);
     useAutoBackup(success);
     useTrainingDaysSync(success);
+    useMeasurementReminderSync(success);
     useBodySharingSync(success);
 
     useEffect(() => {
@@ -27,6 +30,7 @@ export default function RootLayout() {
             // Initialize stores once DB is ready
             useUserStore.getState().init();
             useProgramStore.getState().init();
+            useMeasurementStore.getState().init();
 
             // The session clock is restored with the workout it belongs to.
             // Without one, a clock left running by a previous launch is stale.
@@ -88,6 +92,9 @@ export default function RootLayout() {
                     <Stack.Screen name="workout/discomfort" options={{ title: '' }} />
                     <Stack.Screen name="gym-schedule" options={{ title: '' }} />
                     <Stack.Screen name="backup" options={{ title: '' }} />
+                    <Stack.Screen name="measurements/index" options={{ title: '' }} />
+                    <Stack.Screen name="measurements/log" options={{ title: '' }} />
+                    <Stack.Screen name="measurements/[site]" options={{ title: '' }} />
                     <Stack.Screen
                         name="workout/warmup"
                         options={{

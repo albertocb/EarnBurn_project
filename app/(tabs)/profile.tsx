@@ -9,6 +9,7 @@ import { HoldButton } from '../../src/components/common/HoldButton';
 import { Input } from '../../src/components/common/Input';
 import { UpdateSettings } from '../../src/components/UpdateNotice';
 import { resetDatabase } from '../../src/db/reset';
+import { useBlurOnBackground } from '../../src/hooks/useBlurOnBackground';
 import { LANGUAGES } from '../../src/i18n';
 import { useT } from '../../src/i18n/useT';
 import { AnalyticsService } from '../../src/services/analyticsService';
@@ -16,6 +17,7 @@ import { openHealthConnectSettings, hasHealthConnect } from '../../src/services/
 import { turnOffBodySharing, turnOnBodySharing } from '../../src/services/bodySharingService';
 import { useBackupStore } from '../../src/store/backupStore';
 import { useGymScheduleStore } from '../../src/store/gymScheduleStore';
+import { useMeasurementStore } from '../../src/store/measurementStore';
 import { useSettingsStore } from '../../src/store/settingsStore';
 import { useProgramStore } from '../../src/store/programStore';
 import { useSharedBodyStore } from '../../src/store/sharedBodyStore';
@@ -25,6 +27,8 @@ import { useUserStore } from '../../src/store/userStore';
 import { useWorkoutDraftStore } from '../../src/store/workoutDraftStore';
 import { borderRadius, colors, spacing, typography } from '../../src/theme/theme';
 import { formatClock, reminderTimes } from '../../src/training/gymReminders';
+import { MEASURE_EVERY_DAYS } from '../../src/training/measurementReminder';
+import { daysBetween, lastMeasuredDay } from '../../src/training/measurements';
 import { WARMUP_EFFORTS } from '../../src/training/trainingDays';
 import { formatDayMonth, toLocalDayKey } from '../../src/utils/date';
 import { formatDecimal, parseDecimal, parseWholeNumber } from '../../src/utils/number';
@@ -145,7 +149,11 @@ export default function ProfileScreen() {
     const gymTimes = reminderTimes(gymSchedule);
     const backupAuto = useBackupStore((state) => state.autoEnabled);
     const lastAutoBackup = useBackupStore((state) => state.lastAutoAt);
+    const measurements = useMeasurementStore((state) => state.entries);
+    const lastMeasured = lastMeasuredDay(measurements);
+    const measureDue = lastMeasured !== null && daysBetween(lastMeasured, toLocalDayKey(new Date())) >= MEASURE_EVERY_DAYS;
     const { t } = useT();
+    useBlurOnBackground();
 
     // Text is edited locally and saved when a field loses focus, so partial
     // input such as "72." is never parsed, and never reaches the database.
@@ -213,6 +221,7 @@ export default function ProfileScreen() {
                         useTimerStore.getState().stop();
                         useProgramStore.getState().reset();
                         useUserStore.getState().reset();
+                        useMeasurementStore.getState().reset();
                         router.navigate('/');
                     },
                 },
@@ -314,10 +323,29 @@ export default function ProfileScreen() {
             </ScrollView>
 
             <Pressable
+                onPress={() => router.push('/measurements')}
+                accessibilityRole="button"
+                testID="profile-measurements"
+                style={{ marginTop: spacing.l }}
+            >
+                <Card style={styles.linkCard}>
+                    <Ionicons name="resize-outline" size={22} color={colors.primary} />
+                    <View style={styles.linkText}>
+                        <Text style={styles.settingText}>{t('profile.measure')}</Text>
+                        <Text style={styles.linkHint}>
+                            {lastMeasured
+                                ? t(measureDue ? 'profile.measure.due' : 'profile.measure.last', { date: formatDayMonth(lastMeasured) })
+                                : t('profile.measure.hint')}
+                        </Text>
+                    </View>
+                    <Ionicons name="chevron-forward" size={20} color={colors.textSecondary} />
+                </Card>
+            </Pressable>
+
+            <Pressable
                 onPress={() => router.push('/discomfort/history')}
                 accessibilityRole="button"
                 testID="profile-discomfort"
-                style={{ marginTop: spacing.l }}
             >
                 <Card style={styles.linkCard}>
                     <Ionicons name="body-outline" size={22} color={colors.secondary} />

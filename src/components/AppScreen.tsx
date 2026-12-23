@@ -2,6 +2,7 @@ import { HeaderShownContext } from '@react-navigation/elements';
 import React, { ReactNode, Ref, useContext } from 'react';
 import { NativeScrollEvent, NativeSyntheticEvent, ScrollView, StyleProp, StyleSheet, View, ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useKeyboardHeight } from '../hooks/useKeyboardHeight';
 import { colors, spacing } from '../theme/theme';
 import { TimerBar } from './TimerBar';
 
@@ -19,6 +20,8 @@ interface AppScreenProps {
     onScroll?: (event: NativeSyntheticEvent<NativeScrollEvent>) => void;
     /** The small session clock on top; off for screens that draw their own. */
     showTimer?: boolean;
+    /** Ends the screen above the keyboard, so every field can be scrolled into view. For long forms on screens without the tab bar. */
+    avoidKeyboard?: boolean;
 }
 
 export const AppScreen = ({
@@ -32,11 +35,13 @@ export const AppScreen = ({
     scrollRef,
     onScroll,
     showTimer = true,
+    avoidKeyboard = false,
 }: AppScreenProps) => {
     const insets = useSafeAreaInsets();
     // A navigation header already covers the status bar. Without one (the tabs),
     // the inset is padding outside the scroll view, so content never slides under the clock.
     const headerShown = useContext(HeaderShownContext);
+    const keyboardHeight = useKeyboardHeight();
     const statusBarPadding = { paddingTop: headerShown ? 0 : insets.top };
 
     const timerContainerStyle = {
@@ -58,7 +63,7 @@ export const AppScreen = ({
 
     if (scroll) {
         return (
-            <View style={[styles.container, statusBarPadding, style]}>
+            <View style={[styles.container, statusBarPadding, style, avoidKeyboard && { paddingBottom: keyboardHeight }]}>
                 <ScrollView
                     ref={scrollRef}
                     contentContainerStyle={[

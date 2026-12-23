@@ -96,6 +96,7 @@ npm run test:ui     # component tests (Jest, files in __tests__/)
 -   `docs/discomfort-report.md`: The PDF of the discomfort history for a physiotherapist, and the 1–10 discomfort score.
 -   `docs/season.md`: Seasons: blocks that follow one another, chained when a block is created, and the season progress on the Plan tab.
 -   `docs/gym-reminders.md`: Reminders to get ready and to leave for the gym, from the schedule in Profile (local notifications).
+-   `docs/measurements.md`: Body measurements with a tape: what is measured, how changes and weekly sets are read, and the reminder.
 -   `docs/backup.md`: Exporting, restoring and the daily automatic backup of all data (Profile → Backup).
 -   `src/components/NutritionCard.tsx`: Today's totals from Pollo y Arroz, read on the phone through [shared_health_contract](https://github.com/albertocb/shared_health_contract). Needs a native build; in Expo Go it is hidden.
 -   `docs/training-days-sharing.md`: The training days EarnBurn shares with Pollo y Arroz through the same library, and how to add more data.

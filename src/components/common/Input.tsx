@@ -3,14 +3,15 @@ import { StyleSheet, Text, TextInput, TextInputProps, View } from 'react-native'
 import { borderRadius, colors, spacing, typography } from '../../theme/theme';
 
 interface InputProps extends TextInputProps {
-    label: string;
+    /** Left out when the text above already names the field. */
+    label?: string;
     suffix?: string;
 }
 
 export const Input = ({ label, suffix, style, ...props }: InputProps) => {
     return (
         <View style={styles.container}>
-            <Text style={styles.label}>{label}</Text>
+            {label && <Text style={styles.label}>{label}</Text>}
             <View style={styles.inputContainer}>
                 <TextInput
                     style={[styles.input, style]}

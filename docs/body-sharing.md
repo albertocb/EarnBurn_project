@@ -13,7 +13,8 @@ is hidden in Expo Go, which lacks the library.
 Of what matters here it has weight, body fat, height and lean mass. It has
 **no body circumferences** (waist, arm, thigh, chest):
 [data types](https://developer.android.com/health-and-fitness/health-connect/data-types).
-Neither app records them today. When one does, they go in a new dataset of
+EarnBurn records them ([measurements.md](measurements.md)) but does not share
+them yet. When it does, they go in a new dataset of
 [shared_health_contract](https://github.com/albertocb/shared_health_contract),
 like the training days. Lean mass is not shared: it follows from the other two.
 

@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect, useRouter } from 'expo-router';
 import React, { useCallback, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Alert, AppState, Pressable, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { PRWidget } from '../../src/components/analytics/PRWidget';
 import { VolumeWidget } from '../../src/components/analytics/VolumeWidget';
 import { AppScreen } from '../../src/components/AppScreen';
@@ -14,14 +14,16 @@ import { WorkoutDayStatusData, workoutDayStatusRepository } from '../../src/repo
 import { workoutRepository } from '../../src/repositories/workoutRepository';
 import { AnalyticsService, OneRepMax, VolumeStat } from '../../src/services/analyticsService';
 import { PlanningService } from '../../src/services/planningService';
+import { useGymScheduleStore } from '../../src/store/gymScheduleStore';
 import { useProgramStore } from '../../src/store/programStore';
 import { useTimerStore } from '../../src/store/timerStore';
 import { Macrocycle, Mesocycle } from '../../src/store/types';
 import { useUserStore } from '../../src/store/userStore';
 import { useWorkoutDraftStore } from '../../src/store/workoutDraftStore';
 import { localizeDayName, localizeFocus, localizeProgression, localizeSplit } from '../../src/i18n/content';
-import { MessageKey } from '../../src/i18n';
+import { dateLocale, Language, MessageKey } from '../../src/i18n';
 import { useT } from '../../src/i18n/useT';
+import { estimateEndDates } from '../../src/training/endDates';
 import { completedDays, isBlockWaiting, seasonProgress } from '../../src/training/season';
 import { borderRadius, colors, spacing, typography } from '../../src/theme/theme';
 
@@ -30,6 +32,16 @@ function greetingFor(hour: number): MessageKey {
     if (hour < 12) return 'plan.greeting.morning';
     if (hour < 20) return 'plan.greeting.afternoon';
     return 'plan.greeting.evening';
+}
+
+/** "vie, 5 feb", with the year when it is not this one. */
+function formatEndDate(date: Date, now: Date, language: Language): string {
+    return date.toLocaleDateString(dateLocale(language), {
+        weekday: 'short',
+        day: 'numeric',
+        month: 'short',
+        ...(date.getFullYear() !== now.getFullYear() && { year: 'numeric' }),
+    });
 }
 
 export default function PlanScreen() {
@@ -48,6 +60,9 @@ export default function PlanScreen() {
     const [prs, setPrs] = useState<OneRepMax[]>([]);
     const [volumeData, setVolumeData] = useState<VolumeStat[]>([]);
     const [allStatuses, setAllStatuses] = useState<WorkoutDayStatusData[]>([]);
+    /** When the statuses were read; the end dates count from it. Null until then. */
+    const [loadedAt, setLoadedAt] = useState<Date | null>(null);
+    const gymSchedule = useGymScheduleStore();
 
     // The tab stays mounted, so load on focus: coming back from a finished
     // workout has to show the new records and unlock the next day or week.
@@ -64,6 +79,7 @@ export default function PlanScreen() {
                     ]);
                     if (cancelled) return;
                     setAllStatuses(statuses);
+                    setLoadedAt(new Date());
                     setPrs(AnalyticsService.getPRs(log).slice(0, 3));
                     setVolumeData(AnalyticsService.getWeeklyVolume(log));
                 } catch (e) {
@@ -72,8 +88,13 @@ export default function PlanScreen() {
             };
 
             load();
+            // Coming back to the app on another day moves the estimated dates.
+            const appState = AppState.addEventListener('change', (state) => {
+                if (state === 'active') void load();
+            });
             return () => {
                 cancelled = true;
+                appState.remove();
             };
         }, [])
     );
@@ -192,6 +213,9 @@ export default function PlanScreen() {
         );
     }
 
+    const estimate = loadedAt && estimateEndDates(activeMacro, allStatuses, gymSchedule, loadedAt);
+    const endDateText = (date: Date) => formatEndDate(date, loadedAt ?? date, language);
+
     return (
         <AppScreen contentContainerStyle={styles.scroll}>
             {header}
@@ -219,12 +243,25 @@ export default function PlanScreen() {
                 <Text style={styles.subtitle}>{t('plan.noBlocks')}</Text>
             )}
 
-            {activeMacro.mesocycles.length > 1 && <SeasonCard macro={activeMacro} statuses={allStatuses} />}
+            {estimate && estimate.season && !estimate.fromSchedule && (
+                <Pressable onPress={() => router.push('/gym-schedule')} accessibilityRole="button">
+                    <Text style={styles.endDatesHint}>{t('plan.endDates.noSchedule')}</Text>
+                </Pressable>
+            )}
+
+            {activeMacro.mesocycles.length > 1 && (
+                <SeasonCard
+                    macro={activeMacro}
+                    statuses={allStatuses}
+                    endDate={estimate?.season ? endDateText(estimate.season) : null}
+                />
+            )}
 
             {activeMacro.mesocycles.map((meso, index) => {
                 const sessionsPerWeek = PlanningService.getSplitTemplate(meso).daysPerWeek;
                 const blockLabel = t('plan.block', { n: index + 1 });
                 const waiting = isBlockWaiting(activeMacro.mesocycles, index, allStatuses);
+                const blockEnd = estimate?.blocks[meso.id];
 
                 return (
                     <Card key={meso.id} style={styles.mesoCard}>
@@ -253,6 +290,10 @@ export default function PlanScreen() {
                                 ].join(' • ')}
                             </Text>
                         </View>
+
+                        {blockEnd && (
+                            <Text style={styles.mesoEnd}>{t('plan.blockEnd', { date: endDateText(blockEnd) })}</Text>
+                        )}
 
                         <View style={styles.weeksContainer}>
                             {Array.from({ length: PlanningService.getCalendarWeekCount(meso.weeks) }).map((_, wIndex) => {
@@ -361,7 +402,11 @@ export default function PlanScreen() {
 }
 
 /** Where the season stands: one segment per block, as long as its weeks. */
-function SeasonCard({ macro, statuses }: { macro: Macrocycle; statuses: WorkoutDayStatusData[] }) {
+function SeasonCard({ macro, statuses, endDate }: {
+    macro: Macrocycle;
+    statuses: WorkoutDayStatusData[];
+    endDate: string | null;
+}) {
     const { t, language } = useT();
     const season = seasonProgress(macro, statuses);
     const current = season.phases[season.currentIndex];
@@ -400,6 +445,7 @@ function SeasonCard({ macro, statuses }: { macro: Macrocycle; statuses: WorkoutD
                     })
                     : t('plan.season.done')}
             </Text>
+            {endDate && <Text style={styles.seasonNow}>{t('plan.season.end', { date: endDate })}</Text>}
         </Card>
     );
 }
@@ -451,6 +497,8 @@ const styles = StyleSheet.create({
     mesoFocus: { ...typography.bodyBold, color: colors.secondary },
     mesoDetails: { flexDirection: 'row', gap: spacing.s, marginBottom: spacing.m },
     mesoDetailText: { ...typography.caption, color: colors.textSecondary },
+    mesoEnd: { ...typography.caption, color: colors.textSecondary },
+    endDatesHint: { ...typography.caption, color: colors.textDim, marginBottom: spacing.m },
     mesoWaiting: { ...typography.caption, color: colors.textDim, marginBottom: spacing.s },
     seasonCard: { padding: spacing.l, gap: spacing.s },
     seasonTitle: { ...typography.bodyBold, color: colors.text },

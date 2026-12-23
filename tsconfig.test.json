@@ -38,6 +38,7 @@
     "src/training/discomfortHistory.ts",
     "src/training/discomfortReport.ts",
     "src/training/discomfortRules.ts",
+        "src/training/endDates.ts",
     "src/training/gymReminders.ts",
     "src/training/holds.ts",
     "src/training/lastPerformance.ts",

@@ -1,7 +1,8 @@
-import { HeaderHeightContext, HeaderShownContext } from '@react-navigation/elements';
+import { HeaderShownContext } from '@react-navigation/elements';
 import React, { ReactNode, Ref, useContext } from 'react';
-import { KeyboardAvoidingView, NativeScrollEvent, NativeSyntheticEvent, ScrollView, StyleProp, StyleSheet, View, ViewStyle } from 'react-native';
+import { NativeScrollEvent, NativeSyntheticEvent, ScrollView, StyleProp, StyleSheet, View, ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useKeyboardHeight } from '../hooks/useKeyboardHeight';
 import { colors, spacing } from '../theme/theme';
 import { TimerBar } from './TimerBar';
 
@@ -19,7 +20,7 @@ interface AppScreenProps {
     onScroll?: (event: NativeSyntheticEvent<NativeScrollEvent>) => void;
     /** The small session clock on top; off for screens that draw their own. */
     showTimer?: boolean;
-    /** Ends the screen above the keyboard, so every field can be scrolled into view. For forms longer than a screen. */
+    /** Ends the screen above the keyboard, so every field can be scrolled into view. For long forms on screens without the tab bar. */
     avoidKeyboard?: boolean;
 }
 
@@ -40,8 +41,7 @@ export const AppScreen = ({
     // A navigation header already covers the status bar. Without one (the tabs),
     // the inset is padding outside the scroll view, so content never slides under the clock.
     const headerShown = useContext(HeaderShownContext);
-    // The keyboard is measured on the window; this screen starts under the header.
-    const headerHeight = useContext(HeaderHeightContext) ?? 0;
+    const keyboardHeight = useKeyboardHeight();
     const statusBarPadding = { paddingTop: headerShown ? 0 : insets.top };
 
     const timerContainerStyle = {
@@ -63,12 +63,7 @@ export const AppScreen = ({
 
     if (scroll) {
         return (
-            <KeyboardAvoidingView
-                behavior="padding"
-                enabled={avoidKeyboard}
-                keyboardVerticalOffset={headerHeight}
-                style={[styles.container, statusBarPadding, style]}
-            >
+            <View style={[styles.container, statusBarPadding, style, avoidKeyboard && { paddingBottom: keyboardHeight }]}>
                 <ScrollView
                     ref={scrollRef}
                     contentContainerStyle={[
@@ -85,7 +80,7 @@ export const AppScreen = ({
                     {commonContent}
                 </ScrollView>
                 {footer}
-            </KeyboardAvoidingView>
+            </View>
         );
     }
 

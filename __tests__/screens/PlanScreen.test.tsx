@@ -1,6 +1,7 @@
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 import React from 'react';
 import { Alert } from 'react-native';
+import { useGymScheduleStore } from '../../src/store/gymScheduleStore';
 import { useSettingsStore } from '../../src/store/settingsStore';
 import type { Macrocycle, Mesocycle } from '../../src/store/types';
 
@@ -101,5 +102,19 @@ describe('PlanScreen season', () => {
         expect(await findByText('Season · week 6 of 10')).toBeTruthy();
         expect(getByText('Now: Block 2 · High-rep hypertrophy')).toBeTruthy();
         await waitFor(() => expect(queryByText('Starts after block 1')).toBeNull());
+    });
+
+    it('estimates when each block and the season end, from the gym schedule when there is one', async () => {
+        mockStatuses = [1, 2, 3, 4, 5].flatMap((n) => week('a', n));
+        const { findByText, getAllByText, queryByText, getByText } = render(<PlanScreen />);
+
+        expect(await findByText(/^Estimated end of the season: /)).toBeTruthy();
+        // Block 1 is done, so only block 2 has a date.
+        expect(getAllByText(/^Estimated end: /)).toHaveLength(1);
+        expect(getByText(/^Rough dates/)).toBeTruthy();
+
+        act(() => useGymScheduleStore.getState().update({ enabled: true }));
+        expect(queryByText(/^Rough dates/)).toBeNull();
+        act(() => useGymScheduleStore.getState().update({ enabled: false }));
     });
 });

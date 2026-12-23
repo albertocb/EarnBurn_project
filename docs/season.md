@@ -35,3 +35,18 @@ Nothing about progress is stored: it comes from the day statuses.
 - The Plan tab shows the season when it has two blocks or more: the week of the
   season, one bar segment per block (as long as its weeks, filled with the
   weeks done) and the block being trained.
+
+## Estimated end dates
+
+The Plan tab shows when each unfinished block will end, and the season
+(`src/training/endDates.ts`). It is information only: the plan advances by the
+sessions done, not by the calendar. Nothing is stored; the dates are worked out
+from today each time, so a missed session moves them later.
+
+- The sessions left are the days not completed, block after block, deloads
+  included.
+- With a schedule (Profile → My schedule, turned on), each gym day takes one
+  session. Today counts unless something was already logged, the athlete said
+  "Not training today", or it is too late to go.
+- Without one, each block's sessions are spread evenly at its sessions a week,
+  and the tab says the dates are rough.

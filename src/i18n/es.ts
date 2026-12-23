@@ -79,7 +79,7 @@ export const es: Messages = {
     'plan.season.done': 'Temporada completada. Añade un bloque para seguir.',
     'plan.season.end': 'Fin estimado de la temporada: {date}',
     'plan.blockEnd': 'Fin estimado: {date}',
-    'plan.endDates.noSchedule': 'Fechas aproximadas, según las sesiones por semana de cada bloque. Para afinarlas, elige tus días en Perfil › Mi horario.',
+    'plan.endDates.noSchedule': 'Fechas aproximadas, según las sesiones por semana de cada bloque. Para afinarlas, activa «Avisos para ir al gimnasio» en Perfil › Mi horario y revisa tus días.',
     'plan.season.a11y': 'Progreso de la temporada, semana {week} de {total}',
     'plan.blockWaiting': 'Empieza al terminar el bloque {previous}',
     'plan.blockWaiting.title': 'El bloque {n} aún no ha empezado',

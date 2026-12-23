@@ -81,7 +81,7 @@ export const en = {
     'plan.season.done': 'Season complete. Add a block to keep going.',
     'plan.season.end': 'Estimated end of the season: {date}',
     'plan.blockEnd': 'Estimated end: {date}',
-    'plan.endDates.noSchedule': 'Rough dates, at each block’s sessions a week. Set your gym days in Profile › My schedule to refine them.',
+    'plan.endDates.noSchedule': 'Rough dates, at each block’s sessions a week. To refine them, turn on “Reminders to go to the gym” in Profile › Gym schedule and check your days.',
     'plan.season.a11y': 'Season progress, week {week} of {total}',
     'plan.blockWaiting': 'Starts after block {previous}',
     'plan.blockWaiting.title': 'Block {n} has not started',

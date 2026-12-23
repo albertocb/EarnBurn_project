@@ -55,7 +55,7 @@ describe('sharing the weight through Health Connect', () => {
         await syncBody();
         const today = toLocalDayKey(new Date(weights[0].at));
         expect(useUserStore.getState().profile.weight).toBe(81.2);
-        expect(useUserStore.getState().history).toEqual([{ date: today, weight: 81.2, bodyFat: 18 }]);
+        expect(useUserStore.getState().history).toEqual([{ date: today, weight: 81.2, bodyFat: 0 }]);
         expect(mockUpdateProfile).toHaveBeenCalledWith(expect.objectContaining({ weight: 81.2 }));
 
         await syncBody();

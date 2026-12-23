@@ -16,8 +16,8 @@ test('the newest reading becomes the current weight, and the last of each day go
     });
     assert.deepEqual(profile, { weight: 81 });
     assert.deepEqual(entries, [
-        { date: '2026-12-20', weight: 82, bodyFat: 18 },
-        { date: '2026-12-21', weight: 81, bodyFat: 18 },
+        { date: '2026-12-20', weight: 82, bodyFat: 0 },
+        { date: '2026-12-21', weight: 81, bodyFat: 0 },
     ]);
 });
 
@@ -48,6 +48,15 @@ test('a day with one value keeps the other from its entry, or from the entry bef
         { date: '2026-12-20', weight: 80.5, bodyFat: 17 },
         { date: '2026-12-21', weight: 79, bodyFat: 15 },
     ]);
+});
+
+test('a day before the whole history does not take a value measured later', () => {
+    const history = [{ date: '2026-12-21', weight: 80, bodyFat: 18 }];
+    const readings = { weight: [{ at: at(19), value: 79 }], bodyFat: [{ at: at(18), value: 19 }] };
+    assert.deepEqual(merge({ history, readings: { weight: readings.weight } }).entries, [
+        { date: '2026-12-19', weight: 79, bodyFat: 0 },
+    ]);
+    assert.deepEqual(merge({ history, readings: { bodyFat: readings.bodyFat } }).entries, []);
 });
 
 test('of two readings at the same moment, the one corrected last counts', () => {

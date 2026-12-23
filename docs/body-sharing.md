@@ -28,7 +28,7 @@ like the training days. Lean mass is not shared: it follows from the other two.
 ## Rules
 
 - **The newest reading wins**, whichever app wrote it. It becomes the weight in Profile, so also the one of the energy estimate shared with the training days.
-- The last reading of each day goes to the trends, for the last 30 days.
+- The last reading of each day goes to the trends, for the last 30 days. A weight from before any body fat was logged leaves that day out of the body fat and lean mass trends.
 - **Only what is typed here is written.** What comes from another app is never written back, or two apps would echo each other for ever.
 - One record per value and day (`clientRecordId` = `earnburn-weight-YYYY-MM-DD`): a correction on the same day replaces it.
 - A value that cannot be written waits, and still counts by its time.

@@ -54,7 +54,9 @@ const lastOf = (days: Map<string, BodyReading>): BodyReading | undefined =>
  * What changes here to match the shared readings: the newest one is the
  * athlete's current value, and the last of each day goes to the history. A
  * day with only one of the two values keeps the other from its own entry, or
- * from the entry before it. Empty when everything already matches.
+ * from the last one measured before. With none before, a body fat stays
+ * unknown (0) and a day without weight is left out: today's value is never
+ * passed off as an old one. Empty when everything already matches.
  */
 export function mergeReadings({ readings, pending, profile, history }: {
     readings: BodyReadings;
@@ -71,13 +73,15 @@ export function mergeReadings({ readings, pending, profile, history }: {
     const entries: MetricEntry[] = [];
     for (const date of [...new Set([...days.weight.keys(), ...days.bodyFat.keys()])].sort()) {
         const own = known.get(date);
-        const before = [...known.keys()].filter((day) => day < date).sort().at(-1);
-        const base = own ?? (before ? known.get(before)! : profile);
+        const earlier = [...known.values()]
+            .filter((entry) => entry.date.slice(0, 10) < date)
+            .sort((a, b) => b.date.localeCompare(a.date));
         const entry = {
             date,
-            weight: days.weight.get(date)?.value ?? base.weight,
-            bodyFat: days.bodyFat.get(date)?.value ?? base.bodyFat,
+            weight: days.weight.get(date)?.value ?? own?.weight ?? earlier[0]?.weight,
+            bodyFat: days.bodyFat.get(date)?.value ?? own?.bodyFat ?? earlier.find((e) => e.bodyFat > 0)?.bodyFat ?? 0,
         };
+        if (entry.weight === undefined) continue;
         if (own && !differs(own.weight, entry.weight) && !differs(own.bodyFat, entry.bodyFat)) continue;
         known.set(date, entry);
         entries.push(entry);

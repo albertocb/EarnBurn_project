@@ -243,8 +243,10 @@ export default function ProfileScreen() {
     const units = profile.units;
     const bodyComp = AnalyticsService.getBodyCompTrends(history);
     const weightPoints = bodyComp.map((entry) => ({ date: entry.date, value: kgToDisplay(entry.weight, units) }));
-    const leanPoints = bodyComp.map((entry) => ({ date: entry.date, value: kgToDisplay(entry.leanMass, units) }));
-    const bodyFatPoints = bodyComp.map((entry) => ({ date: entry.date, value: entry.bodyFat }));
+    // Without the body fat of that day there is no lean mass either.
+    const withBodyFat = bodyComp.filter((entry) => entry.bodyFat > 0);
+    const leanPoints = withBodyFat.map((entry) => ({ date: entry.date, value: kgToDisplay(entry.leanMass, units) }));
+    const bodyFatPoints = withBodyFat.map((entry) => ({ date: entry.date, value: entry.bodyFat }));
 
     return (
         <AppScreen contentContainerStyle={styles.scroll}>

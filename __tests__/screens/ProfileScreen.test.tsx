@@ -1,7 +1,9 @@
 import { act, fireEvent, render } from '@testing-library/react-native';
 import React from 'react';
+import { Alert } from 'react-native';
 import { useGymScheduleStore } from '../../src/store/gymScheduleStore';
 import { useSettingsStore } from '../../src/store/settingsStore';
+import { useSharedBodyStore } from '../../src/store/sharedBodyStore';
 import { useUserStore } from '../../src/store/userStore';
 import { useMeasurementStore } from '../../src/store/measurementStore';
 import { toLocalDayKey } from '../../src/utils/date';
@@ -9,6 +11,11 @@ import { DEFAULT_GYM_SCHEDULE } from '../../src/training/gymReminders';
 
 const mockIsAvailable = jest.fn();
 jest.mock('shared-health-contract', () => ({ isAvailable: () => mockIsAvailable() }));
+const mockHasHealthConnect = jest.fn();
+jest.mock('../../src/services/healthConnect', () => ({ hasHealthConnect: () => mockHasHealthConnect(), openHealthConnectSettings: jest.fn() }));
+const mockTurnOn = jest.fn();
+const mockTurnOff = jest.fn();
+jest.mock('../../src/services/bodySharingService', () => ({ turnOnBodySharing: () => mockTurnOn(), turnOffBodySharing: () => mockTurnOff() }));
 jest.mock('expo-router', () => ({ useRouter: () => ({ push: jest.fn(), navigate: jest.fn() }) }));
 jest.mock('@expo/vector-icons', () => ({ Ionicons: () => null }));
 jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }) }));
@@ -84,5 +91,40 @@ describe('ProfileScreen: body measurements', () => {
         expect(screen.getByText(/^Las últimas, el /)).toBeTruthy();
         measured(30);
         expect(screen.getByText(/^Toca volver a medirse/)).toBeTruthy();
+    });
+});
+
+describe('ProfileScreen: weight with Health Connect', () => {
+    beforeEach(() => {
+        mockHasHealthConnect.mockReturnValue(true);
+        mockTurnOn.mockReset();
+        mockTurnOff.mockReset();
+        useSettingsStore.setState({ language: 'es', shareBody: false });
+        useSharedBodyStore.setState({ needsPermission: false });
+    });
+
+    it('explains what to do when the permission is refused', async () => {
+        const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+        mockTurnOn.mockResolvedValue('denied');
+        const screen = render(<ProfileScreen />);
+        await act(async () => fireEvent(screen.getByTestId('profile-share-body'), 'valueChange', true));
+        expect(alert.mock.calls[0][1]).toMatch(/Falta el permiso/);
+        alert.mockRestore();
+    });
+
+    it('turns off, and asks again when the permission was taken away', async () => {
+        useSettingsStore.setState({ shareBody: true });
+        useSharedBodyStore.setState({ needsPermission: true });
+        mockTurnOn.mockResolvedValue('on');
+        const screen = render(<ProfileScreen />);
+        await act(async () => fireEvent.press(screen.getByTestId('profile-body-allow')));
+        expect(mockTurnOn).toHaveBeenCalledTimes(1);
+        fireEvent(screen.getByTestId('profile-share-body'), 'valueChange', false);
+        expect(mockTurnOff).toHaveBeenCalledTimes(1);
+    });
+
+    it('is hidden on a build without the library', () => {
+        mockHasHealthConnect.mockReturnValue(false);
+        expect(render(<ProfileScreen />).queryByTestId('profile-share-body')).toBeNull();
     });
 });

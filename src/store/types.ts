@@ -12,6 +12,7 @@ export interface AthleteStats {
 export interface MetricEntry {
     date: string; // ISO date
     weight: number;
+    /** 0 when it is not known: a weight from another app, before any body fat was logged. */
     bodyFat: number;
 }
 

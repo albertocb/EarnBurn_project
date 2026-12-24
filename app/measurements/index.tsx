@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Stack, useRouter } from 'expo-router';
 import React from 'react';
-import { Alert, Linking, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
+import { Linking, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 import { AppScreen } from '../../src/components/AppScreen';
 import { Button } from '../../src/components/common/Button';
 import { Card } from '../../src/components/common/Card';
@@ -9,6 +9,7 @@ import { useMeasurementContext } from '../../src/hooks/useMeasurementContext';
 import { describeChange } from '../../src/i18n/measurements';
 import { useT } from '../../src/i18n/useT';
 import { requestMeasurementReminderPermission } from '../../src/services/measurementReminderService';
+import { showDialog } from '../../src/store/dialogStore';
 import { useMeasurementStore } from '../../src/store/measurementStore';
 import { useSettingsStore } from '../../src/store/settingsStore';
 import { useUserStore } from '../../src/store/userStore';
@@ -29,10 +30,10 @@ export default function MeasurementsScreen() {
 
     const toggleReminder = async (enabled: boolean) => {
         if (enabled && !(await requestMeasurementReminderPermission())) {
-            Alert.alert(t('gym.denied.title'), t('measure.denied.message'), [
+            showDialog(t('gym.denied.title'), t('measure.denied.message'), [
                 { text: t('common.cancel'), style: 'cancel' },
                 { text: t('gym.denied.open'), onPress: () => Linking.openSettings() },
-            ]);
+            ], { tone: 'warning' });
             return;
         }
         setReminder(enabled);

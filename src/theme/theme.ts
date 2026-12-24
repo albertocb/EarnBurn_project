@@ -15,6 +15,7 @@ export const colors = {
   success: '#00FF99',
   error: '#FF6B6B', // 7.6:1 on black: a darker red reads poorly next to the neon accents
   warning: '#FFC107', // Amber
+  primaryBg: 'rgba(225, 255, 0, 0.1)',
   warningBg: 'rgba(255, 193, 7, 0.1)',
   errorBg: 'rgba(255, 107, 107, 0.12)',
   dim: '#3F3F46', // Muted Gray

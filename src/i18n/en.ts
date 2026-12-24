@@ -6,6 +6,7 @@
 export const en = {
     // Shared
     'common.cancel': 'Cancel',
+    'common.ok': 'OK',
     'common.keepGoing': 'Keep Going',
     'common.undo': 'Undo',
     'common.deleteFailed': 'Delete Failed',
@@ -88,7 +89,7 @@ export const en = {
     'plan.blockWaiting.message': 'It follows block {previous}, which is not finished yet. You can open it anyway.',
     'plan.blockWaiting.open': 'Open anyway',
     'plan.sessionsPerWeek': '{n} sessions/week',
-    'plan.weekLocked.title': '🔒 Week Locked',
+    'plan.weekLocked.title': 'Week Locked',
     'plan.weekLocked.message': 'Complete all sessions in Week {previous} before starting Week {week}.',
     'plan.addMesocycle': 'Add Mesocycle',
 

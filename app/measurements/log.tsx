@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { usePreventRemove } from '@react-navigation/native';
 import { Stack, useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
 import React, { useEffect, useRef, useState } from 'react';
-import { Alert, Keyboard, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Keyboard, Pressable, StyleSheet, Text, View } from 'react-native';
 import { AppScreen } from '../../src/components/AppScreen';
 import { Button } from '../../src/components/common/Button';
 import { Card } from '../../src/components/common/Card';
@@ -10,6 +10,7 @@ import { Input } from '../../src/components/common/Input';
 import { useBlurOnBackground } from '../../src/hooks/useBlurOnBackground';
 import { shortDay } from '../../src/i18n/measurements';
 import { useT } from '../../src/i18n/useT';
+import { showDialog } from '../../src/store/dialogStore';
 import { useMeasurementStore } from '../../src/store/measurementStore';
 import { useUserStore } from '../../src/store/userStore';
 import { borderRadius, colors, spacing, typography } from '../../src/theme/theme';
@@ -90,7 +91,7 @@ export default function LogMeasurementsScreen() {
     const flagged = wrong.filter(({ place }) => finished.includes(place));
 
     usePreventRemove(changed.length > 0 && !saved, ({ data }) => {
-        Alert.alert(t('measure.log.leave.title'), t('measure.log.leave.message'), [
+        showDialog(t('measure.log.leave.title'), t('measure.log.leave.message'), [
             { text: t('common.keepGoing'), style: 'cancel' },
             { text: t('measure.log.leave.confirm'), style: 'destructive', onPress: () => navigation.dispatch(data.action) },
         ]);
@@ -122,7 +123,7 @@ export default function LogMeasurementsScreen() {
             setSaved(true);
         } catch (e) {
             console.error('Failed to save the measurements', e);
-            Alert.alert(t('measure.log.failed'), t('common.nothingSaved'));
+            showDialog(t('measure.log.failed'), t('common.nothingSaved'), undefined, { tone: 'warning' });
         } finally {
             setSaving(false);
         }

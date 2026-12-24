@@ -3,6 +3,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 import { ActivityIndicator, AppState, Text, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { DialogHost } from '../src/components/DialogHost';
 import { useRunMigrations } from '../src/db/migrations';
 import { useAutoBackup } from '../src/hooks/useAutoBackup';
 import { useBodySharingSync } from '../src/hooks/useBodySharingSync';
@@ -104,6 +105,7 @@ export default function RootLayout() {
                         }}
                     />
                 </Stack>
+                <DialogHost />
             </View>
         </SafeAreaProvider>
     );

@@ -1,6 +1,5 @@
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 import React from 'react';
-import { Alert } from 'react-native';
 import { useBackupStore } from '../../src/store/backupStore';
 import { useSettingsStore } from '../../src/store/settingsStore';
 
@@ -36,6 +35,7 @@ jest.mock('../../src/store/userStore', () => ({
 
 import BackupScreen from '../../app/backup';
 import { BackupError } from '../../src/db/backupData';
+import * as dialog from '../../src/store/dialogStore';
 
 describe('BackupScreen', () => {
     beforeEach(() => {
@@ -46,7 +46,7 @@ describe('BackupScreen', () => {
 
     it('exports to the folder picked and remembers it', async () => {
         mockExport.mockResolvedValue({ folderUri: FOLDER, fileName: 'earnburn-2026-12-18-0905.earnburn' });
-        const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+        const alert = jest.spyOn(dialog, 'showDialog').mockImplementation(() => {});
         const screen = render(<BackupScreen />);
 
         await act(async () => fireEvent.press(screen.getByTestId('backup-export')));
@@ -75,11 +75,11 @@ describe('BackupScreen', () => {
 
     it('explains a file that is not a backup', async () => {
         mockPickBackup.mockRejectedValue(new BackupError('notBackup', 'nope'));
-        const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+        const alert = jest.spyOn(dialog, 'showDialog').mockImplementation(() => {});
         const screen = render(<BackupScreen />);
 
         await act(async () => fireEvent.press(screen.getByTestId('backup-restore')));
-        expect(alert).toHaveBeenCalledWith('No se pudo restaurar', 'Ese archivo no es una copia de EarnBurn.');
+        expect(alert).toHaveBeenCalledWith('No se pudo restaurar', 'Ese archivo no es una copia de EarnBurn.', undefined, { tone: 'warning' });
         expect(mockRestore).not.toHaveBeenCalled();
     });
 
@@ -87,7 +87,7 @@ describe('BackupScreen', () => {
         const picked = { info: { appVersion: '1.0.9', createdAt: '2026-12-18T09:00:00.000Z', settings: {}, format: 1, lastMigrationAt: 1 } };
         mockPickBackup.mockResolvedValue(picked);
         mockRestore.mockResolvedValue(undefined);
-        const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+        const alert = jest.spyOn(dialog, 'showDialog').mockImplementation(() => {});
         const screen = render(<BackupScreen />);
 
         await act(async () => fireEvent.press(screen.getByTestId('backup-restore')));

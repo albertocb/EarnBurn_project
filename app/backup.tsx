@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Directory } from 'expo-file-system';
 import { Stack } from 'expo-router';
 import React, { useState } from 'react';
-import { Alert, StyleSheet, Switch, Text, View } from 'react-native';
+import { StyleSheet, Switch, Text, View } from 'react-native';
 import { AppScreen } from '../src/components/AppScreen';
 import { Button } from '../src/components/common/Button';
 import { Card } from '../src/components/common/Card';
@@ -20,6 +20,7 @@ import {
     shareBackup,
 } from '../src/services/backupService';
 import { useBackupStore } from '../src/store/backupStore';
+import { showDialog } from '../src/store/dialogStore';
 import { useGymScheduleStore } from '../src/store/gymScheduleStore';
 import { useMeasurementStore } from '../src/store/measurementStore';
 import { useProgramStore } from '../src/store/programStore';
@@ -69,7 +70,7 @@ export default function BackupScreen() {
 
     const failed = (title: string, message: string, error: unknown) => {
         console.error(title, error);
-        Alert.alert(title, message);
+        showDialog(title, message, undefined, { tone: 'warning' });
     };
 
     const exportToPhone = async () => {
@@ -78,7 +79,7 @@ export default function BackupScreen() {
             const result = await exportBackupToFolder(backup.lastExportFolderUri);
             if (!result) return;
             backup.setLastExportFolder(result.folderUri);
-            Alert.alert(
+            showDialog(
                 t('backup.export.done'),
                 t('backup.export.doneMessage', { file: result.fileName, folder: folderLabel(result.folderUri) })
             );
@@ -108,7 +109,7 @@ export default function BackupScreen() {
         } catch (e) {
             setBusy(null);
             if (e instanceof BackupError) {
-                Alert.alert(t('backup.restore.failed'), t(e.code === 'newerApp' ? 'backup.restore.newerApp' : 'backup.restore.notBackup'));
+                showDialog(t('backup.restore.failed'), t(e.code === 'newerApp' ? 'backup.restore.newerApp' : 'backup.restore.notBackup'), undefined, { tone: 'warning' });
             } else {
                 failed(t('backup.restore.failed'), t('backup.restore.failedMessage'), e);
             }
@@ -127,7 +128,7 @@ export default function BackupScreen() {
             setBusy(null);
         };
 
-        Alert.alert(
+        showDialog(
             t('backup.restore.confirmTitle'),
             t('backup.restore.confirmMessage', {
                 date: formatBackupDate(chosen.info.createdAt, language),
@@ -154,7 +155,7 @@ export default function BackupScreen() {
                         }
                         await reloadStores();
                         setBusy(null);
-                        Alert.alert(t('backup.restore.done'), t('backup.restore.doneMessage'));
+                        showDialog(t('backup.restore.done'), t('backup.restore.doneMessage'));
                     },
                 },
             ],

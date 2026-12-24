@@ -1,6 +1,5 @@
 import { act, fireEvent, render } from '@testing-library/react-native';
 import React from 'react';
-import { Alert } from 'react-native';
 import { useGymScheduleStore } from '../../src/store/gymScheduleStore';
 import { useSettingsStore } from '../../src/store/settingsStore';
 import { useSharedBodyStore } from '../../src/store/sharedBodyStore';
@@ -28,6 +27,7 @@ jest.mock('../../src/repositories/measurementRepository', () => ({ measurementRe
 jest.mock('../../src/repositories/programRepository', () => ({ programRepository: {} }));
 
 import ProfileScreen from '../../app/(tabs)/profile';
+import * as dialog from '../../src/store/dialogStore';
 
 describe('ProfileScreen: sharing with Pollo y Arroz', () => {
     beforeEach(() => {
@@ -104,7 +104,7 @@ describe('ProfileScreen: weight with Health Connect', () => {
     });
 
     it('explains what to do when the permission is refused', async () => {
-        const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+        const alert = jest.spyOn(dialog, 'showDialog').mockImplementation(() => {});
         mockTurnOn.mockResolvedValue('denied');
         const screen = render(<ProfileScreen />);
         await act(async () => fireEvent(screen.getByTestId('profile-share-body'), 'valueChange', true));

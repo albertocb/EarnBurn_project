@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect, useRouter } from 'expo-router';
 import React, { useCallback, useState } from 'react';
-import { ActivityIndicator, Alert, AppState, Pressable, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, AppState, Pressable, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { PRWidget } from '../../src/components/analytics/PRWidget';
 import { VolumeWidget } from '../../src/components/analytics/VolumeWidget';
 import { AppScreen } from '../../src/components/AppScreen';
@@ -14,6 +14,7 @@ import { WorkoutDayStatusData, workoutDayStatusRepository } from '../../src/repo
 import { workoutRepository } from '../../src/repositories/workoutRepository';
 import { AnalyticsService, OneRepMax, VolumeStat } from '../../src/services/analyticsService';
 import { PlanningService } from '../../src/services/planningService';
+import { showDialog } from '../../src/store/dialogStore';
 import { useGymScheduleStore } from '../../src/store/gymScheduleStore';
 import { useProgramStore } from '../../src/store/programStore';
 import { useTimerStore } from '../../src/store/timerStore';
@@ -108,7 +109,7 @@ export default function PlanScreen() {
     };
 
     const confirmDeletePlan = (macro: Macrocycle) => {
-        Alert.alert(
+        showDialog(
             t('plan.deletePlan.title', { name: macro.name }),
             t('plan.deletePlan.message'),
             [
@@ -121,7 +122,7 @@ export default function PlanScreen() {
                             await deleteMacrocycle(macro.id);
                             discardDraftOf(macro.mesocycles.map((meso) => meso.id));
                         } catch {
-                            Alert.alert(t('common.deleteFailed'), t('plan.deletePlan.failed'));
+                            showDialog(t('common.deleteFailed'), t('plan.deletePlan.failed'), undefined, { tone: 'warning' });
                         }
                     },
                 },
@@ -130,7 +131,7 @@ export default function PlanScreen() {
     };
 
     const confirmDeleteBlock = (meso: Mesocycle, label: string) => {
-        Alert.alert(
+        showDialog(
             t('plan.deleteBlock.title', { block: label }),
             t('plan.deleteBlock.message', { block: label }),
             [
@@ -143,7 +144,7 @@ export default function PlanScreen() {
                             await deleteMesocycle(meso.id);
                             discardDraftOf([meso.id]);
                         } catch {
-                            Alert.alert(t('common.deleteFailed'), t('plan.deleteBlock.failed'));
+                            showDialog(t('common.deleteFailed'), t('plan.deleteBlock.failed'), undefined, { tone: 'warning' });
                         }
                     },
                 },
@@ -320,7 +321,7 @@ export default function PlanScreen() {
 
                                 const handleWeekPress = () => {
                                     if (wIndex === 0 && waiting) {
-                                        Alert.alert(
+                                        showDialog(
                                             t('plan.blockWaiting.title', { n: index + 1 }),
                                             t('plan.blockWaiting.message', { previous: index }),
                                             [
@@ -331,7 +332,7 @@ export default function PlanScreen() {
                                         return;
                                     }
                                     if (isWeekLocked) {
-                                        Alert.alert(
+                                        showDialog(
                                             t('plan.weekLocked.title'),
                                             t('plan.weekLocked.message', { previous: wIndex, week: weekNumber })
                                         );

@@ -135,6 +135,25 @@ describe('WorkoutScreen: exercises not done and swaps', () => {
         expect(saved().dayStatus.status).toBe('completed');
     });
 
+    it('once done, saves the time up to the last set unless all of it is picked', async () => {
+        const session = () => (mockSaveWorkout.mock.calls.at(-1)![0] as { session: { durationMs: number } }).session;
+        const end = () => act(() => {
+            useTimerStore.setState({ lastSetMs: 25 * 60_000 });
+            useTimerStore.getState().beginReview();
+        });
+        const { getByText, getByTestId, queryByTestId } = await renderScreen();
+        expect(queryByTestId('review-finish')).toBeNull();
+        end();
+        expect(getByText('25 min')).toBeTruthy();
+        fireEvent.press(getByTestId('review-full'));
+        expect(Math.round(useTimerStore.getState().getElapsedMs() / 60_000)).toBe(40);
+        fireEvent.press(getByTestId('review-proposed'));
+        fireEvent.press(getByTestId('review-finish'));
+        pressAlertButton('Out of time');
+        await waitFor(() => expect(mockSaveWorkout).toHaveBeenCalledTimes(1));
+        expect(session().durationMs).toBe(25 * 60_000);
+    });
+
     it('swaps an exercise for today from its options', async () => {
         const { getByTestId, getByLabelText, getByText } = await renderScreen();
         fireEvent.press(getByTestId('exercise-options-p2'));

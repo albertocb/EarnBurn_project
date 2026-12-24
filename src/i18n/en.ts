@@ -866,6 +866,24 @@ export const en = {
     'backup.restore.failedMessage': 'Nothing has changed. Please try again.',
     'backup.restore.notBackup': 'That file is not an EarnBurn backup.',
     'backup.restore.newerApp': 'The backup comes from a newer version of EarnBurn. Update the app and try again.',
+    // "Still training?"
+    'profile.check': 'Ask if I am still training',
+    'profile.check.hint': 'When a workout goes past your usual time and you have not touched it for a while. Without an answer, the clock pauses. Nothing is saved or deleted without you.',
+    'check.channel': 'Workout left open',
+    'check.ask.title': 'Still training?',
+    'check.ask.message': 'You have not touched the workout for a while. Without an answer in 15 minutes, the clock pauses.',
+    'check.notify.body': 'The clock is still running. Without an answer in 15 minutes, it pauses.',
+    'check.still': 'Still training',
+    'check.done': "I'm done",
+    'check.paused.title': 'The clock was paused',
+    'check.paused.message': 'The time you did not touch the workout is not counted: it stands at {time}. Your sets are still here.',
+    'check.resume': 'Keep training',
+    'check.review.title': 'Ready to save?',
+    'check.review.text': 'Check your sets and pick how long you trained.',
+    'check.review.textOneTime': 'Check your sets and save the workout. Time: {time}.',
+    'check.review.toSet': 'Up to your last set',
+    'check.review.toActivity': 'Up to the last thing you did',
+    'check.review.full': 'All the time',
 } as const;
 
 export type MessageKey = keyof typeof en;

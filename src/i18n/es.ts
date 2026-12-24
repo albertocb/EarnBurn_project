@@ -864,4 +864,23 @@ export const es: Messages = {
     'backup.restore.failedMessage': 'No ha cambiado nada. Inténtalo de nuevo.',
     'backup.restore.notBackup': 'Ese archivo no es una copia de EarnBurn.',
     'backup.restore.newerApp': 'La copia es de una versión más nueva de EarnBurn. Actualiza la app y vuelve a intentarlo.',
+
+    // «¿Sigues entrenando?»
+    'profile.check': 'Preguntar si sigo entrenando',
+    'profile.check.hint': 'Cuando el entreno pasa de tu tiempo habitual y llevas un rato sin tocarlo. Si no contestas, el reloj se pausa. No se guarda ni se borra nada sin ti.',
+    'check.channel': 'Entreno abierto',
+    'check.ask.title': '¿Sigues entrenando?',
+    'check.ask.message': 'Llevas un rato sin tocar el entreno. Si no contestas en 15 minutos, el reloj se pausa.',
+    'check.notify.body': 'El reloj sigue en marcha. Si no contestas en 15 minutos, se pausa.',
+    'check.still': 'Sigo entrenando',
+    'check.done': 'Ya terminé',
+    'check.paused.title': 'El reloj se ha pausado',
+    'check.paused.message': 'El rato sin tocar el entreno no cuenta: se queda en {time}. Tus series siguen aquí.',
+    'check.resume': 'Seguir entrenando',
+    'check.review.title': '¿Listo para guardar?',
+    'check.review.text': 'Revisa tus series y elige cuánto has entrenado.',
+    'check.review.textOneTime': 'Revisa tus series y guarda el entreno. Tiempo: {time}.',
+    'check.review.toSet': 'Hasta tu última serie',
+    'check.review.toActivity': 'Hasta lo último que hiciste',
+    'check.review.full': 'Todo el tiempo',
 };

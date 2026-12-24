@@ -1,7 +1,7 @@
 import Constants from 'expo-constants';
 import * as IntentLauncher from 'expo-intent-launcher';
 import * as Notifications from 'expo-notifications';
-import { Linking, Platform } from 'react-native';
+import { AppState, Linking, Platform } from 'react-native';
 import { Language, translate } from '../i18n';
 import { localizeDayName } from '../i18n/content';
 import { workoutDayStatusRepository } from '../repositories/workoutDayStatusRepository';
@@ -16,18 +16,18 @@ import {
     trainedOn,
     upcomingSessions,
 } from '../training/gymReminders';
+import { SESSION_CHECK_ID } from '../training/sessionCheck';
 
 const CHANNEL_ID = 'gym';
 const ID_PREFIX = 'gym-';
 
-// Reminders that go off while the app is open still show.
+// Reminders that go off while the app is open still show. "Still training?"
+// does not: with the app in sight, the app itself asks.
 Notifications.setNotificationHandler({
-    handleNotification: async () => ({
-        shouldShowBanner: true,
-        shouldShowList: true,
-        shouldPlaySound: true,
-        shouldSetBadge: false,
-    }),
+    handleNotification: async ({ request }) => {
+        const show = request.identifier !== SESSION_CHECK_ID || AppState.currentState !== 'active';
+        return { shouldShowBanner: show, shouldShowList: show, shouldPlaySound: show, shouldSetBadge: false };
+    },
 });
 
 async function ensureChannel(language: Language) {

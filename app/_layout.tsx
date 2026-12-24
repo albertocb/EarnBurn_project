@@ -9,6 +9,7 @@ import { useAutoBackup } from '../src/hooks/useAutoBackup';
 import { useBodySharingSync } from '../src/hooks/useBodySharingSync';
 import { useGymReminderSync } from '../src/hooks/useGymReminderSync';
 import { useMeasurementReminderSync } from '../src/hooks/useMeasurementReminderSync';
+import { useSessionCheck } from '../src/hooks/useSessionCheck';
 import { useTrainingDaysSync } from '../src/hooks/useTrainingDaysSync';
 import { useMeasurementStore } from '../src/store/measurementStore';
 import { useProgramStore } from '../src/store/programStore';
@@ -25,6 +26,7 @@ export default function RootLayout() {
     useTrainingDaysSync(success);
     useMeasurementReminderSync(success);
     useBodySharingSync(success);
+    useSessionCheck(success);
 
     useEffect(() => {
         if (success) {

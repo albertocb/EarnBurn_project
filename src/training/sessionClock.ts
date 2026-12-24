@@ -1,3 +1,15 @@
+/** The session clock: wall-clock times, so it keeps counting while the app is closed. */
+export interface SessionClock {
+    isRunning: boolean;
+    startedAtMs: number | null;
+    accumulatedMs: number;
+}
+
+/** The clock's running time at `nowMs`. */
+export function elapsedAt({ isRunning, startedAtMs, accumulatedMs }: SessionClock, nowMs: number): number {
+    return isRunning && startedAtMs !== null ? accumulatedMs + Math.max(0, nowMs - startedAtMs) : accumulatedMs;
+}
+
 /** One lap of the session ring: a typical session lasts about an hour. */
 export const RING_LAP_MS = 60 * 60 * 1000;
 
@@ -59,6 +71,12 @@ export function formatHms(ms: number): string {
     const hours = Math.floor(totalSeconds / 3600);
     const minutes = Math.floor((totalSeconds % 3600) / 60);
     return `${pad(hours)}:${pad(minutes)}:${pad(totalSeconds % 60)}`;
+}
+
+/** 1 h 05 min, or 48 min under an hour. */
+export function formatHoursMinutes(ms: number): string {
+    const total = Math.floor(Math.max(0, ms) / 60_000);
+    return total < 60 ? `${total} min` : `${Math.floor(total / 60)} h ${pad(total % 60)} min`;
 }
 
 /** 1:12, or 12:05 past ten minutes. */

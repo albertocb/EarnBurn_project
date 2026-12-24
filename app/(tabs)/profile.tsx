@@ -15,6 +15,7 @@ import { useT } from '../../src/i18n/useT';
 import { AnalyticsService } from '../../src/services/analyticsService';
 import { openHealthConnectSettings, hasHealthConnect } from '../../src/services/healthConnect';
 import { turnOffBodySharing, turnOnBodySharing } from '../../src/services/bodySharingService';
+import { requestSessionCheckPermission } from '../../src/services/sessionCheckService';
 import { useBackupStore } from '../../src/store/backupStore';
 import { showDialog } from '../../src/store/dialogStore';
 import { useGymScheduleStore } from '../../src/store/gymScheduleStore';
@@ -146,6 +147,8 @@ export default function ProfileScreen() {
     const bodyNeedsPermission = useSharedBodyStore((state) => state.needsPermission);
     const warmupEffort = useSettingsStore((state) => state.warmupEffort);
     const setWarmupEffort = useSettingsStore((state) => state.setWarmupEffort);
+    const sessionCheck = useSettingsStore((state) => state.sessionCheck);
+    const setSessionCheck = useSettingsStore((state) => state.setSessionCheck);
     const gymSchedule = useGymScheduleStore();
     const gymTimes = reminderTimes(gymSchedule);
     const backupAuto = useBackupStore((state) => state.autoEnabled);
@@ -249,6 +252,12 @@ export default function ProfileScreen() {
             console.error('Failed to turn on Health Connect', e);
             showDialog(t('profile.body.title'), t('profile.body.unavailable'), undefined, { tone: 'warning' });
         }
+    };
+
+    const changeSessionCheck = (on: boolean) => {
+        setSessionCheck(on);
+        // Without permission it still asks inside the app, so the switch stays on.
+        if (on) requestSessionCheckPermission().catch((e) => console.error('Failed to ask for notifications', e));
     };
 
     const units = profile.units;
@@ -399,6 +408,20 @@ export default function ProfileScreen() {
                     <Ionicons name="chevron-forward" size={20} color={colors.textSecondary} />
                 </Card>
             </Pressable>
+
+            <Card>
+                <View style={styles.settingRow}>
+                    <Text style={[styles.settingText, styles.linkText]}>{t('profile.check')}</Text>
+                    <Switch
+                        value={sessionCheck}
+                        onValueChange={changeSessionCheck}
+                        trackColor={{ false: colors.surfaceHighlight, true: colors.primary }}
+                        accessibilityLabel={t('profile.check')}
+                        testID="profile-session-check"
+                    />
+                </View>
+                <Text style={styles.settingHint}>{t('profile.check.hint')}</Text>
+            </Card>
 
             {/* Both cards, only on builds with their library: not in Expo Go. */}
             {hasHealthConnect() && (

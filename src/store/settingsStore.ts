@@ -20,6 +20,9 @@ interface SettingsState {
     /** Whether to notify when it is time to take the measurements again. */
     measureReminder: boolean;
     setMeasureReminder: (measureReminder: boolean) => void;
+    /** Whether a workout left open is asked about, and paused without an answer. */
+    sessionCheck: boolean;
+    setSessionCheck: (sessionCheck: boolean) => void;
 }
 
 /**
@@ -39,16 +42,19 @@ export const useSettingsStore = create<SettingsState>()(
             setWarmupEffort: (warmupEffort) => set({ warmupEffort }),
             measureReminder: false,
             setMeasureReminder: (measureReminder) => set({ measureReminder }),
+            sessionCheck: true,
+            setSessionCheck: (sessionCheck) => set({ sessionCheck }),
         }),
         {
             name: 'earnburn.settings',
             storage: persistStorage,
-            partialize: ({ language, shareTraining, shareBody, warmupEffort, measureReminder }) => ({
+            partialize: ({ language, shareTraining, shareBody, warmupEffort, measureReminder, sessionCheck }) => ({
                 language,
                 shareTraining,
                 shareBody,
                 warmupEffort,
                 measureReminder,
+                sessionCheck,
             }),
         }
     )

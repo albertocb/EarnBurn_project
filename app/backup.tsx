@@ -23,6 +23,7 @@ import { useBackupStore } from '../src/store/backupStore';
 import { showDialog } from '../src/store/dialogStore';
 import { useGymScheduleStore } from '../src/store/gymScheduleStore';
 import { useMeasurementStore } from '../src/store/measurementStore';
+import { showNotice } from '../src/store/noticeStore';
 import { useProgramStore } from '../src/store/programStore';
 import { useSettingsStore } from '../src/store/settingsStore';
 import { useTimerStore } from '../src/store/timerStore';
@@ -79,7 +80,7 @@ export default function BackupScreen() {
             const result = await exportBackupToFolder(backup.lastExportFolderUri);
             if (!result) return;
             backup.setLastExportFolder(result.folderUri);
-            showDialog(
+            showNotice(
                 t('backup.export.done'),
                 t('backup.export.doneMessage', { file: result.fileName, folder: folderLabel(result.folderUri) })
             );
@@ -155,7 +156,7 @@ export default function BackupScreen() {
                         }
                         await reloadStores();
                         setBusy(null);
-                        showDialog(t('backup.restore.done'), t('backup.restore.doneMessage'));
+                        showNotice(t('backup.restore.done'), t('backup.restore.doneMessage'));
                     },
                 },
             ],

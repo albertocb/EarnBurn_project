@@ -4,6 +4,7 @@ import { useEffect } from 'react';
 import { ActivityIndicator, AppState, Text, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { DialogHost } from '../src/components/DialogHost';
+import { NoticeHost } from '../src/components/NoticeHost';
 import { useRunMigrations } from '../src/db/migrations';
 import { useAutoBackup } from '../src/hooks/useAutoBackup';
 import { useBodySharingSync } from '../src/hooks/useBodySharingSync';
@@ -105,6 +106,7 @@ export default function RootLayout() {
                         }}
                     />
                 </Stack>
+                <NoticeHost />
                 <DialogHost />
             </View>
         </SafeAreaProvider>

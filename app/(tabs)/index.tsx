@@ -16,6 +16,7 @@ import { AnalyticsService, OneRepMax, VolumeStat } from '../../src/services/anal
 import { PlanningService } from '../../src/services/planningService';
 import { showDialog } from '../../src/store/dialogStore';
 import { useGymScheduleStore } from '../../src/store/gymScheduleStore';
+import { showNotice } from '../../src/store/noticeStore';
 import { useProgramStore } from '../../src/store/programStore';
 import { useTimerStore } from '../../src/store/timerStore';
 import { Macrocycle, Mesocycle } from '../../src/store/types';
@@ -332,7 +333,7 @@ export default function PlanScreen() {
                                         return;
                                     }
                                     if (isWeekLocked) {
-                                        showDialog(
+                                        showNotice(
                                             t('plan.weekLocked.title'),
                                             t('plan.weekLocked.message', { previous: wIndex, week: weekNumber })
                                         );

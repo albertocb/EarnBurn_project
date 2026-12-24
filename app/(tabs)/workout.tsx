@@ -658,7 +658,7 @@ export default function WorkoutScreen() {
                 [
                     { text: t('common.keepGoing'), style: 'cancel' },
                     { text: t('workout.untouched.noReason'), onPress: () => finishWorkout('leave') },
-                    { text: t('skip.reason.time'), onPress: () => finishWorkout('time') },
+                    { text: t('skip.reason.time'), primary: true, onPress: () => finishWorkout('time') },
                 ]
             );
             return;

@@ -41,6 +41,10 @@ export const useDialogStore = create<DialogState>((set) => ({
 
 let nextId = 0;
 
+/** What the user would see: two dialogs that read the same are the same one. */
+const signature = (dialog: DialogRequest) =>
+    JSON.stringify([dialog.title, dialog.message, dialog.buttons.map((button) => button.text)]);
+
 /**
  * Shows a dialog in the app's own style (drawn by DialogHost). It takes the same
  * arguments as React Native's Alert.alert, which it replaces.
@@ -48,5 +52,8 @@ let nextId = 0;
 export function showDialog(title: string, message?: string, buttons?: DialogButton[], options: DialogOptions = {}) {
     nextId += 1;
     const request: DialogRequest = { ...options, id: nextId, title, message, buttons: buttons ?? [] };
-    useDialogStore.setState((state) => ({ queue: [...state.queue, request] }));
+    // A quick double tap asks for the same dialog twice before it is on screen.
+    useDialogStore.setState((state) => (
+        state.queue.some((other) => signature(other) === signature(request)) ? state : { queue: [...state.queue, request] }
+    ));
 }

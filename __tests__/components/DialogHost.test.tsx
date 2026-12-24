@@ -31,6 +31,20 @@ describe('DialogHost', () => {
         expect(screen.queryByTestId('dialog')).toBeNull();
     });
 
+    it('asks only once when the same dialog is requested twice', () => {
+        const screen = render(<DialogHost />);
+        act(() => {
+            showDialog('Same', 'Message');
+            showDialog('Same', 'Message');
+        });
+        fireEvent.press(screen.getByText('OK'));
+        expect(screen.queryByTestId('dialog')).toBeNull();
+
+        // Once answered, it can be asked again.
+        act(() => showDialog('Same', 'Message'));
+        expect(screen.getByText('Same')).toBeTruthy();
+    });
+
     it('closes on a tap outside only when cancelable', () => {
         const onDismiss = jest.fn();
         const screen = render(<DialogHost />);

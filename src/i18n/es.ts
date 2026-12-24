@@ -87,7 +87,7 @@ export const es: Messages = {
     'plan.blockWaiting.message': 'Va después del bloque {previous}, que todavía no has terminado. Puedes abrirlo igualmente.',
     'plan.blockWaiting.open': 'Abrir igualmente',
     'plan.sessionsPerWeek': '{n} sesiones/semana',
-    'plan.weekLocked.title': '🔒 Semana bloqueada',
+    'plan.weekLocked.title': 'Semana bloqueada',
     'plan.weekLocked.message': 'Completa todas las sesiones de la semana {previous} antes de empezar la semana {week}.',
     'plan.addMesocycle': 'Añadir mesociclo',
 

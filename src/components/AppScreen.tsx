@@ -1,6 +1,6 @@
 import { BottomTabBarHeightContext } from '@react-navigation/bottom-tabs';
 import { HeaderShownContext } from '@react-navigation/elements';
-import React, { ReactNode, Ref, useContext, useImperativeHandle, useRef } from 'react';
+import React, { ReactNode, Ref, RefObject, useContext, useImperativeHandle, useRef } from 'react';
 import { NativeScrollEvent, NativeSyntheticEvent, ScrollView, StyleProp, StyleSheet, View, ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useKeyboardHeight } from '../hooks/useKeyboardHeight';
@@ -51,9 +51,9 @@ export const AppScreen = ({
     const tabBarHeight = useContext(BottomTabBarHeightContext) ?? 0;
     const covered = avoidKeyboard ? Math.max(0, keyboardHeight - tabBarHeight) : 0;
     const ownScrollRef = useRef<ScrollView>(null);
-    const formRef = useRef<View>(null);
+    const contentRef = useRef<View>(null);
     useImperativeHandle(scrollRef, () => ownScrollRef.current as ScrollView, []);
-    const { onLayout, trackScroll, reveal } = useRevealFocusedInput(ownScrollRef, formRef, covered > 0);
+    const { onLayout, trackScroll, reveal } = useRevealFocusedInput(ownScrollRef, contentRef, covered > 0);
     const statusBarPadding = { paddingTop: headerShown ? 0 : insets.top };
 
     const timerContainerStyle = {
@@ -78,6 +78,8 @@ export const AppScreen = ({
             <View style={[styles.container, statusBarPadding, style, avoidKeyboard && { paddingBottom: covered }]}>
                 <ScrollView
                     ref={ownScrollRef}
+                    // The scroll offset counts the padding on top, so fields are measured from here.
+                    innerViewRef={contentRef as RefObject<View>}
                     contentContainerStyle={[
                         styles.scrollContent,
                         contentContainerStyle,
@@ -97,7 +99,7 @@ export const AppScreen = ({
                 >
                     {avoidKeyboard
                         // Moving to another field with the keyboard open reaches here too.
-                        ? <View ref={formRef} onFocus={reveal} style={styles.form}>{commonContent}</View>
+                        ? <View onFocus={reveal} style={styles.form}>{commonContent}</View>
                         : commonContent}
                 </ScrollView>
                 {footer}

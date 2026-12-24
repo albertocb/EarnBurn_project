@@ -15,6 +15,9 @@
 # compilar. Son candados del sistema (flock), y se sueltan solos si el proceso muere.
 # Nunca cierra ni para nada de otra app: solo espera.
 #
+# No pares este script con kill -9: soltaría el turno sin parar lo que lanzó. Con un kill
+# normal o Ctrl+C sí lo para.
+#
 # Sale con el código de la orden, con 75 si no consiguió turno o con 2 si se usa mal.
 #
 # Este archivo es el mismo en todas las apps: si lo cambias, cámbialo en todas.
@@ -75,6 +78,16 @@ project() {
     basename "${dir%/android}"
 }
 
+# The turn an emulator was opened with, by the pid that holds it; 0 if none. It is known by a
+# variable it inherits, which holds even if it leaves its parent, or else by its ancestors.
+turn_of() {
+    local pid="$1" turn
+    turn="$(tr '\0' '\n' 2>/dev/null <"/proc/$pid/environ" | sed -n 's/^TURNO_EMULADOR=//p')"
+    if [[ -n "$turn" ]]; then echo "$turn"; return; fi
+    while ((pid > 1)) && [[ -z "${granted[$pid]:-}" ]]; do pid="$(stat_field "$pid" 2)"; done
+    echo $((pid > 1 ? pid : 0))
+}
+
 # Fills:
 #   builds, emulators    what can be seen running, to show it
 #   build_on             another app is building, whether it can be seen yet or not
@@ -82,7 +95,7 @@ project() {
 #   own_emulator         one of them is an emulator of this app, opened with a turn
 # Only the program itself counts, not a shell or an agent with these words in its command line.
 scan() {
-    local pid comm args avd port pct hz parent file n_app n_what n_since n_pid n_state
+    local pid comm args avd port pct hz turn file n_app n_what n_since n_pid n_state
     local -A daemons=() granted=()
     builds=() emulators=() build_on=false emulators_on=0 own_emulator=false
     for file in "$SLOT1" "$SLOT2"; do
@@ -98,10 +111,13 @@ scan() {
                 avd="$(sed -n 's/.*-avd \([^ ]*\).*/\1/p' <<<"$args")"
                 port="$(sed -n 's/.*-port \([0-9]*\).*/\1/p' <<<"$args")"
                 emulators+=("${avd:-¿?}, puerto ${port:-sin indicar} (pid $pid)")
-                # One opened with a turn is already counted.
-                parent="$pid"
-                while ((parent > 1)) && [[ -z "${granted[$parent]:-}" ]]; do parent="$(stat_field "$parent" 2)"; done
-                ((parent > 1)) || emulators_on=$((emulators_on + 1))
+                # The first one of each turn is already counted.
+                turn="$(turn_of "$pid")"
+                if [[ "${granted[$turn]:-}" == 1 ]]; then
+                    granted[$turn]=0
+                else
+                    emulators_on=$((emulators_on + 1))
+                fi
                 ;;
             java)
                 case "$args" in
@@ -158,18 +174,12 @@ give_up() {
 left() { echo $((deadline > SECONDS ? deadline - SECONDS : 0)); }
 
 # Two apps that wait to build, each with its own emulator open, would wait forever.
-own_emulator_in_the_way() {
-    local file mine=false n_app n_what n_since n_pid n_state
-    [[ "$action" == compilar ]] || return 1
-    for file in "$SLOT1" "$SLOT2"; do
-        read_note "$file" && [[ "$n_what" == emulador ]] || return 1
-        [[ "$n_app" == "$APP" ]] && mine=true
-    done
-    [[ "$mine" == true ]]
-}
-refuse() {
+# Goes by what the last `scan` found.
+refuse_if_own_emulator() {
+    [[ "$action" == compilar && "$own_emulator" == true ]] && ((emulators_on >= 2)) || return 0
     say "hay dos emuladores abiertos y uno es de $APP. Con dos no se compila."
     holders >&2
+    running >&2
     say "cierra el tuyo, si no lo usa otra sesión, y vuelve a pedir turno."
     leave "$NO_TURN"
 }
@@ -188,13 +198,13 @@ await() {
             waiting=()
             return "$code"
         fi
-        own_emulator_in_the_way && refuse
+        [[ "$action" == compilar ]] && { scan; refuse_if_own_emulator; }
     done
 }
 
 wait_build() {
-    own_emulator_in_the_way && refuse
     flock -n 7 && return
+    scan; refuse_if_own_emulator
     say "hay otra compilación en turno ($(cut -d'|' -f1 "$BUILD")). Espero."
     flock -w "$(left)" 7 6>&- 8>&- 9>&- &
     await $! || give_up
@@ -203,7 +213,7 @@ wait_build() {
 wait_slot() {
     local one two
     for slot in 8 9; do flock -n "$slot" && return; done
-    own_emulator_in_the_way && refuse
+    scan; refuse_if_own_emulator
     say "los dos huecos están ocupados. Espero a que se libere uno:"
     holders >&2
     # Without the build lock (7): if we are killed, an orphan must not keep it.
@@ -232,7 +242,7 @@ take_turn() {
             return
         fi
         flock -u 6
-        [[ "$action" == compilar && "$own_emulator" == true ]] && ((emulators_on >= 2)) && refuse
+        refuse_if_own_emulator
         if [[ "$told" == false ]]; then
             say "tengo hueco, pero hay algo abierto con lo que no cabe. Miro cada $RECHECK segundos:"
             running >&2
@@ -318,7 +328,7 @@ mb="$(available_mb)"
 say "turno para $action ($APP)."
 
 # The command must not inherit the locks: a Gradle daemon would keep them after the build.
-[[ "$action" == compilar ]] && export TURNO_COMPILA=$$
+if [[ "$action" == compilar ]]; then export TURNO_COMPILA=$$; else export TURNO_EMULADOR=$$; fi
 "$@" 6>&- 7>&- 8>&- 9>&- <&0 &
 child=$!
 # Told to stop, it stops what it started, and only that, before giving the turn back.

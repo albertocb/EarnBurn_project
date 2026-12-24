@@ -32,6 +32,7 @@ import { useRestAlert } from '../../src/hooks/useRestAlert';
 import { SkippedExerciseData, workoutRepository } from '../../src/repositories/workoutRepository';
 import { PlanningService } from '../../src/services/planningService';
 import { showDialog } from '../../src/store/dialogStore';
+import { showNotice } from '../../src/store/noticeStore';
 import { useTimerStore } from '../../src/store/timerStore';
 import { useUserStore } from '../../src/store/userStore';
 import { DraftExercise, SetLog, useWorkoutDraftStore } from '../../src/store/workoutDraftStore';
@@ -743,7 +744,7 @@ export default function WorkoutScreen() {
         closeWorkout();
         setSaving(false);
         router.navigate('/');
-        showDialog(
+        showNotice(
             t('workout.saved.title'),
             !summary.isCompleted
                 ? t('workout.saved.partial', { done: summary.completedExercises, total: summary.totalExercises })

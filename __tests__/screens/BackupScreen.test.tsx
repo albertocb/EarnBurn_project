@@ -36,6 +36,7 @@ jest.mock('../../src/store/userStore', () => ({
 import BackupScreen from '../../app/backup';
 import { BackupError } from '../../src/db/backupData';
 import * as dialog from '../../src/store/dialogStore';
+import * as notices from '../../src/store/noticeStore';
 
 describe('BackupScreen', () => {
     beforeEach(() => {
@@ -46,7 +47,7 @@ describe('BackupScreen', () => {
 
     it('exports to the folder picked and remembers it', async () => {
         mockExport.mockResolvedValue({ folderUri: FOLDER, fileName: 'earnburn-2026-12-18-0905.earnburn' });
-        const alert = jest.spyOn(dialog, 'showDialog').mockImplementation(() => {});
+        const alert = jest.spyOn(notices, 'showNotice').mockImplementation(() => {});
         const screen = render(<BackupScreen />);
 
         await act(async () => fireEvent.press(screen.getByTestId('backup-export')));
@@ -88,6 +89,7 @@ describe('BackupScreen', () => {
         mockPickBackup.mockResolvedValue(picked);
         mockRestore.mockResolvedValue(undefined);
         const alert = jest.spyOn(dialog, 'showDialog').mockImplementation(() => {});
+        const notice = jest.spyOn(notices, 'showNotice').mockImplementation(() => {});
         const screen = render(<BackupScreen />);
 
         await act(async () => fireEvent.press(screen.getByTestId('backup-restore')));
@@ -100,6 +102,6 @@ describe('BackupScreen', () => {
             await buttons?.find((button) => button.text === 'Restaurar')?.onPress?.();
         });
         expect(mockRestore).toHaveBeenCalledWith(picked);
-        expect(alert).toHaveBeenLastCalledWith('Copia restaurada', 'Tus datos ya son los de la copia.');
+        expect(notice).toHaveBeenLastCalledWith('Copia restaurada', 'Tus datos ya son los de la copia.');
     });
 });

@@ -16,6 +16,8 @@ export const colors = {
   error: '#FF6B6B', // 7.6:1 on black: a darker red reads poorly next to the neon accents
   warning: '#FFC107', // Amber
   primaryBg: 'rgba(225, 255, 0, 0.1)',
+  // Opaque, so that what is behind a floating bar does not show through.
+  noticeBg: '#222608',
   warningBg: 'rgba(255, 193, 7, 0.1)',
   errorBg: 'rgba(255, 107, 107, 0.12)',
   dim: '#3F3F46', // Muted Gray

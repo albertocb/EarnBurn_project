@@ -1,8 +1,10 @@
+import { BottomTabBarHeightContext } from '@react-navigation/bottom-tabs';
 import { HeaderShownContext } from '@react-navigation/elements';
-import React, { ReactNode, Ref, useContext } from 'react';
+import React, { ReactNode, Ref, useContext, useImperativeHandle, useRef } from 'react';
 import { NativeScrollEvent, NativeSyntheticEvent, ScrollView, StyleProp, StyleSheet, View, ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useKeyboardHeight } from '../hooks/useKeyboardHeight';
+import { useRevealFocusedInput } from '../hooks/useRevealFocusedInput';
 import { colors, spacing } from '../theme/theme';
 import { TimerBar } from './TimerBar';
 
@@ -20,7 +22,10 @@ interface AppScreenProps {
     onScroll?: (event: NativeSyntheticEvent<NativeScrollEvent>) => void;
     /** The small session clock on top; off for screens that draw their own. */
     showTimer?: boolean;
-    /** Ends the screen above the keyboard, so every field can be scrolled into view. For long forms on screens without the tab bar. */
+    /**
+     * Ends the screen above the keyboard, so every field can be scrolled into
+     * view, and scrolls to the one being typed in. For long forms.
+     */
     avoidKeyboard?: boolean;
 }
 
@@ -42,6 +47,13 @@ export const AppScreen = ({
     // the inset is padding outside the scroll view, so content never slides under the clock.
     const headerShown = useContext(HeaderShownContext);
     const keyboardHeight = useKeyboardHeight();
+    // Under the tabs, the keyboard covers the tab bar before it reaches the screen.
+    const tabBarHeight = useContext(BottomTabBarHeightContext) ?? 0;
+    const covered = avoidKeyboard ? Math.max(0, keyboardHeight - tabBarHeight) : 0;
+    const ownScrollRef = useRef<ScrollView>(null);
+    const formRef = useRef<View>(null);
+    useImperativeHandle(scrollRef, () => ownScrollRef.current as ScrollView, []);
+    const { onLayout, trackScroll, reveal } = useRevealFocusedInput(ownScrollRef, formRef, covered > 0);
     const statusBarPadding = { paddingTop: headerShown ? 0 : insets.top };
 
     const timerContainerStyle = {
@@ -63,9 +75,9 @@ export const AppScreen = ({
 
     if (scroll) {
         return (
-            <View style={[styles.container, statusBarPadding, style, avoidKeyboard && { paddingBottom: keyboardHeight }]}>
+            <View style={[styles.container, statusBarPadding, style, avoidKeyboard && { paddingBottom: covered }]}>
                 <ScrollView
-                    ref={scrollRef}
+                    ref={ownScrollRef}
                     contentContainerStyle={[
                         styles.scrollContent,
                         contentContainerStyle,
@@ -74,10 +86,19 @@ export const AppScreen = ({
                     showsVerticalScrollIndicator={false}
                     // Without this, the first tap on a button only closes the keyboard.
                     keyboardShouldPersistTaps="handled"
-                    onScroll={onScroll}
-                    scrollEventThrottle={onScroll ? 32 : undefined}
+                    onLayout={avoidKeyboard ? onLayout : undefined}
+                    onScroll={avoidKeyboard
+                        ? (event) => {
+                            trackScroll(event);
+                            onScroll?.(event);
+                        }
+                        : onScroll}
+                    scrollEventThrottle={onScroll || avoidKeyboard ? 32 : undefined}
                 >
-                    {commonContent}
+                    {avoidKeyboard
+                        // Moving to another field with the keyboard open reaches here too.
+                        ? <View ref={formRef} onFocus={reveal} style={styles.form}>{commonContent}</View>
+                        : commonContent}
                 </ScrollView>
                 {footer}
             </View>
@@ -98,6 +119,9 @@ const styles = StyleSheet.create({
         backgroundColor: colors.background,
     },
     scrollContent: {
+        flexGrow: 1,
+    },
+    form: {
         flexGrow: 1,
     },
 });

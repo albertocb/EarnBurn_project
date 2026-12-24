@@ -830,6 +830,7 @@ export default function WorkoutScreen() {
             scrollRef={scrollRef}
             onScroll={handleScroll}
             showTimer={false}
+            avoidKeyboard
         >
             <View style={styles.ring} onLayout={handleRingLayout}>
                 <SessionRing size={ringSize} />

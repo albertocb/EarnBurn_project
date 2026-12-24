@@ -1,3 +1,4 @@
+import { BottomTabBarHeightContext } from '@react-navigation/bottom-tabs';
 import { act, render } from '@testing-library/react-native';
 import React from 'react';
 import { Keyboard, Platform, StyleSheet, Text } from 'react-native';
@@ -23,8 +24,12 @@ describe('AppScreen with the keyboard open', () => {
         jest.restoreAllMocks();
     });
 
-    const bottomPadding = (avoidKeyboard: boolean) => {
-        const screen = render(<AppScreen avoidKeyboard={avoidKeyboard}><Text>Form</Text></AppScreen>);
+    const bottomPadding = (avoidKeyboard: boolean, tabBarHeight?: number) => {
+        const screen = render(
+            <BottomTabBarHeightContext.Provider value={tabBarHeight}>
+                <AppScreen avoidKeyboard={avoidKeyboard}><Text>Form</Text></AppScreen>
+            </BottomTabBarHeightContext.Provider>
+        );
         const read = () => StyleSheet.flatten((screen.toJSON() as { props: { style: object } }).props.style as { paddingBottom?: number }).paddingBottom ?? 0;
         act(() => listeners.keyboardDidShow({ endCoordinates: { height: 300 } }));
         const open = read();
@@ -34,6 +39,10 @@ describe('AppScreen with the keyboard open', () => {
 
     it('ends above the keyboard and the navigation bar, and grows back', () => {
         expect(bottomPadding(true)).toEqual({ open: 324, closed: 0 });
+    });
+
+    it('under the tabs, leaves out what the keyboard covers of the tab bar', () => {
+        expect(bottomPadding(true, 84)).toEqual({ open: 240, closed: 0 });
     });
 
     it('leaves the other screens alone', () => {

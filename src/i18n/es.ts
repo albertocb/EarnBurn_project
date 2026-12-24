@@ -816,6 +816,7 @@ export const es: Messages = {
     'measure.log.nextDay': 'Día siguiente',
     'measure.log.hint': 'Rellena solo las que quieras. En gris, el último valor.',
     'measure.log.invalid': '{site}: ese valor no parece correcto. Entre {min} y {max} {unit}.',
+    'measure.log.check': 'No se ha guardado: revisa lo marcado en rojo.',
     'measure.log.save': 'Guardar',
     'measure.log.failed': 'No se pudo guardar',
     'measure.log.leave.title': '¿Salir sin guardar?',

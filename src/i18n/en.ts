@@ -818,6 +818,7 @@ export const en = {
     'measure.log.nextDay': 'Next day',
     'measure.log.hint': 'Fill in only the ones you want. In grey, the last value.',
     'measure.log.invalid': '{site}: that value does not look right. Between {min} and {max} {unit}.',
+    'measure.log.check': 'Not saved: check what is marked in red.',
     'measure.log.save': 'Save',
     'measure.log.failed': 'Could not save',
     'measure.log.leave.title': 'Leave without saving?',

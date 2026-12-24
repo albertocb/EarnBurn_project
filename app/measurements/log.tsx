@@ -1,8 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
 import { usePreventRemove } from '@react-navigation/native';
 import { Stack, useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
-import React, { useEffect, useState } from 'react';
-import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { Alert, Keyboard, Pressable, StyleSheet, Text, View } from 'react-native';
 import { AppScreen } from '../../src/components/AppScreen';
 import { Button } from '../../src/components/common/Button';
 import { Card } from '../../src/components/common/Card';
@@ -43,7 +43,10 @@ export default function LogMeasurementsScreen() {
     // Only what was changed: the rest keeps showing, and keeps, what is stored for the day.
     const [typed, setTyped] = useState<Typed>({});
     const [guide, setGuide] = useState<MeasurementSiteId | null>(null);
-    const [invalid, setInvalid] = useState<MeasurementPlace[]>([]);
+    // Boxes already left: only these are judged, so a half-typed number is not.
+    const [finished, setFinished] = useState<MeasurementPlace[]>([]);
+    const [refused, setRefused] = useState(false);
+    const focused = useRef<MeasurementPlace | null>(null);
     const [saving, setSaving] = useState(false);
     const [saved, setSaved] = useState(false);
 
@@ -65,6 +68,27 @@ export default function LogMeasurementsScreen() {
             .map(({ place }) => ({ site, place, text: typed[place]?.trim() ?? '' }))
     );
 
+    const finish = (place: MeasurementPlace) =>
+        setFinished((current) => (current.includes(place) ? current : [...current, place]));
+
+    // Closing the keyboard on Android keeps the box focused, so no blur tells.
+    useEffect(() => {
+        const hidden = Keyboard.addListener('keyboardDidHide', () => {
+            if (focused.current) finish(focused.current);
+        });
+        return () => hidden.remove();
+    }, []);
+
+    /** What an edited box would store: null when emptied, undefined when it makes no sense. */
+    const toCm = (site: MeasurementSite, text: string) => {
+        if (text === '') return null;
+        const value = parseDecimal(text);
+        const cm = value === null ? null : displayToCm(value, units);
+        return cm === null || cm < site.range.min || cm > site.range.max ? undefined : cm;
+    };
+    const wrong = changed.filter(({ site, text }) => toCm(site, text) === undefined);
+    const flagged = wrong.filter(({ place }) => finished.includes(place));
+
     usePreventRemove(changed.length > 0 && !saved, ({ data }) => {
         Alert.alert(t('measure.log.leave.title'), t('measure.log.leave.message'), [
             { text: t('common.keepGoing'), style: 'cancel' },
@@ -80,21 +104,17 @@ export default function LogMeasurementsScreen() {
     const shiftDay = (days: number) => {
         const current = parseLocalDay(date);
         setDate(toLocalDayKey(new Date(current.getFullYear(), current.getMonth(), current.getDate() + days)));
-        setInvalid([]);
+        setRefused(false);
     };
 
     const save = async () => {
-        const values: Partial<Record<MeasurementPlace, number | null>> = {};
-        const wrong: MeasurementPlace[] = [];
-        for (const { site, place, text } of changed) {
-            const value = parseDecimal(text);
-            const cm = value === null ? null : displayToCm(value, units);
-            if (text === '') values[place] = null;
-            else if (cm === null || cm < site.range.min || cm > site.range.max) wrong.push(place);
-            else values[place] = cm;
+        if (wrong.length > 0) {
+            setFinished(wrong.map(({ place }) => place));
+            setRefused(true);
+            return;
         }
-        setInvalid(wrong);
-        if (wrong.length > 0) return;
+        const values: Partial<Record<MeasurementPlace, number | null>> = {};
+        for (const { site, place, text } of changed) values[place] = toCm(site, text);
 
         setSaving(true);
         try {
@@ -114,7 +134,6 @@ export default function LogMeasurementsScreen() {
         max: formatDecimal(cmToDisplay(site.range.max, units)),
         unit,
     });
-    const wrongSites = MEASUREMENT_SITES.filter((site) => site.places.some(({ place }) => invalid.includes(place)));
 
     return (
         <AppScreen contentContainerStyle={styles.scroll} avoidKeyboard>
@@ -184,23 +203,33 @@ export default function LogMeasurementsScreen() {
                                         placeholder={previousText(place)}
                                         onChangeText={(text) => {
                                             setTyped((current) => ({ ...current, [place]: text }));
-                                            setInvalid((current) => current.filter((item) => item !== place));
+                                            setFinished((current) => current.filter((item) => item !== place));
+                                        }}
+                                        onFocus={() => { focused.current = place; }}
+                                        onBlur={() => {
+                                            focused.current = null;
+                                            finish(place);
                                         }}
                                         keyboardType="decimal-pad"
                                         accessibilityLabel={side ? `${name}, ${t(`measure.side.${side}`)}` : name}
-                                        style={invalid.includes(place) ? styles.inputInvalid : undefined}
+                                        style={flagged.some((item) => item.place === place) ? styles.inputInvalid : undefined}
                                         testID={`measure-input-${place}`}
                                     />
                                 </View>
                             ))}
                         </View>
+                        {flagged.some((item) => item.site.id === site.id) && (
+                            <Text style={styles.invalidText} accessibilityLiveRegion="polite">
+                                {invalidText(site)}
+                            </Text>
+                        )}
                     </Card>
                 );
             })}
 
-            {wrongSites.map((site) => (
-                <Text key={site.id} style={styles.invalidText}>{invalidText(site)}</Text>
-            ))}
+            {refused && flagged.length > 0 && (
+                <Text style={styles.invalidText}>{t('measure.log.check')}</Text>
+            )}
             <Button
                 title={t('measure.log.save')}
                 onPress={save}

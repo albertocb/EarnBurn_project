@@ -89,14 +89,14 @@ export default function GymScheduleScreen() {
             ]);
             return;
         }
-        update({ enabled: true });
+        update({ enabled: true, daysChosen: true });
     };
 
     const toggleDay = (weekday: number) => {
         const weekdays = schedule.weekdays.includes(weekday)
             ? schedule.weekdays.filter((day) => day !== weekday)
             : [...schedule.weekdays, weekday].sort();
-        update({ weekdays });
+        update({ weekdays, daysChosen: true });
     };
 
     const shiftStart = (delta: number) =>
@@ -143,6 +143,15 @@ export default function GymScheduleScreen() {
                 </View>
                 {schedule.weekdays.length === 0 && (
                     <Text style={[styles.alert]}>{t('gym.noDays')}</Text>
+                )}
+                <Text style={styles.settingHint}>{t('gym.daysHint')}</Text>
+                {!schedule.enabled && !schedule.daysChosen && schedule.weekdays.length > 0 && (
+                    <Button
+                        title={t('gym.useDays')}
+                        variant="secondary"
+                        onPress={() => update({ daysChosen: true })}
+                        style={styles.useDays}
+                    />
                 )}
             </Card>
 
@@ -218,6 +227,7 @@ const styles = StyleSheet.create({
         borderColor: colors.border,
         backgroundColor: colors.surfaceHighlight,
     },
+    useDays: { marginTop: spacing.m },
     dayChipSelected: { backgroundColor: colors.primary, borderColor: colors.primary },
     dayText: { ...typography.caption, color: colors.textSecondary, fontWeight: '700' },
     dayTextSelected: { color: colors.background },

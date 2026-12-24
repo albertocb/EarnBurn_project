@@ -15,7 +15,7 @@ export interface EndEstimate {
     blocks: Record<string, Date>;
     /** Day of the season's last session; null once every block is done. */
     season: Date | null;
-    /** False when there is no gym schedule and the sessions are spread evenly over the week. */
+    /** False when the athlete has not said which days they train and the sessions are spread evenly over the week. */
     fromSchedule: boolean;
 }
 
@@ -25,11 +25,13 @@ export function estimateEndDates(
     schedule: GymSchedule,
     now: Date
 ): EndEstimate {
-    const fromSchedule = schedule.enabled && schedule.weekdays.length > 0;
+    // Turning the reminders on also vouches for the days.
+    const fromSchedule = (schedule.enabled || schedule.daysChosen) && schedule.weekdays.length > 0;
     const dayFromToday = (offset: number) => new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset);
 
     // Today still counts while it has no session logged and was not given up.
-    const todayTaken = trainedOn(now, statuses) || (fromSchedule && isTodaySkipped(schedule, now));
+    // Without reminders nobody is asked about today, and the start time may never have been set.
+    const todayTaken = trainedOn(now, statuses) || (schedule.enabled && isTodaySkipped(schedule, now));
     let offset = todayTaken ? 0 : -1;
 
     /** The day of the next `count`th gym day after the last one handed out. */

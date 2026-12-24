@@ -44,6 +44,18 @@ describe('GymScheduleScreen', () => {
         expect(useGymScheduleStore.getState().weekdays).toEqual([2, 3, 5]);
     });
 
+    it('takes the days as chosen once confirmed or tapped, reminders off', () => {
+        const screen = render(<GymScheduleScreen />);
+        fireEvent.press(screen.getByText('Estos son mis días'));
+        expect(useGymScheduleStore.getState().daysChosen).toBe(true);
+        expect(useGymScheduleStore.getState().enabled).toBe(false);
+        expect(screen.queryByText('Estos son mis días')).toBeNull();
+
+        act(() => useGymScheduleStore.setState({ daysChosen: false }));
+        fireEvent.press(screen.getByTestId('gym-day-2'));
+        expect(useGymScheduleStore.getState().daysChosen).toBe(true);
+    });
+
     it('turns the reminders on only once notifications are allowed', async () => {
         mockRequestPermission.mockResolvedValueOnce(false).mockResolvedValueOnce(true);
         const screen = render(<GymScheduleScreen />);

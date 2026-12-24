@@ -36,7 +36,7 @@ const Bar = ({ notice }: { notice: Notice }) => {
                     accessibilityLiveRegion="polite"
                     testID="notice"
                 >
-                    <Ionicons name={notice.kind === 'locked' ? 'lock-closed' : 'checkmark-circle'} size={28} color={colors.background} />
+                    <Ionicons name={notice.kind === 'locked' ? 'lock-closed' : 'checkmark-circle'} size={28} color={notice.kind === 'locked' ? colors.primary : colors.success} />
                     <View style={styles.texts}>
                         <Text style={styles.title}>{notice.title}</Text>
                         {!!notice.message && <Text style={styles.message}>{notice.message}</Text>}
@@ -55,18 +55,20 @@ export const NoticeHost = () => {
 
 const styles = StyleSheet.create({
     place: { position: 'absolute', left: spacing.m, right: spacing.m },
-    // Solid neon on a black app: it is seen at once without stopping anything.
+    // Dark with a neon edge: it is noticed without glaring.
     bar: {
         flexDirection: 'row',
         alignItems: 'center',
         gap: spacing.m,
-        backgroundColor: colors.primary,
+        backgroundColor: colors.noticeBg,
+        borderWidth: 1.5,
+        borderColor: colors.primary,
         borderRadius: borderRadius.l,
         paddingVertical: spacing.m,
         paddingHorizontal: spacing.m,
         elevation: 12,
     },
     texts: { flex: 1 },
-    title: { ...typography.bodyBold, color: colors.background },
-    message: { ...typography.alert, fontWeight: '400', color: colors.background, marginTop: 2 },
+    title: { ...typography.bodyBold, color: colors.text },
+    message: { ...typography.alert, fontWeight: '400', color: colors.text, marginTop: 2 },
 });

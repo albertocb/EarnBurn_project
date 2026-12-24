@@ -16,7 +16,7 @@ A workout left open is asked about, and its clock pauses if nobody answers. Befo
 - `src/training/sessionCheck.ts`: pure logic, when to ask and to pause. Tested in `tests/sessionCheck.test.js`.
 - `src/store/timerStore.ts`: the clock, with the last activity, the last set, the automatic pause and the review.
 - `src/services/sessionCheckService.ts`: the notification and what each answer does.
-- `src/services/sessionCheckTask.ts`: reads "Still training" with the app closed (`expo-task-manager`). It has to be defined before the router starts, so the app's entry is `index.js`.
+- `src/services/sessionCheckTask.ts`: reads "Still training" with the app closed (`expo-task-manager`). It has to be defined before the router starts, so the app's entry is `index.js`. Android runs it in a JavaScript context of its own, without screens and maybe at the same time as the app: it reads the saved workout again before acting, and must not import the database.
 - `src/hooks/useSessionCheck.ts`: notices activity, asks inside the app and applies the answers.
 - `src/components/SessionReviewCard.tsx`: the card on the workout after "I'm done".
 

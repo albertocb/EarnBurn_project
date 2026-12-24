@@ -1,13 +1,11 @@
 import * as Notifications from 'expo-notifications';
 import { Platform } from 'react-native';
 import { Language, translate } from '../i18n';
-import { workoutRepository } from '../repositories/workoutRepository';
 import { useSessionCheckStore } from '../store/sessionCheckStore';
 import { useSettingsStore } from '../store/settingsStore';
 import { useTimerStore } from '../store/timerStore';
 import { useWorkoutDraftStore } from '../store/workoutDraftStore';
-import { askAtMs, SESSION_CHECK_ID, sessionCheckPhase, SessionCheckPhase, usualSessionMs } from '../training/sessionCheck';
-import { DURATION_LOOKBACK_DAYS } from '../training/trainingDays';
+import { askAtMs, SESSION_CHECK_ID, sessionCheckPhase, SessionCheckPhase } from '../training/sessionCheck';
 
 const CHANNEL_ID = 'session';
 // Without ":" or "-", which categories do not support.
@@ -36,16 +34,6 @@ export async function requestSessionCheckPermission(): Promise<boolean> {
     if (!current.canAskAgain) return false;
     useSessionCheckStore.setState({ askedPermission: true });
     return (await Notifications.requestPermissionsAsync()).granted;
-}
-
-/** Learns how long a session usually takes from the ones saved lately. */
-export async function refreshUsualSession() {
-    try {
-        const since = new Date(Date.now() - DURATION_LOOKBACK_DAYS * 24 * 60 * 60 * 1000).toISOString();
-        useSessionCheckStore.setState({ usualMs: usualSessionMs(await workoutRepository.getSessionsSince(since)) });
-    } catch (e) {
-        console.error('Failed to work out the usual session length', e);
-    }
 }
 
 /**
@@ -88,6 +76,28 @@ export function answerSessionCheck(action: string, askedAbout: unknown) {
     if (!(isRunning || autoPaused) || askedAbout !== lastActivityAtMs) return;
     if (action === STILL_TRAINING) confirmTraining();
     if (action === DONE) endOpenWorkout();
+}
+
+let screenOpen = false;
+
+/** Whether the app's screens are running, here: then they apply the answers. */
+export function setScreenOpen(open: boolean) {
+    screenOpen = open;
+}
+
+/**
+ * "Still training", pressed with the app closed. Android runs this without
+ * screens, in a JavaScript context of its own that may outlive the answer, so
+ * what it remembers can be older than what the app saved since: it reads the
+ * workout again first. "I'm done" opens the app, which applies it itself.
+ */
+export async function answerWithoutScreen(action: string, askedAbout: unknown) {
+    if (screenOpen || action !== STILL_TRAINING) return;
+    await Promise.all(
+        [useSettingsStore, useSessionCheckStore, useTimerStore, useWorkoutDraftStore].map((store) => store.persist.rehydrate())
+    );
+    answerSessionCheck(action, askedAbout);
+    await syncSessionCheck();
 }
 
 /** Takes the question off the shade, once it is answered or the app is open to ask it. */

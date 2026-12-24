@@ -1,7 +1,7 @@
 import * as Notifications from 'expo-notifications';
 import * as TaskManager from 'expo-task-manager';
 import { SESSION_CHECK_ID } from '../training/sessionCheck';
-import { answerSessionCheck, syncSessionCheck } from './sessionCheckService';
+import { answerWithoutScreen } from './sessionCheckService';
 
 const TASK = 'earnburn-session-check';
 
@@ -25,8 +25,7 @@ TaskManager.defineTask<Notifications.NotificationTaskPayload>(TASK, async ({ dat
     if (error || !data || !('actionIdentifier' in data)) return;
     const { identifier, content } = data.notification.request;
     if (identifier !== SESSION_CHECK_ID) return;
-    answerSessionCheck(data.actionIdentifier, askedAboutOf(content));
-    await syncSessionCheck();
+    await answerWithoutScreen(data.actionIdentifier, askedAboutOf(content));
 });
 
 Notifications.registerTaskAsync(TASK).catch((e) => console.warn('Answers are only read with the app open', e));

@@ -1,6 +1,7 @@
 import { act, render } from '@testing-library/react-native';
 import React from 'react';
 import { AppState } from 'react-native';
+import Storage from 'expo-sqlite/kv-store';
 
 type Response = { actionIdentifier: string; notification: { request: { identifier: string; content: { data: unknown } } } };
 const mockSchedule = jest.fn((_request: { content: { data: { askedAbout: number } }; trigger: { date: number } }) => Promise.resolve('id'));
@@ -28,11 +29,20 @@ jest.mock('expo-notifications', () => ({
     },
 }));
 const mockDismissTo = jest.fn();
-jest.mock('expo-router', () => ({ router: { dismissTo: (path: string) => mockDismissTo(path) } }));
+const mockNavigate = jest.fn();
+let mockOverTabs = false;
+jest.mock('expo-router', () => ({
+    router: {
+        canDismiss: () => mockOverTabs,
+        dismissTo: (path: string) => mockDismissTo(path),
+        navigate: (path: string) => mockNavigate(path),
+    },
+}));
 jest.mock('expo-haptics', () => ({ notificationAsync: () => Promise.resolve(), NotificationFeedbackType: {} }));
 jest.mock('../../src/repositories/workoutRepository', () => ({ workoutRepository: { getSessionsSince: () => Promise.resolve([]) } }));
 
 import { useSessionCheck } from '../../src/hooks/useSessionCheck';
+import { answerWithoutScreen } from '../../src/services/sessionCheckService';
 import { useDialogStore } from '../../src/store/dialogStore';
 import { useSettingsStore } from '../../src/store/settingsStore';
 import { useTimerStore } from '../../src/store/timerStore';
@@ -95,6 +105,7 @@ describe('useSessionCheck', () => {
         jest.useFakeTimers({ now: START });
         jest.clearAllMocks();
         mockLast = null;
+        mockOverTabs = false;
         mockGranted = true;
         changeAppState = [];
         (AppState as { currentState: string }).currentState = 'active';
@@ -171,7 +182,9 @@ describe('useSessionCheck', () => {
         await away(30);
         await act(async () => { mockRespond(answer('done', askedAbout)); });
         await back();
-        expect(mockDismissTo).toHaveBeenCalledWith('/(tabs)/workout');
+        // Among the tabs, dismissTo would do nothing.
+        expect(mockNavigate).toHaveBeenCalledWith('/(tabs)/workout');
+        expect(mockDismissTo).not.toHaveBeenCalled();
         expect(dialog()).toBeUndefined();
         expect(minutesOnClock()).toBeCloseTo(50, 1);
         expect(useTimerStore.getState().review!.fullMs / MIN).toBeCloseTo(80, 0);
@@ -187,7 +200,7 @@ describe('useSessionCheck', () => {
         const { askedAbout } = lastScheduled().content.data;
         await away(30);
         await act(async () => { mockRespond(answer('still', askedAbout)); });
-        expect(mockDismissTo).not.toHaveBeenCalled();
+        expect(mockNavigate).not.toHaveBeenCalled();
         const answeredAt = Date.now();
         expect(useTimerStore.getState().lastActivityAtMs).toBe(answeredAt);
         expect(lastScheduled().trigger.date).toBe(answeredAt + 25 * MIN);
@@ -196,6 +209,37 @@ describe('useSessionCheck', () => {
         jest.setSystemTime(answeredAt + 10 * MIN);
         await act(async () => { mockRespond(answer('still', askedAbout)); });
         expect(useTimerStore.getState().lastActivityAtMs).toBe(answeredAt);
+    });
+
+    it('"I\'m done" from a screen over the tabs goes back to the workout', async () => {
+        mockOverTabs = true;
+        await trainUntil50();
+        await pass(26);
+        await press("I'm done");
+        expect(mockDismissTo).toHaveBeenCalledWith('/(tabs)/workout');
+        expect(useTimerStore.getState().review).not.toBeNull();
+    });
+
+    it('answered without screens, reads what the app saved instead of what it remembers', async () => {
+        const screen = render(<Host />);
+        await pass(50);
+        await tick(0);
+        const askedAbout = useTimerStore.getState().lastActivityAtMs;
+        const saved = ['earnburn.timer', 'earnburn.workout'].map((key) => [key, Storage.getItemSync(key)!]);
+
+        // With the screens running, the task leaves it to them.
+        jest.setSystemTime(START + 80 * MIN);
+        await act(async () => { await answerWithoutScreen('still', askedAbout); });
+        expect(useTimerStore.getState().lastActivityAtMs).toBe(askedAbout);
+
+        // Without them, in a context that remembers an older workout.
+        screen.unmount();
+        useTimerStore.setState({ lastActivityAtMs: START });
+        useWorkoutDraftStore.setState({ sets: {} });
+        saved.forEach(([key, value]) => Storage.setItemSync(key, value));
+        await answerWithoutScreen('still', askedAbout);
+        expect(useTimerStore.getState()).toMatchObject({ isRunning: true, stillTraining: true, lastActivityAtMs: START + 80 * MIN });
+        expect(useWorkoutDraftStore.getState().sets.p1[0].completed).toBe(true);
     });
 
     it('does nothing when turned off, nor with the clock paused by hand', async () => {

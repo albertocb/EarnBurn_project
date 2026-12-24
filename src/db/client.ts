@@ -7,6 +7,11 @@ const DB_NAME = 'earn_burn.db';
 /** The raw connection, for what Drizzle does not cover (backups). */
 export const expoDb = openDatabaseSync(DB_NAME);
 
+// Android can run the app's code twice at once, with and without screens: wait
+// for the other one instead of failing with "database is locked". It goes
+// first, since changing the journal mode is what meets the lock.
+expoDb.execSync('PRAGMA busy_timeout = 5000;');
+
 // SQLite leaves foreign keys off for every new connection, so without this
 // none of the ON DELETE CASCADE rules in the schema would run.
 expoDb.execSync('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');

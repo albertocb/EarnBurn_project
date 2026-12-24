@@ -40,6 +40,8 @@ jest.mock('expo-sqlite/kv-store', () => {
     };
 });
 
+jest.mock('expo-sqlite', () => ({ openDatabaseSync: () => ({ execSync: () => { } }) }));
+
 // The interface follows the machine's language by default; tests read English.
 beforeEach(() => {
     require('./src/store/settingsStore').useSettingsStore.setState({ language: 'en' });

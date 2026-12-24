@@ -3,10 +3,8 @@ let mockTask: Task;
 jest.mock('expo-task-manager', () => ({ defineTask: (_name: string, task: Task) => { mockTask = task; } }));
 jest.mock('expo-notifications', () => ({ registerTaskAsync: () => Promise.resolve(null) }));
 const mockAnswer = jest.fn();
-const mockSync = jest.fn(() => Promise.resolve());
 jest.mock('../../src/services/sessionCheckService', () => ({
-    answerSessionCheck: (...args: unknown[]) => mockAnswer(...args),
-    syncSessionCheck: () => mockSync(),
+    answerWithoutScreen: (...args: unknown[]) => mockAnswer(...args),
 }));
 
 import '../../src/services/sessionCheckTask';
@@ -21,7 +19,6 @@ describe('sessionCheckTask', () => {
         await run('session-check', { data: { askedAbout: 5 } });
         await run('session-check', { dataString: '{"askedAbout":5}' });
         expect(mockAnswer.mock.calls).toEqual([['still', 5], ['still', 5]]);
-        expect(mockSync).toHaveBeenCalledTimes(2);
     });
 
     it('leaves other notifications alone', async () => {

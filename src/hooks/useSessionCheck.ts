@@ -9,12 +9,13 @@ import {
     dismissSessionCheck,
     endOpenWorkout,
     evaluateSessionCheck,
-    refreshUsualSession,
     requestSessionCheckPermission,
+    setScreenOpen,
     STILL_TRAINING,
     syncSessionCheck,
 } from '../services/sessionCheckService';
 import { showDialog, useDialogStore } from '../store/dialogStore';
+import { refreshUsualSession } from '../services/usualSession';
 import { useSessionCheckStore } from '../store/sessionCheckStore';
 import { useSettingsStore } from '../store/settingsStore';
 import { useTimerStore } from '../store/timerStore';
@@ -27,7 +28,8 @@ const SETTLE_MS = 1_500;
 /** An answer given on the notification arrives just after the app opens: it goes before the question. */
 const PROMPT_DELAY_MS = 700;
 
-const openWorkout = () => router.dismissTo('/(tabs)/workout');
+/** From a screen over the tabs, back to them; among the tabs dismissTo does nothing, and it is a change of tab. */
+const openWorkout = () => (router.canDismiss() ? router.dismissTo('/(tabs)/workout') : router.navigate('/(tabs)/workout'));
 
 /**
  * Looks after a workout left open: notices when it is touched, keeps the
@@ -143,6 +145,7 @@ export function useSessionCheck(ready: boolean) {
     // Answers given on the notification, also the one that opened the app.
     useEffect(() => {
         if (!ready) return;
+        setScreenOpen(true);
         const handle = (response: Notifications.NotificationResponse | null) => {
             if (response?.notification.request.identifier !== SESSION_CHECK_ID) return;
             answerSessionCheck(response.actionIdentifier, response.notification.request.content.data?.askedAbout);
@@ -152,6 +155,9 @@ export function useSessionCheck(ready: boolean) {
         };
         handle(Notifications.getLastNotificationResponse());
         const subscription = Notifications.addNotificationResponseReceivedListener(handle);
-        return () => subscription.remove();
+        return () => {
+            setScreenOpen(false);
+            subscription.remove();
+        };
     }, [ready]);
 }

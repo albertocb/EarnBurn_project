@@ -79,6 +79,17 @@ npm run test:ui     # component tests (Jest, files in __tests__/)
 `npm test` runs the repositories and migrations against a real SQLite engine
 (Node's built-in `node:sqlite`, Node 22.16 or newer); see `tests/helpers/sqlite.js`.
 
+## 🤖 Choosing a model (AI agents)
+
+Owner's rule, to save tokens: use every Claude model available to the account, and pick for each task the cheapest one that does it well.
+
+-   **Haiku**: simple, mechanical tasks (lookups, checking a status, searching files, changing texts).
+-   **Sonnet**: everyday work (contained code changes, emulator testing, documentation, releases).
+-   **Opus**: complex work (features across several parts, database and migrations, hard bugs).
+-   **Fable**: only the hardest, or when Opus was not enough.
+
+Choose the model when a task starts. Simple, independent parts may go to a subagent on a cheaper model if that really saves. If a model falls short, move up instead of retrying. Never cut back on testing or on care for the user's data, and do not switch models in the middle of a running task.
+
 ## 📂 Project Structure
 
 -   `app/`: Application screens and routes (Expo Router).

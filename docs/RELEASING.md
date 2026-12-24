@@ -42,6 +42,9 @@ From an up-to-date `master` with nothing uncommitted:
 npm run release -- 1.0.1
 ```
 
+It first waits for its turn to build (`scripts/turno.sh`, see `AGENTS.md`), so it
+may sit for a while before starting.
+
 The script (`scripts/release.sh`):
 
 1. checks the key, JDK 17 (`/usr/lib/jvm/java-17-openjdk`, whatever the system default is), the Android SDK and `gh`;

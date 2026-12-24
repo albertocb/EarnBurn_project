@@ -1,11 +1,12 @@
 import { Stack, useRouter } from 'expo-router';
 import React, { useEffect, useMemo, useState } from 'react';
-import { Alert, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 import { AppScreen } from '../../src/components/AppScreen';
 import { Button } from '../../src/components/common/Button';
 import { SectionHeader } from '../../src/components/common/SectionHeader';
 import { Select } from '../../src/components/common/Select';
 import { Slider } from '../../src/components/common/Slider';
+import { showDialog } from '../../src/store/dialogStore';
 import { useProgramStore } from '../../src/store/programStore';
 import { useSelectionStore } from '../../src/store/selectionStore';
 import { Focus, Mesocycle, ProgressionModel, SplitStrategy } from '../../src/store/types';
@@ -112,7 +113,7 @@ export default function CreateMesocycle() {
     const handleSave = async () => {
         if (saving) return;
         if (!activeMacrocycleId) {
-            Alert.alert(t('meso.noPlan.title'), t('meso.noPlan.message'));
+            showDialog(t('meso.noPlan.title'), t('meso.noPlan.message'), undefined, { tone: 'warning' });
             return;
         }
 
@@ -134,7 +135,7 @@ export default function CreateMesocycle() {
             await addMesocycle(activeMacrocycleId, newMeso, chain);
         } catch {
             setSaving(false);
-            Alert.alert(t('meso.saveFailed'), t('common.nothingSaved'));
+            showDialog(t('meso.saveFailed'), t('common.nothingSaved'), undefined, { tone: 'warning' });
             return;
         }
         router.back();

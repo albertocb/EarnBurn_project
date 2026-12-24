@@ -2,13 +2,14 @@ import { Ionicons } from '@expo/vector-icons';
 import { useKeepAwake } from 'expo-keep-awake';
 import { useRouter } from 'expo-router';
 import React, { useCallback, useEffect, useState } from 'react';
-import { Alert, BackHandler, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { BackHandler, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
 import { Button } from '../../src/components/common/Button';
 import { WarmupIcon } from '../../src/components/WarmupIcon';
 import { WARMUP_MS } from '../../src/constants/timer';
 import { localizeDayName } from '../../src/i18n/content';
 import { useT } from '../../src/i18n/useT';
+import { showDialog } from '../../src/store/dialogStore';
 import { useTimerStore } from '../../src/store/timerStore';
 import { useWorkoutDraftStore } from '../../src/store/workoutDraftStore';
 import { borderRadius, colors, spacing, typography } from '../../src/theme/theme';
@@ -61,14 +62,14 @@ export default function WarmupScreen() {
     };
 
     const confirmSkip = () => {
-        Alert.alert(t('warmup.skip.title'), t('warmup.skip.message'), [
+        showDialog(t('warmup.skip.title'), t('warmup.skip.message'), [
             { text: t('warmup.skip.keep'), style: 'cancel' },
             { text: t('warmup.skip.confirm'), onPress: beginWorkout },
         ]);
     };
 
     const confirmCancel = useCallback(() => {
-        Alert.alert(t('warmup.cancel.title'), t('warmup.cancel.message'), [
+        showDialog(t('warmup.cancel.title'), t('warmup.cancel.message'), [
             { text: t('common.keepGoing'), style: 'cancel' },
             {
                 text: t('warmup.cancel.confirm'),

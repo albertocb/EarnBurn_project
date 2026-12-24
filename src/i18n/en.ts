@@ -6,6 +6,7 @@
 export const en = {
     // Shared
     'common.cancel': 'Cancel',
+    'common.ok': 'OK',
     'common.keepGoing': 'Keep Going',
     'common.undo': 'Undo',
     'common.deleteFailed': 'Delete Failed',

@@ -1,6 +1,5 @@
 import { fireEvent, render } from '@testing-library/react-native';
 import React from 'react';
-import { Alert } from 'react-native';
 
 // ── Mocks ──────────────────────────────────────────────────────
 
@@ -68,6 +67,7 @@ jest.mock('react-native/Libraries/Utilities/BackHandler', () => ({
 }));
 
 import WarmupScreen from '../../app/workout/warmup';
+import * as dialog from '../../src/store/dialogStore';
 
 const WARMUP_MS = 10 * 60 * 1000;
 
@@ -78,9 +78,9 @@ describe('WarmupScreen', () => {
         jest.clearAllMocks();
     });
 
-    /** Presses the button of the last Alert with this label. */
+    /** Presses the button of the last dialog with this label. */
     const pressAlertButton = (label: string) => {
-        const calls = (Alert.alert as jest.Mock).mock.calls;
+        const calls = (dialog.showDialog as jest.Mock).mock.calls;
         const buttons = calls[calls.length - 1][2] as { text: string; onPress?: () => void }[];
         buttons.find((button) => button.text === label)?.onPress?.();
     };
@@ -140,7 +140,7 @@ describe('WarmupScreen', () => {
     });
 
     it('skips the warm-up only after confirming', () => {
-        jest.spyOn(Alert, 'alert');
+        jest.spyOn(dialog, 'showDialog');
         mockElapsedMs = 2 * 60 * 1000;
 
         const { getByTestId } = render(<WarmupScreen />);
@@ -154,7 +154,7 @@ describe('WarmupScreen', () => {
     });
 
     it('cancels the workout after confirming', () => {
-        jest.spyOn(Alert, 'alert');
+        jest.spyOn(dialog, 'showDialog');
         mockElapsedMs = 2 * 60 * 1000;
 
         const { getByTestId } = render(<WarmupScreen />);

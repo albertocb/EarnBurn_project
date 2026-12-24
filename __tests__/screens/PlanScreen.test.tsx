@@ -1,6 +1,5 @@
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 import React from 'react';
-import { Alert } from 'react-native';
 import { useGymScheduleStore } from '../../src/store/gymScheduleStore';
 import { useSettingsStore } from '../../src/store/settingsStore';
 import type { Macrocycle, Mesocycle } from '../../src/store/types';
@@ -57,6 +56,7 @@ jest.mock('../../src/store/programStore', () => {
 });
 
 import PlanScreen from '../../app/(tabs)/index';
+import * as dialog from '../../src/store/dialogStore';
 
 const week = (mesocycleId: string, n: number) => [0, 1, 2].map((day) => ({
     mesocycleId, week: String(n), dayId: `d${day}`, status: 'completed' as const,
@@ -70,7 +70,7 @@ describe('PlanScreen season', () => {
 
     it('shows the season and holds the next block until the one before is done', async () => {
         mockStatuses = [...week('a', 1), ...week('a', 2)];
-        const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+        const alert = jest.spyOn(dialog, 'showDialog').mockImplementation(() => {});
         const { findByText, getByText, getAllByText, getByTestId } = render(<PlanScreen />);
 
         expect(await findByText('Season · week 3 of 10')).toBeTruthy();

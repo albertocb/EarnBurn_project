@@ -113,6 +113,7 @@ scripts/turno.sh --app earnburn emulador -- emulator -avd EarnBurn_Light -port 5
 
 -   `app/`: Application screens and routes (Expo Router).
 -   `src/components/`: Reusable UI components.
+-   Pop-up messages use `showDialog` (`src/store/dialogStore.ts`, drawn by `src/components/DialogHost.tsx`), never React Native's `Alert.alert`. Set `tone: 'warning'` for failures and warnings; a `destructive` button makes it red by itself.
 -   `src/store/`: Zustand state stores (User, Program, Workout Draft).
 -   `src/db/`: Database schema and client configuration.
 -   `src/repositories/`: Data access layer.

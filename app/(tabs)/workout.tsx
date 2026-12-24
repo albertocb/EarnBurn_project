@@ -3,7 +3,6 @@ import * as Haptics from 'expo-haptics';
 import { useRouter } from 'expo-router';
 import React, { useEffect, useRef, useState } from 'react';
 import {
-    Alert,
     Keyboard,
     LayoutChangeEvent,
     NativeScrollEvent,
@@ -31,6 +30,7 @@ import { Exercise, exercises as allExercises } from '../../src/data/exercises';
 import { useRestAlert } from '../../src/hooks/useRestAlert';
 import { SkippedExerciseData, workoutRepository } from '../../src/repositories/workoutRepository';
 import { PlanningService } from '../../src/services/planningService';
+import { showDialog } from '../../src/store/dialogStore';
 import { useTimerStore } from '../../src/store/timerStore';
 import { useUserStore } from '../../src/store/userStore';
 import { DraftExercise, SetLog, useWorkoutDraftStore } from '../../src/store/workoutDraftStore';
@@ -486,10 +486,10 @@ export default function WorkoutScreen() {
         const unlikely = unlikelyOf(exercise, index, parsed);
         if (unlikely) {
             Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning).catch(() => { });
-            Alert.alert(t('workout.unlikely.title'), describeUnlikely(unlikely), [
-                { text: t('workout.unlikely.fix'), style: 'cancel' },
+            showDialog(t('workout.unlikely.title'), describeUnlikely(unlikely), [
+                { text: t('workout.unlikely.fix'), style: 'cancel', primary: true },
                 { text: t('workout.unlikely.confirm'), onPress: markDone },
-            ]);
+            ], { tone: 'warning' });
             return;
         }
         markDone();
@@ -585,7 +585,7 @@ export default function WorkoutScreen() {
     };
 
     const confirmDiscard = () => {
-        Alert.alert(t('workout.discard.title'), t('workout.discard.message'), [
+        showDialog(t('workout.discard.title'), t('workout.discard.message'), [
             { text: t('common.keepGoing'), style: 'cancel' },
             { text: t('workout.discard.confirm'), style: 'destructive', onPress: closeWorkout },
         ]);
@@ -608,9 +608,11 @@ export default function WorkoutScreen() {
                 if (!parsed) {
                     setInvalidReason(refusedFor(log.weight, log.reps, exercise.hold ? log.seconds ?? '' : undefined));
                     setInvalidSet(`${exercise.key}:${setIndex}`);
-                    Alert.alert(
+                    showDialog(
                         t('workout.check.title'),
-                        t('workout.check.message', { set: setIndex + 1, exercise: localizeExerciseName(exercise.name, language) })
+                        t('workout.check.message', { set: setIndex + 1, exercise: localizeExerciseName(exercise.name, language) }),
+                        undefined,
+                        { tone: 'warning' }
                     );
                     return;
                 }
@@ -627,10 +629,10 @@ export default function WorkoutScreen() {
         }
 
         if (loggedSets.length === 0) {
-            Alert.alert(t('workout.nothing.title'), t('workout.nothing.message'), [
+            showDialog(t('workout.nothing.title'), t('workout.nothing.message'), [
                 { text: t('common.keepGoing'), style: 'cancel' },
                 { text: t('workout.nothing.discard'), style: 'destructive', onPress: closeWorkout },
-            ]);
+            ], { tone: 'warning' });
             return;
         }
 
@@ -643,7 +645,7 @@ export default function WorkoutScreen() {
                 draft.exercises.filter((exercise) => before.untouchedKeys.includes(exercise.key)),
                 loggedKeys
             ).totalExercises;
-            Alert.alert(
+            showDialog(
                 tp('workout.untouched.title', count),
                 t('workout.untouched.message'),
                 [
@@ -725,7 +727,7 @@ export default function WorkoutScreen() {
             });
         } catch (e) {
             console.error('Failed to save workout', e);
-            Alert.alert(t('workout.saveFailed.title'), t('workout.saveFailed.message'));
+            showDialog(t('workout.saveFailed.title'), t('workout.saveFailed.message'), undefined, { tone: 'warning' });
             setSaving(false);
             return;
         }
@@ -733,7 +735,7 @@ export default function WorkoutScreen() {
         closeWorkout();
         setSaving(false);
         router.navigate('/');
-        Alert.alert(
+        showDialog(
             t('workout.saved.title'),
             !summary.isCompleted
                 ? t('workout.saved.partial', { done: summary.completedExercises, total: summary.totalExercises })

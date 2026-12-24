@@ -1,13 +1,14 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Stack } from 'expo-router';
 import React from 'react';
-import { Alert, Linking, Platform, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
+import { Linking, Platform, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 import { AppScreen } from '../src/components/AppScreen';
 import { Button } from '../src/components/common/Button';
 import { Card } from '../src/components/common/Card';
 import { dateLocale, Language } from '../src/i18n';
 import { useT } from '../src/i18n/useT';
 import { openExactAlarmSettings, requestGymReminderPermission } from '../src/services/gymReminderService';
+import { showDialog } from '../src/store/dialogStore';
 import { useGymScheduleStore } from '../src/store/gymScheduleStore';
 import { formatClock, reminderTimes } from '../src/training/gymReminders';
 import { borderRadius, colors, spacing, typography } from '../src/theme/theme';
@@ -83,10 +84,10 @@ export default function GymScheduleScreen() {
         }
         const granted = await requestGymReminderPermission();
         if (!granted) {
-            Alert.alert(t('gym.denied.title'), t('gym.denied.message'), [
+            showDialog(t('gym.denied.title'), t('gym.denied.message'), [
                 { text: t('common.cancel'), style: 'cancel' },
                 { text: t('gym.denied.open'), onPress: () => Linking.openSettings() },
-            ]);
+            ], { tone: 'warning' });
             return;
         }
         update({ enabled: true, daysChosen: true });

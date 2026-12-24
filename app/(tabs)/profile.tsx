@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import React, { useEffect, useState } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { isAvailable } from 'shared-health-contract';
 import { AppScreen } from '../../src/components/AppScreen';
@@ -16,6 +16,7 @@ import { AnalyticsService } from '../../src/services/analyticsService';
 import { openHealthConnectSettings, hasHealthConnect } from '../../src/services/healthConnect';
 import { turnOffBodySharing, turnOnBodySharing } from '../../src/services/bodySharingService';
 import { useBackupStore } from '../../src/store/backupStore';
+import { showDialog } from '../../src/store/dialogStore';
 import { useGymScheduleStore } from '../../src/store/gymScheduleStore';
 import { useMeasurementStore } from '../../src/store/measurementStore';
 import { useSettingsStore } from '../../src/store/settingsStore';
@@ -200,7 +201,7 @@ export default function ProfileScreen() {
     });
 
     const confirmReset = () => {
-        Alert.alert(
+        showDialog(
             t('profile.reset.title'),
             t('profile.reset.message'),
             [
@@ -213,7 +214,7 @@ export default function ProfileScreen() {
                             await resetDatabase();
                         } catch (e) {
                             console.error('Failed to reset database', e);
-                            Alert.alert(t('profile.reset.failedTitle'), t('profile.reset.failed'));
+                            showDialog(t('profile.reset.failedTitle'), t('profile.reset.failed'), undefined, { tone: 'warning' });
                             return;
                         }
 
@@ -233,7 +234,7 @@ export default function ProfileScreen() {
         try {
             const result = await turnOnBodySharing();
             if (result === 'on') return;
-            Alert.alert(
+            showDialog(
                 t('profile.body.title'),
                 t(`profile.body.${result}`),
                 result === 'denied'
@@ -241,11 +242,12 @@ export default function ProfileScreen() {
                         { text: t('common.cancel'), style: 'cancel' },
                         { text: t('profile.body.open'), onPress: openHealthConnectSettings },
                     ]
-                    : undefined
+                    : undefined,
+                { tone: 'warning' }
             );
         } catch (e) {
             console.error('Failed to turn on Health Connect', e);
-            Alert.alert(t('profile.body.title'), t('profile.body.unavailable'));
+            showDialog(t('profile.body.title'), t('profile.body.unavailable'), undefined, { tone: 'warning' });
         }
     };
 

@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { AppScreen } from '../../src/components/AppScreen';
 import { Button } from '../../src/components/common/Button';
 import { Card } from '../../src/components/common/Card';
@@ -11,6 +11,7 @@ import { Exercise, exercises as allExercises } from '../../src/data/exercises';
 import { programRepository, WeekPlanExercise, WeekPlanSession } from '../../src/repositories/programRepository';
 import { workoutDayStatusRepository, WorkoutDayStatusData } from '../../src/repositories/workoutDayStatusRepository';
 import { PlanningService } from '../../src/services/planningService';
+import { showDialog } from '../../src/store/dialogStore';
 import { useProgramStore } from '../../src/store/programStore';
 import { useTimerStore } from '../../src/store/timerStore';
 import { useWorkoutDraftStore } from '../../src/store/workoutDraftStore';
@@ -206,7 +207,7 @@ export default function MicrocycleScreen() {
             })));
         } catch (e) {
             console.error('Failed to save exercise swap', e);
-            Alert.alert(t('week.swap.failedTitle'), t('week.swap.failed'));
+            showDialog(t('week.swap.failedTitle'), t('week.swap.failed'), undefined, { tone: 'warning' });
         }
     };
 
@@ -238,7 +239,7 @@ export default function MicrocycleScreen() {
             setPlanVersion((version) => version + 1);
         } catch (e) {
             console.error('Failed to save rep range', e);
-            Alert.alert(t('reps.saveFailedTitle'), t('reps.saveFailed'));
+            showDialog(t('reps.saveFailedTitle'), t('reps.saveFailed'), undefined, { tone: 'warning' });
         } finally {
             setSavingRange(false);
         }
@@ -308,7 +309,7 @@ export default function MicrocycleScreen() {
             return;
         }
 
-        Alert.alert(
+        showDialog(
             t('plan.resume.title'),
             t('week.conflict.message', { day: localizeDayName(activeDraft.dayName, language) }),
             [

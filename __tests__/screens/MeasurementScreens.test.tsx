@@ -1,6 +1,6 @@
 import { act, fireEvent, render } from '@testing-library/react-native';
 import React from 'react';
-import { Alert, AppState, Keyboard } from 'react-native';
+import { AppState, Keyboard } from 'react-native';
 import { useMeasurementStore } from '../../src/store/measurementStore';
 import { useSettingsStore } from '../../src/store/settingsStore';
 import { useUserStore } from '../../src/store/userStore';
@@ -46,6 +46,7 @@ jest.mock('../../src/repositories/athleteRepository', () => ({ athleteRepository
 import MeasurementsScreen from '../../app/measurements/index';
 import LogMeasurementsScreen from '../../app/measurements/log';
 import MeasurementScreen from '../../app/measurements/[site]';
+import * as dialog from '../../src/store/dialogStore';
 
 const daysAgo = (days: number) => {
     const now = new Date();
@@ -96,7 +97,7 @@ describe('MeasurementsScreen', () => {
     });
 
     it('turns the reminder on only with permission to notify', async () => {
-        const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+        const alert = jest.spyOn(dialog, 'showDialog').mockImplementation(() => {});
         const screen = await settle(<MeasurementsScreen />);
         mockPermission.mockResolvedValue(false);
         await act(async () => fireEvent(screen.getByTestId('measure-reminder'), 'valueChange', true));

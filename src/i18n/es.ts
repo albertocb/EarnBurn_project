@@ -4,6 +4,7 @@ import { Messages } from './en';
 export const es: Messages = {
     // Shared
     'common.cancel': 'Cancelar',
+    'common.ok': 'Entendido',
     'common.keepGoing': 'Seguir',
     'common.undo': 'Deshacer',
     'common.deleteFailed': 'No se pudo borrar',

@@ -1,8 +1,9 @@
 import { Ionicons } from '@expo/vector-icons';
 import React, { useState } from 'react';
-import { ActivityIndicator, Alert, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useT } from '../i18n/useT';
 import { ReleaseInfo } from '../services/updateCheck';
+import { showDialog } from '../store/dialogStore';
 import { availableUpdate, CURRENT_VERSION, useUpdateStore } from '../store/updateStore';
 import { borderRadius, colors, spacing, typography } from '../theme/theme';
 import { Button } from './common/Button';
@@ -11,7 +12,7 @@ import { Card } from './common/Card';
 function useOpenDownload() {
     const { t } = useT();
     return (release: ReleaseInfo) => {
-        Linking.openURL(release.downloadUrl).catch(() => Alert.alert(t('update.openFailed')));
+        Linking.openURL(release.downloadUrl).catch(() => showDialog(t('update.openFailed'), undefined, undefined, { tone: 'warning' }));
     };
 }
 

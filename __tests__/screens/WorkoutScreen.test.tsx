@@ -1,6 +1,5 @@
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 import React from 'react';
-import { Alert } from 'react-native';
 import { exercises } from '../../src/data/exercises';
 import { useTimerStore } from '../../src/store/timerStore';
 import { DraftExercise, useWorkoutDraftStore } from '../../src/store/workoutDraftStore';
@@ -45,6 +44,7 @@ jest.mock('expo-keep-awake', () => ({
 }));
 
 import WorkoutScreen from '../../app/(tabs)/workout';
+import * as dialog from '../../src/store/dialogStore';
 
 const byName = (name: string) => exercises.find((exercise) => exercise.name === name)!;
 
@@ -60,9 +60,9 @@ const exercise = (key: string, name: string): DraftExercise => ({
     plannedExerciseId: key,
 });
 
-/** Presses the button of the last Alert with this label. */
+/** Presses the button of the last dialog with this label. */
 const pressAlertButton = (label: string) => {
-    const calls = (Alert.alert as jest.Mock).mock.calls;
+    const calls = (dialog.showDialog as jest.Mock).mock.calls;
     const buttons = calls[calls.length - 1][2] as { text: string; onPress?: () => void }[];
     act(() => {
         buttons.find((button) => button.text === label)?.onPress?.();
@@ -86,7 +86,7 @@ const renderScreen = async () => {
 
 describe('WorkoutScreen: exercises not done and swaps', () => {
     beforeEach(() => {
-        jest.spyOn(Alert, 'alert').mockImplementation(() => { });
+        jest.spyOn(dialog, 'showDialog').mockImplementation(() => { });
         mockSaveWorkout.mockClear();
         useTimerStore.setState({ isRunning: true, startedAtMs: Date.now() - 40 * 60_000, accumulatedMs: 0, warmupMs: 600_000 });
         useWorkoutDraftStore.getState().setDraft({
@@ -104,7 +104,7 @@ describe('WorkoutScreen: exercises not done and swaps', () => {
         const { getByText } = await renderScreen();
         fireEvent.press(getByText('Finish Workout'));
 
-        expect(Alert.alert).toHaveBeenLastCalledWith('1 exercise not done', expect.any(String), expect.any(Array));
+        expect(dialog.showDialog).toHaveBeenLastCalledWith('1 exercise not done', expect.any(String), expect.any(Array));
         pressAlertButton('Out of time');
 
         await waitFor(() => expect(mockSaveWorkout).toHaveBeenCalledTimes(1));
@@ -271,7 +271,7 @@ describe('WorkoutScreen: the reps progression asks for', () => {
 
 describe('WorkoutScreen: numbers that cannot be right', () => {
     beforeEach(() => {
-        jest.spyOn(Alert, 'alert').mockImplementation(() => { });
+        jest.spyOn(dialog, 'showDialog').mockImplementation(() => { });
         useTimerStore.setState({ isRunning: true, startedAtMs: Date.now() - 10 * 60_000, accumulatedMs: 0, warmupMs: 600_000 });
         useWorkoutDraftStore.getState().setDraft({
             title: 'Lower',
@@ -302,7 +302,7 @@ describe('WorkoutScreen: numbers that cannot be right', () => {
         fireEvent.changeText(getByLabelText('Leg Curl set 2 reps'), '10');
         fireEvent.press(getByLabelText('Leg Curl set 2 done'));
 
-        const calls = (Alert.alert as jest.Mock).mock.calls;
+        const calls = (dialog.showDialog as jest.Mock).mock.calls;
         expect(calls[calls.length - 1].slice(0, 2)).toEqual([
             'Is this right?',
             '150 kg is 10 times your heaviest set of this exercise, today or last time (15 kg).',
@@ -318,7 +318,7 @@ describe('WorkoutScreen: numbers that cannot be right', () => {
 
 describe('WorkoutScreen: discomfort', () => {
     beforeEach(() => {
-        jest.spyOn(Alert, 'alert').mockImplementation(() => { });
+        jest.spyOn(dialog, 'showDialog').mockImplementation(() => { });
         mockSaveWorkout.mockClear();
         mockPush.mockClear();
         useTimerStore.setState({ isRunning: true, startedAtMs: Date.now() - 20 * 60_000, accumulatedMs: 0, warmupMs: 600_000 });
@@ -620,7 +620,7 @@ describe('WorkoutScreen: MyoReps', () => {
     };
 
     beforeEach(() => {
-        jest.spyOn(Alert, 'alert').mockImplementation(() => { });
+        jest.spyOn(dialog, 'showDialog').mockImplementation(() => { });
         mockSaveWorkout.mockClear();
         useTimerStore.setState({ isRunning: true, startedAtMs: Date.now() - 40 * 60_000, accumulatedMs: 0, warmupMs: 600_000 });
         // Two recent sessions: the exercise is no longer new, so nothing eases it in.

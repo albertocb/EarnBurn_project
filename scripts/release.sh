@@ -5,6 +5,8 @@
 #   npm run release -- 1.0.1         # bump app.json to 1.0.1 first, then release it
 #   npm run release -- --build-only  # only build dist/earnburn-<version>.apk: no commit, tag or upload
 #
+# It first waits for the build turn shared with the other apps (scripts/turno.sh).
+#
 # Needs the release key (see plugins/withReleaseSigning.js), JDK 17, the
 # Android SDK and a logged-in `gh`. Optional environment:
 #   ABIS=arm64-v8a           CPU architectures to build for (x86_64 for the emulator)
@@ -34,6 +36,12 @@ for arg in "$@"; do
         *) die "unknown argument: $arg" ;;
     esac
 done
+
+# One Android build at a time on this computer, counting the other apps: wait for the turn.
+# turno.sh sets TURNO_COMPILA to its own process id while this script runs inside a turn.
+if [[ -z "${TURNO_COMPILA:-}" ]] || ! kill -0 "$TURNO_COMPILA" 2>/dev/null; then
+    exec scripts/turno.sh --app earnburn compilar -- bash scripts/release.sh "$@"
+fi
 
 json() { node -p "require('./app.json').expo.$1"; }
 CURRENT_VERSION="$(json version)"
@@ -119,8 +127,7 @@ step "Building the APK (the first build downloads several GB and takes a while)"
 (
     cd android
     JAVA_HOME="$JAVA_HOME_17" ANDROID_HOME="$ANDROID_HOME" ./gradlew assembleRelease \
-        -PreactNativeArchitectures="$ABIS" --max-workers="$GRADLE_WORKERS"
-    JAVA_HOME="$JAVA_HOME_17" ./gradlew --stop >/dev/null
+        -PreactNativeArchitectures="$ABIS" --max-workers="$GRADLE_WORKERS" --no-daemon
 )
 
 APK="android/app/build/outputs/apk/release/app-release.apk"

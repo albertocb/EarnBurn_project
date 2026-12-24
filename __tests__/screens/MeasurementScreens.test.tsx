@@ -154,6 +154,31 @@ describe('LogMeasurementsScreen', () => {
         await act(async () => fireEvent.press(screen.getByTestId('measure-save')));
         expect(mockSaveDay).not.toHaveBeenCalled();
         expect(screen.getByText('Cintura: ese valor no parece correcto. Entre 40 y 200 cm.')).toBeTruthy();
+        expect(screen.getByText('No se ha guardado: revisa lo marcado en rojo.')).toBeTruthy();
+    });
+
+    it('says it next to the box as soon as it is left, not while typing', async () => {
+        const screen = await settle(<LogMeasurementsScreen />);
+        const message = 'Brazo: ese valor no parece correcto. Entre 15 y 70 cm.';
+        const left = screen.getByTestId('measure-input-armLeft');
+        fireEvent(left, 'focus');
+        fireEvent.changeText(left, '3');
+        expect(screen.queryByText(message)).toBeNull();
+        fireEvent(left, 'blur');
+        expect(screen.getByText(message)).toBeTruthy();
+        fireEvent.changeText(left, '38');
+        expect(screen.queryByText(message)).toBeNull();
+    });
+
+    it('also says it when the keyboard is closed without leaving the box', async () => {
+        const listen = jest.spyOn(Keyboard, 'addListener');
+        const screen = await settle(<LogMeasurementsScreen />);
+        fireEvent(screen.getByTestId('measure-input-waist'), 'focus');
+        fireEvent.changeText(screen.getByTestId('measure-input-waist'), '840');
+        const hidden = listen.mock.calls.filter(([event]) => event === 'keyboardDidHide').map(([, listener]) => listener);
+        act(() => hidden.forEach((listener) => listener({} as never)));
+        expect(screen.getByText('Cintura: ese valor no parece correcto. Entre 40 y 200 cm.')).toBeTruthy();
+        listen.mockRestore();
     });
 
     it('corrects an earlier day; an emptied box deletes its value', async () => {

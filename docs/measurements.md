@@ -17,6 +17,12 @@ always the same: in the morning, before training, tape touching the skin
 without squeezing it. General technique:
 [topendsports.com](https://www.topendsports.com/testing/tests/girths.htm).
 
+## Values that make no sense
+
+A value outside the range of its site is marked in red, with the range, under
+that measurement as soon as the box is left or the keyboard closed, never while
+it is being typed. Save refuses the day until it is corrected.
+
 ## How it is read
 
 - **Tape error.** A change of up to 1 cm is shown with "may be just the tape".

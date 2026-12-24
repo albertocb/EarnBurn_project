@@ -11,9 +11,9 @@ function block(id, overrides = {}) {
 
 // Monday, Wednesday and Friday at 12:30.
 const schedule = {
-  enabled: true, weekdays: [1, 3, 5], sessionStart: 750, travelMinutes: 20, prepMinutes: 20, skippedDay: null,
+  enabled: true, daysChosen: true, weekdays: [1, 3, 5], sessionStart: 750, travelMinutes: 20, prepMinutes: 20, skippedDay: null,
 };
-const off = { ...schedule, enabled: false };
+const off = { ...schedule, enabled: false, daysChosen: false };
 
 /** Monday 4 January 2027, before the session. */
 const monday = new Date(2027, 0, 4, 9, 0);
@@ -70,4 +70,13 @@ test('without a schedule, sessions are spread over the week', () => {
   assert.deepEqual(keys(estimate), { a: '2027-01-17', b: '2027-01-31' });
   assert.equal(estimate.fromSchedule, false);
   assert.equal(estimateEndDates(macro, [], { ...schedule, weekdays: [] }, monday).fromSchedule, false);
+});
+
+test('chosen gym days count with the reminders off', () => {
+  const macro = { mesocycles: [block('a'), block('b')] };
+  const quiet = { ...schedule, enabled: false };
+  // The evening: without reminders the start time does not take today away.
+  const estimate = estimateEndDates(macro, [], quiet, new Date(2027, 0, 4, 20, 0));
+  assert.deepEqual(keys(estimate), { a: '2027-01-15', b: '2027-01-29' });
+  assert.equal(estimate.fromSchedule, true);
 });

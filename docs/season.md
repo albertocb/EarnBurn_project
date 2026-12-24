@@ -45,8 +45,11 @@ from today each time, so a missed session moves them later.
 
 - The sessions left are the days not completed, block after block, deloads
   included.
-- With a schedule (Profile → My schedule, turned on), each gym day takes one
-  session. Today counts unless something was already logged, the athlete said
-  "Not training today", or it is too late to go.
-- Without one, each block's sessions are spread evenly at its sessions a week,
+- With gym days chosen (Profile → Gym schedule), each one takes one session,
+  whether the reminders are on or off. Days count as chosen once one is tapped,
+  "These are my days" is pressed or the reminders are turned on; the Monday,
+  Wednesday and Friday the app starts with do not count by themselves.
+- Today counts unless something was already logged. With reminders on, it also
+  stops counting after "Not training today" or once it is too late to go.
+- Without chosen days, each block's sessions are spread evenly at its sessions a week,
   and the tab says the dates are rough.

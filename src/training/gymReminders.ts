@@ -7,6 +7,8 @@ export interface GymSchedule {
     enabled: boolean;
     /** Days of the week with a session: 0 is Sunday, as in `Date.getDay()`. */
     weekdays: number[];
+    /** The athlete picked those days, so they count even with the reminders off. */
+    daysChosen: boolean;
     /** Time the session starts, in minutes after midnight (12:30 is 750). */
     sessionStart: number;
     /** Door to gym. */
@@ -20,6 +22,7 @@ export interface GymSchedule {
 export const DEFAULT_GYM_SCHEDULE: GymSchedule = {
     enabled: false,
     weekdays: [1, 3, 5],
+    daysChosen: false,
     sessionStart: 12 * 60 + 30,
     travelMinutes: 20,
     prepMinutes: 20,

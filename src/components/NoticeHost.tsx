@@ -36,7 +36,7 @@ const Bar = ({ notice }: { notice: Notice }) => {
                     accessibilityLiveRegion="polite"
                     testID="notice"
                 >
-                    <Ionicons name="checkmark-circle" size={28} color={colors.background} />
+                    <Ionicons name={notice.kind === 'locked' ? 'lock-closed' : 'checkmark-circle'} size={28} color={colors.background} />
                     <View style={styles.texts}>
                         <Text style={styles.title}>{notice.title}</Text>
                         {!!notice.message && <Text style={styles.message}>{notice.message}</Text>}

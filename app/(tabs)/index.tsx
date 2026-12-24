@@ -335,7 +335,8 @@ export default function PlanScreen() {
                                     if (isWeekLocked) {
                                         showNotice(
                                             t('plan.weekLocked.title'),
-                                            t('plan.weekLocked.message', { previous: wIndex, week: weekNumber })
+                                            t('plan.weekLocked.message', { previous: wIndex, week: weekNumber }),
+                                            'locked'
                                         );
                                         return;
                                     }

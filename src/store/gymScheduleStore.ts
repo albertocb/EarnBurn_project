@@ -20,20 +20,29 @@ export const useGymScheduleStore = create<GymScheduleState>()(
         {
             name: 'earnburn.gymSchedule',
             storage: persistStorage,
-            partialize: ({ enabled, weekdays, sessionStart, travelMinutes, prepMinutes, skippedDay }) => ({
+            partialize: ({ enabled, weekdays, daysChosen, sessionStart, travelMinutes, prepMinutes, skippedDay }) => ({
                 enabled,
                 weekdays,
+                daysChosen,
                 sessionStart,
                 travelMinutes,
                 prepMinutes,
                 skippedDay,
             }),
+            // Saved before `daysChosen` existed: other days than the default ones were picked by hand.
+            merge: (persisted, current) => {
+                const saved = (persisted ?? {}) as Partial<GymSchedule>;
+                const weekdays = saved.weekdays ?? current.weekdays;
+                const daysChosen = saved.daysChosen ?? weekdays.join() !== DEFAULT_GYM_SCHEDULE.weekdays.join();
+                return { ...current, ...saved, daysChosen };
+            },
         }
     )
 );
 
 /** The schedule alone, without the store's actions. */
 export function currentGymSchedule(): GymSchedule {
-    const { enabled, weekdays, sessionStart, travelMinutes, prepMinutes, skippedDay } = useGymScheduleStore.getState();
-    return { enabled, weekdays, sessionStart, travelMinutes, prepMinutes, skippedDay };
+    const { enabled, weekdays, daysChosen, sessionStart, travelMinutes, prepMinutes, skippedDay } =
+        useGymScheduleStore.getState();
+    return { enabled, weekdays, daysChosen, sessionStart, travelMinutes, prepMinutes, skippedDay };
 }

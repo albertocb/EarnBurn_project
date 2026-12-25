@@ -62,7 +62,8 @@
           }
         }
       ],
-      "./plugins/withReleaseSigning"
+      "./plugins/withReleaseSigning",
+      "./plugins/withSingleReactHost"
     ],
     "experiments": {
       "typedRoutes": true,

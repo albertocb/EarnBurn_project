@@ -135,7 +135,7 @@ scripts/turno.sh --app earnburn emulador -- emulator -avd EarnBurn_Light -port 5
 -   `docs/myo-reps.md`: MyoReps sets (activation, mini-sets to a total), their progression and how they are stored.
 -   `docs/RELEASING.md`: Building a signed APK and publishing it on GitHub Releases (`npm run release`).
 -   `docs/ISSUES.md`: How notes about the app are filed as GitHub issues (in Spanish, for the owner).
--   `plugins/`: Expo config plugins applied when `android/` is generated (release signing).
+-   `plugins/`: Expo config plugins applied when `android/` is generated (release signing, a single React host).
 
 ---
 *Built with Expo & Google Antigravity AI & Google Gemini 3 & OpenAI ChatGPT 5.2 & A Human & much ❤️*

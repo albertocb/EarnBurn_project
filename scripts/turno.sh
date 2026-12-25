@@ -13,6 +13,7 @@
 # Regla: una compilación, dos emuladores, y un solo emulador mientras se compila.
 # Hay dos huecos: un emulador ocupa uno; una compilación ocupa uno y además el candado de
 # compilar. Son candados del sistema (flock), y se sueltan solos si el proceso muere.
+# Además espera a que haya memoria disponible: 6 GB para compilar y 5 para un emulador.
 # Nunca cierra ni para nada de otra app: solo espera.
 #
 # No pares este script con kill -9: soltaría el turno sin parar lo que lanzó. Con un kill
@@ -30,6 +31,8 @@ RECHECK="${TURNO_CADA:-15}"  # segundos entre miradas a lo que no avisa cuando c
 WAIT_MIN=60
 BUSY_PCT=15                  # por debajo, un daemon de Gradle está en reposo y no cuenta
 NO_TURN=75
+# Megas disponibles para poder empezar. Medido: un emulador ocupa 4,6 GB y una compilación, 5 a 6,7.
+declare -A NEED_MB=([compilar]=6144 [emulador]=5120)
 
 say() { echo "turno: $*" >&2; }
 usage() { sed -n '2,/^set /{/^set /d;s/^# \{0,1\}//;p}' "$0" >&2; exit 2; }
@@ -88,14 +91,23 @@ turn_of() {
     echo $((pid > 1 ? pid : 0))
 }
 
+available_mb() { awk '/^MemAvailable:/ { print int($2 / 1024) }' /proc/meminfo; }
+gb() { echo "$(($1 / 1024)),$(($1 % 1024 * 10 / 1024)) GB"; }
+memory_for() { (($(available_mb) >= NEED_MB[$1])); }
+memory() {
+    echo "hay $(gb "$(available_mb)") de memoria disponible y para ${1/#emulador/un emulador} hacen falta $(gb "${NEED_MB[$1]}")"
+}
+
+short_since=""
 # Fills:
 #   builds, emulators    what can be seen running, to show it
 #   build_on             another app is building, whether it can be seen yet or not
 #   emulators_on         emulators open, counting the turns granted but not started yet
 #   own_emulator         one of them is an emulator of this app, opened with a turn
+#   short_since          since when there is no memory to build, with no build to blame for it
 # Only the program itself counts, not a shell or an agent with these words in its command line.
 scan() {
-    local pid comm args avd port pct hz turn file n_app n_what n_since n_pid n_state
+    local pid comm args port pct hz turn file n_app n_what n_since n_pid n_state
     local -A daemons=() granted=()
     builds=() emulators=() build_on=false emulators_on=0 own_emulator=false
     for file in "$SLOT1" "$SLOT2"; do
@@ -108,9 +120,11 @@ scan() {
     while read -r pid comm args; do
         case "$comm" in
             qemu-system*)
-                avd="$(sed -n 's/.*-avd \([^ ]*\).*/\1/p' <<<"$args")"
+                # Other virtual machines run on the same program. The emulator keeps the words it
+                # was opened with: `-avd NAME`, or `@NAME` when Expo opens it.
+                [[ " $args " =~ \ (-avd\ +|@)([A-Za-z0-9._-]+)\  ]] || continue
                 port="$(sed -n 's/.*-port \([0-9]*\).*/\1/p' <<<"$args")"
-                emulators+=("${avd:-¿?}, puerto ${port:-sin indicar} (pid $pid)")
+                emulators+=("${BASH_REMATCH[2]}, puerto ${port:-sin indicar} (pid $pid)")
                 # The first one of each turn is already counted.
                 turn="$(turn_of "$pid")"
                 if [[ "${granted[$turn]:-}" == 1 ]]; then
@@ -138,7 +152,11 @@ scan() {
         done
     fi
     ((${#builds[@]})) && build_on=true
-    return 0
+    if [[ "$action" == compilar && "$build_on" == false ]] && ! memory_for compilar; then
+        short_since="${short_since:-$SECONDS}"
+    else
+        short_since=""
+    fi
 }
 
 # Would one more of these fit next to what `scan` found?
@@ -168,16 +186,23 @@ give_up() {
     say "no hubo turno en $WAIT_MIN minutos. Ahora mismo lo tienen:"
     holders >&2
     scan; running >&2
+    memory_for "$action" || say "$(memory "$action")."
     say "si uno de los emuladores es tuyo, ciérralo tú y vuelve a pedir turno. Lo de otra app no se toca."
     leave "$NO_TURN"
 }
 left() { echo $((deadline > SECONDS ? deadline - SECONDS : 0)); }
 
-# Two apps that wait to build, each with its own emulator open, would wait forever.
-# Goes by what the last `scan` found.
+# Two apps that wait to build, each with its own emulator open, would wait forever. So would one
+# whose own emulator takes the memory it is waiting for. Goes by what the last `scan` found.
 refuse_if_own_emulator() {
-    [[ "$action" == compilar && "$own_emulator" == true ]] && ((emulators_on >= 2)) || return 0
-    say "hay dos emuladores abiertos y uno es de $APP. Con dos no se compila."
+    [[ "$action" == compilar && "$own_emulator" == true ]] || return 0
+    if ((emulators_on >= 2)); then
+        say "hay dos emuladores abiertos y uno es de $APP. Con dos no se compila."
+    elif [[ -n "$short_since" ]] && ((SECONDS - short_since >= RECHECK)); then
+        say "$(memory compilar), con un emulador de $APP abierto."
+    else
+        return 0
+    fi
     holders >&2
     running >&2
     say "cierra el tuyo, si no lo usa otra sesión, y vuelve a pedir turno."
@@ -231,22 +256,27 @@ wait_slot() {
 # one hold no lock, so they are looked up. Looking and granting go together, one app at a time:
 # otherwise two could see the same room and both take it.
 take_turn() {
-    local told=false
+    local why told=""
     while :; do
         flock -w "$(left)" 6 7>&- 8>&- 9>&- &
         await $! || give_up
         scan
-        if fits "$action"; then
+        why=""
+        if ! fits "$action"; then why=cabe; elif ! memory_for "$action"; then why=memoria; fi
+        if [[ -z "$why" ]]; then
             write_note "en marcha"
             flock -u 6
             return
         fi
         flock -u 6
         refuse_if_own_emulator
-        if [[ "$told" == false ]]; then
-            say "tengo hueco, pero hay algo abierto con lo que no cabe. Miro cada $RECHECK segundos:"
+        if [[ "$told" != "$why" ]]; then
+            case "$why" in
+                cabe) say "tengo hueco, pero hay algo abierto con lo que no cabe. Miro cada $RECHECK segundos:" ;;
+                memoria) say "tengo hueco, pero $(memory "$action"). Miro cada $RECHECK segundos. En marcha:" ;;
+            esac
             running >&2
-            told=true
+            told="$why"
         fi
         (($(left) > RECHECK)) || give_up
         sleep "$RECHECK" 6>&- 7>&- 8>&- 9>&- & waiting=($!)
@@ -263,9 +293,6 @@ descendants() {
 
 # ── Órdenes ─────────────────────────────────────────────────────────────────
 
-available_mb() { awk '/^MemAvailable:/ { print int($2 / 1024) }' /proc/meminfo; }
-gb() { echo "$(($1 / 1024)),$(($1 % 1024 * 10 / 1024)) GB"; }
-
 status() {
     local what list
     scan
@@ -277,6 +304,8 @@ status() {
     for what in compilar emulador; do
         if ! fits "$what" || { held "$SLOT1" && held "$SLOT2"; } || { [[ "$what" == compilar ]] && held "$BUILD"; }; then
             echo "$what: ahora no cabe, habría que esperar"
+        elif ! memory_for "$what"; then
+            echo "$what: habría que esperar, $(memory "$what")"
         else
             echo "$what: cabe"
         fi
@@ -323,8 +352,6 @@ write_note "espera"
 trap ': >"$slot_file"' EXIT  # before the lock goes, so nobody reads an old note
 take_turn
 
-mb="$(available_mb)"
-((mb < 5 * 1024)) && say "aviso: solo quedan $(gb "$mb") de memoria; puede ir muy lento."
 say "turno para $action ($APP)."
 
 # The command must not inherit the locks: a Gradle daemon would keep them after the build.

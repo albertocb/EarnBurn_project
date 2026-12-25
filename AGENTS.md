@@ -103,7 +103,7 @@ scripts/turno.sh --app earnburn emulador -- emulator -avd EarnBurn_Light -port 5
 ```
 
 -   `npm run release` asks for the turn by itself. Always use `--app earnburn`.
--   It can wait up to an hour: run it in the background. Exit code 75 means it got no turn and the message says why.
+-   It can wait up to an hour: run it in the background. Exit code 75 means it got no turn and the message says why. It also waits for free memory (6 GB to build, 5 GB for an emulator).
 -   Never stop `turno.sh` with `kill -9`: it frees the turn and leaves what it launched running. Ctrl+C or a normal `kill` stops both.
 -   Never run `gradlew --stop` (it can stop another app's build). Build with `--no-daemon`, and with `--max-workers=2` (`GRADLE_WORKERS=2`) while an emulator is open.
 -   The turn lasts as long as the command, so start Metro (port 8081) separately, and close your own emulator when done: `adb -s emulator-5556 emu kill`.

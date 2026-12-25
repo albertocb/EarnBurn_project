@@ -98,11 +98,11 @@ function positionOf(macrocycles: Macrocycle[], mesocycleId: string | null, week:
     };
 }
 
-function plausibleDuration(minutes: number | null): number | null {
+export function plausibleDuration(minutes: number | null): number | null {
     return minutes !== null && minutes >= MIN_SESSION_MIN && minutes <= MAX_SESSION_MIN ? minutes : null;
 }
 
-function median(values: number[]): number | null {
+export function median(values: number[]): number | null {
     if (values.length === 0) return null;
     const sorted = [...values].sort((a, b) => a - b);
     const middle = Math.floor(sorted.length / 2);

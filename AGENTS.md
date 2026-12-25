@@ -127,6 +127,7 @@ scripts/turno.sh --app earnburn emulador -- emulator -avd EarnBurn_Light -port 5
 -   `docs/discomfort-report.md`: The PDF of the discomfort history for a physiotherapist, and the 1–10 discomfort score.
 -   `docs/season.md`: Seasons: blocks that follow one another, chained when a block is created, and the season progress on the Plan tab.
 -   `docs/gym-reminders.md`: Reminders to get ready and to leave for the gym, from the schedule in Profile (local notifications).
+-   `docs/session-check.md`: "Still training?": when a workout left open is asked about and its clock pauses, and how answers are read with the app closed.
 -   `docs/measurements.md`: Body measurements with a tape: what is measured, how changes and weekly sets are read, and the reminder.
 -   `docs/backup.md`: Exporting, restoring and the daily automatic backup of all data (Profile → Backup).
 -   `src/components/NutritionCard.tsx`: Today's totals from Pollo y Arroz, read on the phone through [shared_health_contract](https://github.com/albertocb/shared_health_contract). Needs a native build; in Expo Go it is hidden.
@@ -134,7 +135,7 @@ scripts/turno.sh --app earnburn emulador -- emulator -avd EarnBurn_Light -port 5
 -   `docs/myo-reps.md`: MyoReps sets (activation, mini-sets to a total), their progression and how they are stored.
 -   `docs/RELEASING.md`: Building a signed APK and publishing it on GitHub Releases (`npm run release`).
 -   `docs/ISSUES.md`: How notes about the app are filed as GitHub issues (in Spanish, for the owner).
--   `plugins/`: Expo config plugins applied when `android/` is generated (release signing).
+-   `plugins/`: Expo config plugins applied when `android/` is generated (release signing, a single React host).
 
 ---
 *Built with Expo & Google Antigravity AI & Google Gemini 3 & OpenAI ChatGPT 5.2 & A Human & much ❤️*

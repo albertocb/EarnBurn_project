@@ -15,6 +15,8 @@ jest.mock('../../src/services/healthConnect', () => ({ hasHealthConnect: () => m
 const mockTurnOn = jest.fn();
 const mockTurnOff = jest.fn();
 jest.mock('../../src/services/bodySharingService', () => ({ turnOnBodySharing: () => mockTurnOn(), turnOffBodySharing: () => mockTurnOff() }));
+const mockAskPermission = jest.fn(() => Promise.resolve(true));
+jest.mock('../../src/services/sessionCheckService', () => ({ requestSessionCheckPermission: () => mockAskPermission() }));
 jest.mock('expo-router', () => ({ useRouter: () => ({ push: jest.fn(), navigate: jest.fn() }) }));
 jest.mock('@expo/vector-icons', () => ({ Ionicons: () => null }));
 jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }) }));
@@ -65,6 +67,20 @@ describe('ProfileScreen: sharing with Pollo y Arroz', () => {
     it('is hidden on a build without the library', () => {
         mockIsAvailable.mockReturnValue(false);
         expect(render(<ProfileScreen />).queryByTestId('profile-share-training')).toBeNull();
+    });
+});
+
+describe('ProfileScreen: still training?', () => {
+    it('is on from the start, and asks for permission to notify when turned back on', () => {
+        const screen = render(<ProfileScreen />);
+        const toggle = () => screen.getByTestId('profile-session-check');
+        expect(toggle().props.value).toBe(true);
+        fireEvent(toggle(), 'valueChange', false);
+        expect(useSettingsStore.getState().sessionCheck).toBe(false);
+        expect(mockAskPermission).not.toHaveBeenCalled();
+        fireEvent(toggle(), 'valueChange', true);
+        expect(useSettingsStore.getState().sessionCheck).toBe(true);
+        expect(mockAskPermission).toHaveBeenCalledTimes(1);
     });
 });
 

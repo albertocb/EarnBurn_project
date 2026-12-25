@@ -52,6 +52,7 @@
     "src/training/recommendedExercises.ts",
     "src/training/repRanges.ts",
     "src/training/rest.ts",
+    "src/training/sessionCheck.ts",
     "src/training/sessionClock.ts",
     "src/training/season.ts",
     "src/training/sessionSummary.ts",

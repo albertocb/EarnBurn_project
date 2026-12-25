@@ -25,6 +25,7 @@ import { ExerciseOptionsSheet, MyoOption } from '../../src/components/ExerciseOp
 import { HoldRun, HoldTimer } from '../../src/components/HoldTimer';
 import { MyoMiniSets } from '../../src/components/MyoMiniSets';
 import { RestTimer } from '../../src/components/RestTimer';
+import { SessionReviewCard } from '../../src/components/SessionReviewCard';
 import { SessionRing } from '../../src/components/SessionRing';
 import { Exercise, exercises as allExercises } from '../../src/data/exercises';
 import { useRestAlert } from '../../src/hooks/useRestAlert';
@@ -149,6 +150,7 @@ export default function WorkoutScreen() {
     const answerCheckIn = useWorkoutDraftStore((state) => state.answerCheckIn);
     const answerFollowUp = useWorkoutDraftStore((state) => state.answerFollowUp);
     const warmupEnded = useTimerStore((state) => state.warmupMs !== null);
+    const reviewing = useTimerStore((state) => state.review !== null);
     const units = useUserStore((state) => state.profile.units);
     const { t, tp, language } = useT();
     const { width } = useWindowDimensions();
@@ -191,6 +193,11 @@ export default function WorkoutScreen() {
         scrollRef.current?.scrollTo({ y: 0, animated: false });
         setRingVisible(true);
     }, [workoutId]);
+
+    // "I'm done" was answered: the card to save it is at the top.
+    useEffect(() => {
+        if (reviewing) scrollRef.current?.scrollTo({ y: 0, animated: false });
+    }, [reviewing]);
 
     // Discomfort reported lately: whether the session starts with a few questions, and what it changes today.
     useEffect(() => {
@@ -668,7 +675,8 @@ export default function WorkoutScreen() {
         const now = new Date().toISOString();
         // The warm-up is part of the session.
         const durationMs = useTimerStore.getState().getElapsedMs();
-        const warmupMs = useTimerStore.getState().warmupMs ?? undefined;
+        const warmup = useTimerStore.getState().warmupMs;
+        const warmupMs = warmup === null ? undefined : Math.min(warmup, durationMs);
         const sessionId = createId('session');
         const skipped: SkippedExerciseData[] = exercises
             .filter((exercise) => exercise.skipReason !== undefined)
@@ -853,7 +861,9 @@ export default function WorkoutScreen() {
                 </Pressable>
             </View>
 
-            {!warmupEnded && (
+            <SessionReviewCard onFinish={() => finishWorkout()} saving={saving} />
+
+            {!warmupEnded && !reviewing && (
                 <Card style={styles.warmupCard}>
                     <Text style={styles.warmupTitle}>{t('workout.warmup.title')}</Text>
                     <Text style={styles.warmupText}>{t('workout.warmup.text')}</Text>

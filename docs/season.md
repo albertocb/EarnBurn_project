@@ -51,5 +51,7 @@ from today each time, so a missed session moves them later.
   Wednesday and Friday the app starts with do not count by themselves.
 - Today counts unless something was already logged. With reminders on, it also
   stops counting after "Not training today" or once it is too late to go.
+- Days off marked ahead (`docs/gym-reminders.md`) take no session, with or without
+  chosen gym days.
 - Without chosen days, each block's sessions are spread evenly at its sessions a week,
   and the tab says the dates are rough.

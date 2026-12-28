@@ -15,6 +15,7 @@ For a session at 10:00, with the default 15 min trip and 15 min to get ready, th
 - `src/hooks/useGymReminderSync.ts`: reschedules on start, when the schedule, plan or language change, and each time the app is opened or left.
 - `src/components/TodaySessionCard.tsx`: today's session on the Plan tab, with "Not training today" and its undo.
 - `app/gym-schedule.tsx`: the "Gym schedule" screen, opened from Profile.
+- `app/days-off.tsx`: the calendar of days off, opened from "Gym schedule"; its logic is `src/training/daysOff.ts`.
 
 ## Rules
 
@@ -23,3 +24,14 @@ For a session at 10:00, with the default 15 min trip and 15 min to get ready, th
 - A day already trained gets no reminders. Three hours after today's start with nothing logged, today counts as skipped and its session goes to the next gym day.
 - **"Not training today"** does the same at once: no more reminders today, and the session goes to the next gym day. It is stored as `skippedDay` in the schedule, so it expires with the day. Undo brings back the session and the reminders still ahead. The card shows on gym days until the session is logged or those three hours pass. A workout logged anyway wins over the mark.
 - Android: notifications need permission (Android 13+). `expo-notifications` sets exact alarms only when the app may (`SCHEDULE_EXACT_ALARM`, off by default on Android 14+ for new installs); otherwise Android can delay a reminder by several minutes. The screen links to the system page to allow it. Scheduled reminders are restored after a reboot by `expo-notifications`.
+
+## Days off
+
+Days the athlete already knows they will not train (holidays, a trip), marked ahead in a calendar by months, up to a year on: one by one, or tapping the first and the last of several.
+
+- Only the dates are kept, as `daysOff` in the schedule, so they travel in the backup. The app never asks why. Days older than last month are dropped when the marks change.
+- The weekly gym days stay as they are; a day off is an exception to them. It has no reminders and no card on the Plan tab, and its session waits for the next gym day.
+- The estimated end dates pass over them, also when no gym days are chosen (`docs/season.md`).
+- Pollo y Arroz sees them as `rest`, like any day without a session.
+- Training on a day off anyway counts as on any other day.
+- Public holidays are not marked automatically: they depend on the place and are not always days off.

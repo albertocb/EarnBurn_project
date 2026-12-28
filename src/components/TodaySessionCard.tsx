@@ -37,6 +37,10 @@ function useLogged() {
     return { state, reload: load };
 }
 
+/** Calendar days from `now` to a later day; rounded, as a clock change makes one an hour longer or shorter. */
+const daysUntil = (now: Date, day: Date) =>
+    Math.round((day.getTime() - new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()) / 86_400_000);
+
 /**
  * Today's session on a gym day, and the way to say it will not happen: its
  * reminders stop, the session moves to the next gym day, and Pollo y Arroz
@@ -59,7 +63,11 @@ export const TodaySessionCard = () => {
 
     const { dayName, skipped, nextGymDay } = session;
     const day = dayName ? localizeDayName(dayName, language) : null;
-    const weekday = nextGymDay.toLocaleDateString(dateLocale(language), { weekday: 'long' });
+    // Days off can put it weeks away, where the weekday alone would mislead.
+    const weekday = nextGymDay.toLocaleDateString(dateLocale(language), {
+        weekday: 'long',
+        ...(daysUntil(state.now, nextGymDay) > 7 && { day: 'numeric', month: 'long' }),
+    });
 
     const toggle = () => {
         const today = toLocalDayKey(new Date());

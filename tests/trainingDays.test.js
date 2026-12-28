@@ -169,3 +169,16 @@ test('the warm-up counts as stored, and as the countdown of the app when it was 
   // Days ahead expect the usual warm-up.
   assert.equal(build({ sessions: [session(14, { warmupMin: 0 })] }).on('2026-12-16').estimated_kcal, 206);
 });
+
+test('days off are rest, not planned or missed, and their sessions wait', () => {
+  const schedule = {
+    ...DEFAULT_GYM_SCHEDULE, enabled: true, sessionStart: 10 * 60, daysOff: ['2026-12-14', '2026-12-16', '2026-12-18'],
+  };
+  const { on } = build({ schedule });
+  for (const key of schedule.daysOff) {
+    assert.deepEqual([on(key).status, on(key).is_training_day, on(key).session_name], ['rest', false, null]);
+  }
+  assert.equal(on('2026-12-21').session_name, '~Push A');
+  // Training anyway wins.
+  assert.equal(build({ schedule, statuses: [status(16)], sessions: [session(16)] }).on('2026-12-16').status, 'completed');
+});

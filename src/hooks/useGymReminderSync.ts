@@ -23,6 +23,7 @@ export function useGymReminderSync(ready: boolean) {
     const travelMinutes = useGymScheduleStore((state) => state.travelMinutes);
     const prepMinutes = useGymScheduleStore((state) => state.prepMinutes);
     const skippedDay = useGymScheduleStore((state) => state.skippedDay);
+    const daysOff = useGymScheduleStore((state) => state.daysOff);
 
     const canSync = ready && isLoaded;
 
@@ -31,7 +32,7 @@ export function useGymReminderSync(ready: boolean) {
         // Tapping through the schedule changes it several times in a row: schedule once it settles.
         const timeout = setTimeout(() => syncGymReminders(), SETTLE_MS);
         return () => clearTimeout(timeout);
-    }, [canSync, macrocycles, activeMacrocycleId, language, enabled, weekdays, sessionStart, travelMinutes, prepMinutes, skippedDay]);
+    }, [canSync, macrocycles, activeMacrocycleId, language, enabled, weekdays, sessionStart, travelMinutes, prepMinutes, skippedDay, daysOff]);
 
     useEffect(() => {
         if (!canSync) return;

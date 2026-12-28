@@ -11,7 +11,7 @@ function block(id, overrides = {}) {
 
 // Monday, Wednesday and Friday at 10:00.
 const schedule = {
-  enabled: true, daysChosen: true, weekdays: [1, 3, 5], sessionStart: 10 * 60, travelMinutes: 15, prepMinutes: 15, skippedDay: null,
+  enabled: true, daysChosen: true, weekdays: [1, 3, 5], sessionStart: 10 * 60, travelMinutes: 15, prepMinutes: 15, skippedDay: null, daysOff: [],
 };
 const off = { ...schedule, enabled: false, daysChosen: false };
 
@@ -79,4 +79,27 @@ test('chosen gym days count with the reminders off', () => {
   const estimate = estimateEndDates(macro, [], quiet, new Date(2027, 0, 4, 20, 0));
   assert.deepEqual(keys(estimate), { a: '2027-01-15', b: '2027-01-29' });
   assert.equal(estimate.fromSchedule, true);
+});
+
+test('days off move the dates later, with and without a schedule', () => {
+  const macro = { mesocycles: [block('a')] };
+  // Away from Wednesday 6 to Tuesday 12: two gym days less.
+  const daysOff = ['06', '07', '08', '09', '10', '11', '12'].map((d) => `2027-01-${d}`);
+  assert.deepEqual(keys(estimateEndDates(macro, [], { ...schedule, daysOff }, monday)), { a: '2027-01-22' });
+  // Days without gym change nothing.
+  assert.deepEqual(keys(estimateEndDates(macro, [], { ...schedule, daysOff: ['2027-01-05'] }, monday)), { a: '2027-01-15' });
+  // Spread over the week: a week later.
+  assert.deepEqual(keys(estimateEndDates(macro, [], { ...off, daysOff }, monday)), { a: '2027-01-24' });
+});
+
+test('today as a day off does not count, and training on it anyway does', () => {
+  const macro = { mesocycles: [block('a')] };
+  const daysOff = ['2027-01-04'];
+  const trained = [day('a', 1, 1, new Date(2027, 0, 4, 8, 0))];
+  assert.deepEqual(keys(estimateEndDates(macro, [], { ...schedule, daysOff }, monday)), { a: '2027-01-18' });
+  assert.deepEqual(keys(estimateEndDates(macro, trained, { ...schedule, daysOff }, monday)), { a: '2027-01-15' });
+  assert.deepEqual(
+    keys(estimateEndDates(macro, trained, { ...off, daysOff }, monday)),
+    keys(estimateEndDates(macro, trained, off, monday))
+  );
 });

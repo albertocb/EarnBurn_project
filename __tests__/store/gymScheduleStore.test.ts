@@ -15,4 +15,11 @@ describe('gymScheduleStore', () => {
         const saved = { enabled: true, weekdays: [2, 4], sessionStart: 600, travelMinutes: 25, prepMinutes: 35 };
         expect(read(saved)).toMatchObject(saved);
     });
+
+    it('has no days off when saved before they existed, and saves the ones marked', () => {
+        expect(read({ enabled: true, weekdays: [2, 4] })).toMatchObject({ daysOff: [] });
+        const { partialize } = useGymScheduleStore.persist.getOptions();
+        const state = { ...useGymScheduleStore.getInitialState(), daysOff: ['2027-01-05'] };
+        expect(partialize!(state)).toMatchObject({ daysOff: ['2027-01-05'] });
+    });
 });

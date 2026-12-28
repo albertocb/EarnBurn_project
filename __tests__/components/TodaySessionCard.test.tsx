@@ -75,4 +75,14 @@ describe('TodaySessionCard', () => {
         await act(async () => {});
         expect(off.toJSON()).toBeNull();
     });
+
+    it('says the date when days off put the next gym day beyond a week, and hides on a day off', async () => {
+        useGymScheduleStore.setState({ daysOff: ['2026-12-16', '2026-12-18', '2026-12-21'] });
+        const { findByText, getByText, queryByText } = render(<TodaySessionCard />);
+        fireEvent.press(await findByText('Hoy no entreno'));
+        expect(getByText(/el miércoles, 23 de diciembre\.$/)).toBeTruthy();
+
+        act(() => useGymScheduleStore.setState({ skippedDay: null, daysOff: ['2026-12-14'] }));
+        expect(queryByText('Hoy no entreno')).toBeNull();
+    });
 });

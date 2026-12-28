@@ -28,7 +28,7 @@ import { AthleteStats } from '../../src/store/types';
 import { useUserStore } from '../../src/store/userStore';
 import { useWorkoutDraftStore } from '../../src/store/workoutDraftStore';
 import { borderRadius, colors, spacing, typography } from '../../src/theme/theme';
-import { formatClock, reminderTimes } from '../../src/training/gymReminders';
+import { formatClock, hasStartTime, reminderTimes } from '../../src/training/gymReminders';
 import { MEASURE_EVERY_DAYS } from '../../src/training/measurementReminder';
 import { daysBetween, lastMeasuredDay } from '../../src/training/measurements';
 import { WARMUP_EFFORTS } from '../../src/training/trainingDays';
@@ -378,12 +378,14 @@ export default function ProfileScreen() {
                     <View style={styles.linkText}>
                         <Text style={styles.settingText}>{t('profile.gym')}</Text>
                         <Text style={styles.linkHint}>
-                            {gymSchedule.enabled
-                                ? t('profile.gym.hintOn', {
-                                    prepare: formatClock(gymTimes.prepare),
-                                    leave: formatClock(gymTimes.leave),
-                                })
-                                : t('profile.gym.hint')}
+                            {!gymSchedule.enabled
+                                ? t('profile.gym.hint')
+                                : hasStartTime(gymSchedule)
+                                    ? t('profile.gym.hintOn', {
+                                        prepare: formatClock(gymTimes.prepare),
+                                        leave: formatClock(gymTimes.leave),
+                                    })
+                                    : t('profile.gym.noStart')}
                         </Text>
                     </View>
                     <Ionicons name="chevron-forward" size={20} color={colors.textSecondary} />

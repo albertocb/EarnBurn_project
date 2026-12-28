@@ -29,7 +29,7 @@ describe('syncTrainingDays', () => {
             { date: new Date().toISOString(), durationMin: 61.7, warmupMin: 10.2, mesocycleId: 'a', week: 1, dayIndex: 0 },
         ]);
         useSettingsStore.setState({ language: 'es', shareTraining: true });
-        useGymScheduleStore.setState({ ...DEFAULT_GYM_SCHEDULE, enabled: true });
+        useGymScheduleStore.setState({ ...DEFAULT_GYM_SCHEDULE, enabled: true, sessionStart: 10 * 60, travelMinutes: 15, prepMinutes: 15 });
         useProgramStore.setState({
             activeMacrocycleId: 'macro',
             macrocycles: [{

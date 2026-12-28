@@ -2,10 +2,10 @@
 
 Two local notifications on each gym day, so leaving for the gym is not a rush:
 
-- **Get ready** (`prepare`): session start − trip − time to get ready. "Today is Push B. Bag, water, towel. You leave at 12:10."
+- **Get ready** (`prepare`): session start − trip − time to get ready. "Today is Push B. Bag, water, towel. You leave at 09:45."
 - **Leave now** (`leave`): session start − trip.
 
-With the defaults (12:30, 20 min trip, 20 min to get ready) they go off at 11:50 and 12:10.
+For a session at 10:00, with the default 15 min trip and 15 min to get ready, they go off at 09:30 and 09:45. There is no default start time: it shows as 00:00, and until one is picked no reminder is scheduled, today is never counted as skipped for being late, and no start time is shared with Pollo y Arroz. The first press on the start time goes to 12:00.
 
 ## Where things are
 

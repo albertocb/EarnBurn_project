@@ -49,7 +49,7 @@ import { useTimerStore } from '../../src/store/timerStore';
 import { useWorkoutDraftStore } from '../../src/store/workoutDraftStore';
 
 const MIN = 60_000;
-const START = new Date('2026-12-24T12:30:00Z').getTime();
+const START = new Date('2026-12-24T10:00:00Z').getTime();
 
 let changeAppState: ((state: string) => void)[] = [];
 const goTo = (state: string) => act(async () => {
@@ -92,7 +92,7 @@ const Host = () => {
     return null;
 };
 
-/** A workout begun at 12:30 with its last set ticked at minute 50. */
+/** A workout begun at 10:00 with its last set ticked at minute 50. */
 const trainUntil50 = async () => {
     render(<Host />);
     await pass(50);

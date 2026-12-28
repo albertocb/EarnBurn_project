@@ -151,6 +151,12 @@ FINGERPRINT="$(cert_field 'SHA-256 digest')"
 echo "Signed by: $(cert_field DN)"
 echo "SHA-256:   $FINGERPRINT"
 
+# The APK is public: nothing of this computer may be in it (plugins/withPrivateBuild.js).
+# grep reads everything (-c): stopping at the first match would break the pipe and hide it.
+[[ "$(unzip -p "$APK" | grep -caF "$HOME/")" == 0 ]] || die "the APK holds paths of this computer's home folder"
+DEV_SERVER="$("$BUILD_TOOLS/aapt2" dump resources "$APK" | grep -A1 'string/react_native_dev_server_ip$')"
+[[ "$DEV_SERVER" == *'"localhost"'* ]] || die "the APK holds a development server address other than localhost"
+
 mkdir -p dist
 OUTPUT="dist/earnburn-$VERSION.apk"
 cp "$APK" "$OUTPUT"

@@ -18,11 +18,11 @@ import { TodaySessionCard } from '../../src/components/TodaySessionCard';
 
 describe('TodaySessionCard', () => {
     beforeEach(() => {
-        // Monday 14 Dec 2026, 08:00. Gym on Monday, Wednesday and Friday at 12:30.
+        // Monday 14 Dec 2026, 08:00. Gym on Monday, Wednesday and Friday at 10:00.
         jest.useFakeTimers({ now: new Date(2026, 11, 14, 8, 0) });
         mockGetStatuses.mockReset().mockResolvedValue([]);
         useSettingsStore.setState({ language: 'es' });
-        useGymScheduleStore.setState({ ...DEFAULT_GYM_SCHEDULE, enabled: true });
+        useGymScheduleStore.setState({ ...DEFAULT_GYM_SCHEDULE, enabled: true, sessionStart: 10 * 60, travelMinutes: 15, prepMinutes: 15 });
         useProgramStore.setState({
             activeMacrocycleId: 'macro',
             macrocycles: [{
@@ -39,7 +39,7 @@ describe('TodaySessionCard', () => {
     it('skips today and takes it back', async () => {
         const { findByText, getByText } = render(<TodaySessionCard />);
         expect(await findByText('Hoy toca Torso A')).toBeTruthy();
-        expect(getByText('Empiezas a las 12:30')).toBeTruthy();
+        expect(getByText('Empiezas a las 10:00')).toBeTruthy();
 
         fireEvent.press(getByText('Hoy no entreno'));
         expect(useGymScheduleStore.getState().skippedDay).toBe('2026-12-14');

@@ -3,7 +3,7 @@ import { getCalendarWeekCount, getSplitTemplate, isDeloadWeekIndex } from '../se
 import type { AthleteStats, Focus, Macrocycle, Mesocycle } from '../store/types';
 import { WARMUP_MS } from '../constants/timer';
 import { toLocalDayKey } from '../utils/date';
-import { formatClock, GymSchedule, isTodaySkipped, LoggedDay, upcomingPlanDays } from './gymReminders';
+import { formatClock, GymSchedule, hasStartTime, isTodaySkipped, LoggedDay, upcomingPlanDays } from './gymReminders';
 
 /**
  * The `training_days` dataset shared with Pollo y Arroz: one row per calendar
@@ -144,6 +144,7 @@ export function estimateSessionKcal(
 export function buildTrainingDays(input: TrainingDaysInput): TrainingDaysRow[] {
     const { now, schedule, macrocycles, activeMacrocycleId, statuses, sessions, athlete, warmupEffort, localizeName } = input;
     const hasSchedule = schedule.enabled && schedule.weekdays.length > 0;
+    const startTime = hasStartTime(schedule) ? formatClock(schedule.sessionStart) : null;
     const macro = macrocycles.find((item) => item.id === activeMacrocycleId);
     const upcoming = upcomingPlanDays(macro, statuses);
     const planStart = macro ? toLocalDayKey(new Date(macro.startDate)) : null;
@@ -224,7 +225,7 @@ export function buildTrainingDays(input: TrainingDaysInput): TrainingDaysRow[] {
         const done = sessionsByDay.get(date);
         if (done) {
             const row = trainedRow(date, done);
-            rows.push(isGymDay ? { ...row, planned_start_time: formatClock(schedule.sessionStart) } : row);
+            rows.push(isGymDay ? { ...row, planned_start_time: startTime } : row);
             continue;
         }
 
@@ -251,7 +252,7 @@ export function buildTrainingDays(input: TrainingDaysInput): TrainingDaysRow[] {
         const row: TrainingDaysRow = {
             date,
             is_training_day: true,
-            planned_start_time: formatClock(schedule.sessionStart),
+            planned_start_time: startTime,
             session_name: planned ? localizeName(planned.name) : null,
             ...position,
             status: 'planned',

@@ -12,7 +12,7 @@ const macro = {
   id: 'macro', name: 'Plan', startDate: new Date(2026, 11, 7).toISOString(),
   mesocycles: [block('a'), block('b', { focus: 'HighRep' })],
 };
-// Wednesday 16 Dec 2026, 08:00 local time. Gym on Monday, Wednesday and Friday at 12:30.
+// Wednesday 16 Dec 2026, 08:00 local time. Gym on Monday, Wednesday and Friday at 10:00.
 const now = new Date(2026, 11, 16, 8, 0);
 const iso = (day, hour = 13) => new Date(2026, 11, day, hour, 0).toISOString();
 const session = (day, overrides = {}) => ({ date: iso(day), durationMin: 60, warmupMin: 10, mesocycleId: 'a', week: 1, dayIndex: 0, ...overrides });
@@ -23,7 +23,7 @@ const athlete = { weight: 80, height: 180, age: 30, sex: 'male' };
 function build(overrides = {}) {
   const rows = buildTrainingDays({
     now,
-    schedule: { ...DEFAULT_GYM_SCHEDULE, enabled: true },
+    schedule: { ...DEFAULT_GYM_SCHEDULE, enabled: true, sessionStart: 10 * 60, travelMinutes: 15, prepMinutes: 15 },
     macrocycles: [macro],
     activeMacrocycleId: 'macro',
     statuses: [],
@@ -47,7 +47,7 @@ test('one row per day, from 7 days ago to 28 ahead', () => {
 test('gym days ahead take the sessions of the plan in order, across blocks', () => {
   const { on } = build({ statuses: [status(14)], sessions: [session(14)] });
   assert.deepEqual(on('2026-12-16'), {
-    date: '2026-12-16', is_training_day: true, planned_start_time: '12:30', session_name: '~Pull A',
+    date: '2026-12-16', is_training_day: true, planned_start_time: '10:00', session_name: '~Pull A',
     block_focus: 'hypertrophy', is_deload: false, block_week: 1, season_week: 1,
     status: 'planned', estimated_duration_min: 60, estimated_kcal: 226,
   });
@@ -108,7 +108,7 @@ test('hours after the start with nothing logged, today is skipped and its sessio
 });
 
 test('today is skipped as soon as the athlete says so, unless they train after all', () => {
-  const schedule = { ...DEFAULT_GYM_SCHEDULE, enabled: true, skippedDay: '2026-12-16' };
+  const schedule = { ...DEFAULT_GYM_SCHEDULE, enabled: true, sessionStart: 10 * 60, travelMinutes: 15, prepMinutes: 15, skippedDay: '2026-12-16' };
   const { on } = build({ schedule });
   assert.deepEqual([on('2026-12-16').is_training_day, on('2026-12-16').status], [true, 'skipped']);
   assert.equal(on('2026-12-18').session_name, '~Push A');

@@ -49,16 +49,18 @@ export function dateLocale(language: Language): string | undefined {
     return language === 'es' ? 'es-ES' : undefined;
 }
 
-/** "vie, 5 feb" or "5 feb – 12 feb", with the year when it is not this one. */
+/** "vie, 5 feb" or "5 feb – 12 feb", with the year when it is not this one; once if both days share it. */
 export function formatDayRange(range: { start: string; end: string }, now: Date, language: Language): string {
     const single = range.start === range.end;
+    const endYear = parseLocalDay(range.end).getFullYear();
     const format = (key: string) => {
         const date = parseLocalDay(key);
+        const isYearAtTheEnd = key !== range.end && date.getFullYear() === endYear;
         return date.toLocaleDateString(dateLocale(language), {
             ...(single && { weekday: 'short' }),
             day: 'numeric',
             month: 'short',
-            ...(date.getFullYear() !== now.getFullYear() && { year: 'numeric' }),
+            ...(date.getFullYear() !== now.getFullYear() && !isYearAtTheEnd && { year: 'numeric' }),
         });
     };
     return single ? format(range.start) : `${format(range.start)} – ${format(range.end)}`;

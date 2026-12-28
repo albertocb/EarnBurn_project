@@ -101,3 +101,13 @@ test('hints and the bodyweight label follow the language', () => {
   assert.equal(formatBodyweightLoad(0, 'metric', 'es'), 'PC');
   assert.equal(formatBodyweightLoad(5, 'metric', 'es'), 'PC+5 kg');
 });
+
+test('a range of days says the year only when it is another one, and once', () => {
+  const { formatDayRange } = require('../.tmp-test/i18n/index.js');
+  const now = new Date(2026, 11, 14);
+  const text = (start, end) => formatDayRange({ start, end }, now, 'es');
+  assert.equal(text('2026-12-28', '2026-12-30'), '28 dic – 30 dic');
+  assert.equal(text('2026-12-30', '2027-01-05'), '30 dic – 5 ene 2027');
+  assert.equal(text('2027-01-27', '2027-01-29'), '27 ene – 29 ene 2027');
+  assert.equal(text('2027-01-05', '2027-01-05'), 'mar, 5 ene 2027');
+});

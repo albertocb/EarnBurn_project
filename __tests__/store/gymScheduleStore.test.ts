@@ -10,4 +10,9 @@ describe('gymScheduleStore', () => {
         expect(read({ enabled: false, weekdays: [1, 3, 5] }).daysChosen).toBe(false);
         expect(read({ enabled: false, weekdays: [1, 3, 5], daysChosen: true }).daysChosen).toBe(true);
     });
+
+    it('keeps a saved start time and durations over the defaults', () => {
+        const saved = { enabled: true, weekdays: [2, 4], sessionStart: 600, travelMinutes: 25, prepMinutes: 35 };
+        expect(read(saved)).toMatchObject(saved);
+    });
 });

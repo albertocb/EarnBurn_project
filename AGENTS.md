@@ -126,7 +126,7 @@ scripts/turno.sh --app earnburn emulador -- emulator -avd EarnBurn_Light -port 5
 -   `docs/tendon-load.md`: Evidence-based rules for tendon and joint load (return after a break, new exercises, discomfort, holds), with sources; `docs/tendon-load-roadmap.md` is the plan in Spanish.
 -   `docs/discomfort-report.md`: The PDF of the discomfort history for a physiotherapist, and the 1–10 discomfort score.
 -   `docs/season.md`: Seasons: blocks that follow one another, chained when a block is created, and the season progress on the Plan tab.
--   `docs/gym-reminders.md`: Reminders to get ready and to leave for the gym, from the schedule in Profile (local notifications).
+-   `docs/gym-reminders.md`: Reminders to get ready and to leave for the gym, from the schedule in Profile (local notifications), and the calendar of days off.
 -   `docs/session-check.md`: "Still training?": when a workout left open is asked about and its clock pauses, and how answers are read with the app closed.
 -   `docs/measurements.md`: Body measurements with a tape: what is measured, how changes and weekly sets are read, and the reminder.
 -   `docs/backup.md`: Exporting, restoring and the daily automatic backup of all data (Profile → Backup).

@@ -3,7 +3,7 @@ import { getCalendarWeekCount, getSplitTemplate, isDeloadWeekIndex } from '../se
 import type { AthleteStats, Focus, Macrocycle, Mesocycle } from '../store/types';
 import { WARMUP_MS } from '../constants/timer';
 import { toLocalDayKey } from '../utils/date';
-import { formatClock, GymSchedule, hasStartTime, isTodaySkipped, LoggedDay, upcomingPlanDays } from './gymReminders';
+import { formatClock, GymSchedule, hasStartTime, isGymDay as isGymDayOf, isTodaySkipped, LoggedDay, upcomingPlanDays } from './gymReminders';
 
 /**
  * The `training_days` dataset shared with Pollo y Arroz: one row per calendar
@@ -220,7 +220,8 @@ export function buildTrainingDays(input: TrainingDaysInput): TrainingDaysRow[] {
     for (let offset = -DAYS_BACK; offset <= DAYS_AHEAD; offset++) {
         const day = new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset);
         const date = toLocalDayKey(day);
-        const isGymDay = hasSchedule && schedule.weekdays.includes(day.getDay());
+        // A day off passes as rest, like any other day without a session.
+        const isGymDay = hasSchedule && isGymDayOf(schedule, day);
 
         const done = sessionsByDay.get(date);
         if (done) {

@@ -1,3 +1,4 @@
+import { parseLocalDay } from '../utils/date';
 import { en, MessageKey, Messages } from './en';
 import { es } from './es';
 
@@ -46,6 +47,21 @@ export function translateIfKnown(language: Language, key: string, params?: Param
 /** Locale for dates. English keeps the device's own format, as it did before translations. */
 export function dateLocale(language: Language): string | undefined {
     return language === 'es' ? 'es-ES' : undefined;
+}
+
+/** "vie, 5 feb" or "5 feb – 12 feb", with the year when it is not this one. */
+export function formatDayRange(range: { start: string; end: string }, now: Date, language: Language): string {
+    const single = range.start === range.end;
+    const format = (key: string) => {
+        const date = parseLocalDay(key);
+        return date.toLocaleDateString(dateLocale(language), {
+            ...(single && { weekday: 'short' }),
+            day: 'numeric',
+            month: 'short',
+            ...(date.getFullYear() !== now.getFullYear() && { year: 'numeric' }),
+        });
+    };
+    return single ? format(range.start) : `${format(range.start)} – ${format(range.end)}`;
 }
 
 /** The phone's language if the app has it, else English. */

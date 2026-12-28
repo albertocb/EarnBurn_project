@@ -1,6 +1,7 @@
 import type { Macrocycle } from '../store/types';
 import { getCalendarWeekCount } from '../services/planningService';
-import { GymSchedule, isTodaySkipped, LoggedDay, trainedOn } from './gymReminders';
+import { isDayOff } from './daysOff';
+import { GymSchedule, isGymDay, isTodaySkipped, LoggedDay, trainedOn } from './gymReminders';
 import { completedDays, DayDone, sessionsPerWeekOf } from './season';
 
 /**
@@ -39,16 +40,26 @@ export function estimateEndDates(
         let left = count;
         while (left > 0) {
             offset++;
-            if (schedule.weekdays.includes(dayFromToday(offset).getDay())) left--;
+            if (isGymDay(schedule, dayFromToday(offset))) left--;
         }
         return dayFromToday(offset);
+    };
+
+    /** The day `count` days from today, passing over the days off. Today counts if it was already used. */
+    const dayPassingDaysOff = (count: number) => {
+        let day = -1;
+        for (let left = count + 1; left > 0;) {
+            day++;
+            if ((day === 0 && todayTaken) || !isDayOff(schedule.daysOff, dayFromToday(day))) left--;
+        }
+        return dayFromToday(day);
     };
 
     /** Without a schedule: a block's sessions a week, evenly. */
     let days = todayTaken ? 1 : 0;
     const spreadOver = (count: number, perWeek: number) => {
         days += (count * 7) / perWeek;
-        return dayFromToday(Math.ceil(days - 1e-9) - 1);
+        return dayPassingDaysOff(Math.ceil(days - 1e-9) - 1);
     };
 
     const result: EndEstimate = { blocks: {}, season: null, fromSchedule };

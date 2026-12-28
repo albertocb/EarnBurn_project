@@ -132,3 +132,16 @@ test('without a chosen start time nothing is scheduled and today is not given up
   assert.deepEqual(planReminders({ schedule: unset, now: monday, upcoming: ['Push A'], trainedToday: false }), []);
   assert.equal(todaySession({ schedule: unset, now: new Date(2026, 11, 14, 23, 0), upcoming: ['Push A'], trainedToday: false }).skipped, false);
 });
+
+test('a day off has no reminders and its session waits for the next gym day', () => {
+  const away = { ...schedule, daysOff: ['2026-12-14', '2026-12-16'] };
+  const input = { now: monday, upcoming: ['Push A', 'Pull A'], trainedToday: false };
+  assert.deepEqual(
+    planReminders({ ...input, schedule: away, days: 8 }).map((r) => [at(r.at), r.dayName]),
+    [['18 09:30', 'Push A'], ['18 09:45', 'Push A'], ['21 09:30', 'Pull A'], ['21 09:45', 'Pull A']]
+  );
+  assert.equal(todaySession({ ...input, schedule: away }), null);
+  // Skipping today passes over the days off that follow.
+  const next = todaySession({ ...input, schedule: { ...schedule, daysOff: ['2026-12-16', '2026-12-18'] } }).nextGymDay;
+  assert.deepEqual(next, new Date(2026, 11, 21));
+});

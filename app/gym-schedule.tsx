@@ -1,15 +1,16 @@
 import { Ionicons } from '@expo/vector-icons';
-import { Stack } from 'expo-router';
+import { Stack, useRouter } from 'expo-router';
 import React from 'react';
 import { Linking, Platform, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 import { AppScreen } from '../src/components/AppScreen';
 import { Button } from '../src/components/common/Button';
 import { Card } from '../src/components/common/Card';
-import { dateLocale, Language } from '../src/i18n';
+import { dateLocale, formatDayRange, Language } from '../src/i18n';
 import { useT } from '../src/i18n/useT';
 import { openExactAlarmSettings, requestGymReminderPermission } from '../src/services/gymReminderService';
 import { showDialog } from '../src/store/dialogStore';
 import { useGymScheduleStore } from '../src/store/gymScheduleStore';
+import { upcomingRanges } from '../src/training/daysOff';
 import { formatClock, hasStartTime, NO_START_TIME, reminderTimes } from '../src/training/gymReminders';
 import { borderRadius, colors, spacing, typography } from '../src/theme/theme';
 
@@ -75,9 +76,11 @@ const Stepper = ({ label, value, onDecrease, onIncrease, decreaseLabel, increase
  */
 export default function GymScheduleScreen() {
     const { t, language } = useT();
+    const router = useRouter();
     const schedule = useGymScheduleStore();
     const { update } = schedule;
     const times = reminderTimes(schedule);
+    const nextOff = upcomingRanges(schedule.daysOff, new Date())[0];
 
     const toggleEnabled = async (enabled: boolean) => {
         if (!enabled) {
@@ -165,6 +168,20 @@ export default function GymScheduleScreen() {
                     />
                 )}
             </Card>
+
+            <Pressable onPress={() => router.push('/days-off')} accessibilityRole="button" testID="gym-days-off">
+                <Card style={styles.settingRow}>
+                    <View style={styles.flex}>
+                        <Text style={styles.settingText}>{t('daysOff.title')}</Text>
+                        <Text style={styles.settingHint}>
+                            {nextOff
+                                ? t('daysOff.summary.next', { range: formatDayRange(nextOff, new Date(), language) })
+                                : t('daysOff.summary.none')}
+                        </Text>
+                    </View>
+                    <Ionicons name="chevron-forward" size={20} color={colors.textSecondary} />
+                </Card>
+            </Pressable>
 
             <Card>
                 <Stepper

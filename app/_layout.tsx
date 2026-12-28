@@ -95,6 +95,7 @@ export default function RootLayout() {
                     <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
                     <Stack.Screen name="workout/discomfort" options={{ title: '' }} />
                     <Stack.Screen name="gym-schedule" options={{ title: '' }} />
+                    <Stack.Screen name="days-off" options={{ title: '' }} />
                     <Stack.Screen name="backup" options={{ title: '' }} />
                     <Stack.Screen name="measurements/index" options={{ title: '' }} />
                     <Stack.Screen name="measurements/log" options={{ title: '' }} />

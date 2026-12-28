@@ -14,7 +14,7 @@ A copy of the SQLite database (`earn_burn.db`) with one more table,
 | `format`     | `1`; a newer format is refused                            |
 | `appVersion` | the version that wrote it                                 |
 | `createdAt`  | ISO time                                                  |
-| `settings`   | JSON of the device settings: language and gym schedule    |
+| `settings`   | JSON of the device settings: language and gym schedule, days off included |
 
 Drizzle's `__drizzle_migrations` travels with it. Files are named
 `earnburn-YYYY-MM-DD-HHMM.earnburn` (manual) and

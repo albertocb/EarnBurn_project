@@ -1,6 +1,7 @@
 import { getCalendarWeekCount, getSplitTemplate } from '../services/planningService';
 import type { Macrocycle } from '../store/types';
 import { toLocalDayKey } from '../utils/date';
+import { isDayOff } from './daysOff';
 
 /** When the athlete trains, and how long getting there takes. */
 export interface GymSchedule {
@@ -17,6 +18,8 @@ export interface GymSchedule {
     prepMinutes: number;
     /** The day the athlete said they would not train (`YYYY-MM-DD`). Only today's matters. */
     skippedDay: string | null;
+    /** Days marked ahead of time as not training (`YYYY-MM-DD`, sorted). */
+    daysOff: string[];
 }
 
 /** A start time nobody has chosen yet: shown as 00:00, and nothing is planned around it. */
@@ -30,6 +33,7 @@ export const DEFAULT_GYM_SCHEDULE: GymSchedule = {
     travelMinutes: 15,
     prepMinutes: 15,
     skippedDay: null,
+    daysOff: [],
 };
 
 export type ReminderKind = 'prepare' | 'leave';
@@ -50,6 +54,11 @@ const SKIPPED_AFTER_MS = 3 * 60 * 60 * 1000;
 /** Minutes after midnight, kept within one day. */
 function wrap(minutes: number): number {
     return ((minutes % MINUTES_PER_DAY) + MINUTES_PER_DAY) % MINUTES_PER_DAY;
+}
+
+/** Whether a session falls on that day: one of the chosen weekdays, and not marked as a day off. */
+export function isGymDay(schedule: Pick<GymSchedule, 'weekdays' | 'daysOff'>, date: Date): boolean {
+    return schedule.weekdays.includes(date.getDay()) && !isDayOff(schedule.daysOff, date);
 }
 
 /** Whether the athlete has said at what time they train. */
@@ -146,7 +155,7 @@ export interface TodaySession {
 
 /**
  * Today's session while the athlete can still decide about it: null on other
- * days, once trained, and when it is too late to go.
+ * days, on days off, once trained, and when it is too late to go.
  */
 export function todaySession(input: {
     schedule: GymSchedule;
@@ -155,22 +164,23 @@ export function todaySession(input: {
     trainedToday: boolean;
 }): TodaySession | null {
     const { schedule, now, upcoming, trainedToday } = input;
-    if (!schedule.enabled || !schedule.weekdays.includes(now.getDay())) return null;
+    if (!schedule.enabled || !isGymDay(schedule, now)) return null;
     if (trainedToday || isTooLate(schedule, now)) return null;
 
+    const dayFromToday = (offset: number) => new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset);
     let offset = 1;
-    while (!schedule.weekdays.includes((now.getDay() + offset) % 7)) offset++;
+    while (!isGymDay(schedule, dayFromToday(offset))) offset++;
     return {
         dayName: upcoming[0] ?? null,
         skipped: isTodaySkipped(schedule, now),
-        nextGymDay: new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset),
+        nextGymDay: dayFromToday(offset),
     };
 }
 
 /**
  * The reminders for the next `days` days, from `now`. Each gym day takes the
  * next session of the plan, so a missed day moves its session to the next
- * one. A day already trained, and reminders whose time has gone, are left out.
+ * one, and so does a day off. A day already trained, and reminders whose time has gone, are left out.
  * Times are local: a day is built from its date, so a clock change in between
  * does not move a reminder.
  */
@@ -193,7 +203,7 @@ export function planReminders(input: {
     let next = 0;
     for (let offset = 0; offset < days; offset++) {
         const day = new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset);
-        if (!schedule.weekdays.includes(day.getDay())) continue;
+        if (!isGymDay(schedule, day)) continue;
         if (offset === 0 && trainedToday) continue;
         // A skipped session gives its place in the plan to the next gym day.
         if (offset === 0 && isTodaySkipped(schedule, now)) continue;

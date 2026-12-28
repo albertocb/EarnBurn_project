@@ -25,6 +25,7 @@ export function useTrainingDaysSync(ready: boolean) {
     const weekdays = useGymScheduleStore((state) => state.weekdays);
     const sessionStart = useGymScheduleStore((state) => state.sessionStart);
     const skippedDay = useGymScheduleStore((state) => state.skippedDay);
+    const daysOff = useGymScheduleStore((state) => state.daysOff);
     const profile = useUserStore((state) => state.profile);
     // The draft closes once its workout is saved.
     const isTraining = useWorkoutDraftStore((state) => state.draft !== null);
@@ -35,7 +36,7 @@ export function useTrainingDaysSync(ready: boolean) {
         if (!canSync) return;
         const timeout = setTimeout(() => syncTrainingDays(), SETTLE_MS);
         return () => clearTimeout(timeout);
-    }, [canSync, macrocycles, activeMacrocycleId, language, shareTraining, warmupEffort, enabled, weekdays, sessionStart, skippedDay, profile, isTraining]);
+    }, [canSync, macrocycles, activeMacrocycleId, language, shareTraining, warmupEffort, enabled, weekdays, sessionStart, skippedDay, daysOff, profile, isTraining]);
 
     useEffect(() => {
         if (!canSync || !shareTraining) return;

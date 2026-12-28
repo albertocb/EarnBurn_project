@@ -9,7 +9,7 @@ export interface GymSchedule {
     weekdays: number[];
     /** The athlete picked those days, so they count even with the reminders off. */
     daysChosen: boolean;
-    /** Time the session starts, in minutes after midnight (12:30 is 750). */
+    /** Time the session starts, in minutes after midnight (10:00 is 600). */
     sessionStart: number;
     /** Door to gym. */
     travelMinutes: number;
@@ -19,13 +19,16 @@ export interface GymSchedule {
     skippedDay: string | null;
 }
 
+/** A start time nobody has chosen yet: shown as 00:00, and nothing is planned around it. */
+export const NO_START_TIME = 0;
+
 export const DEFAULT_GYM_SCHEDULE: GymSchedule = {
     enabled: false,
     weekdays: [1, 3, 5],
     daysChosen: false,
-    sessionStart: 12 * 60 + 30,
-    travelMinutes: 20,
-    prepMinutes: 20,
+    sessionStart: NO_START_TIME,
+    travelMinutes: 15,
+    prepMinutes: 15,
     skippedDay: null,
 };
 
@@ -49,13 +52,18 @@ function wrap(minutes: number): number {
     return ((minutes % MINUTES_PER_DAY) + MINUTES_PER_DAY) % MINUTES_PER_DAY;
 }
 
+/** Whether the athlete has said at what time they train. */
+export function hasStartTime(schedule: Pick<GymSchedule, 'sessionStart'>): boolean {
+    return schedule.sessionStart !== NO_START_TIME;
+}
+
 /** The time to leave and the time to start getting ready, in minutes after midnight. */
 export function reminderTimes(schedule: Pick<GymSchedule, 'sessionStart' | 'travelMinutes' | 'prepMinutes'>) {
     const leave = schedule.sessionStart - schedule.travelMinutes;
     return { prepare: wrap(leave - schedule.prepMinutes), leave: wrap(leave) };
 }
 
-/** "11:50". */
+/** "09:30". */
 export function formatClock(minutes: number): string {
     const m = wrap(Math.round(minutes));
     return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
@@ -117,6 +125,7 @@ export function trainedOn(now: Date, logged: LoggedDay[]): boolean {
 
 /** Hours after today's start: whoever has not trained by now is not going. */
 function isTooLate(schedule: GymSchedule, now: Date): boolean {
+    if (!hasStartTime(schedule)) return false;
     const start = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, schedule.sessionStart);
     return now.getTime() - start.getTime() > SKIPPED_AFTER_MS;
 }
@@ -173,7 +182,7 @@ export function planReminders(input: {
     days?: number;
 }): PlannedReminder[] {
     const { schedule, now, upcoming, trainedToday, days = 14 } = input;
-    if (!schedule.enabled || schedule.weekdays.length === 0) return [];
+    if (!schedule.enabled || !hasStartTime(schedule) || schedule.weekdays.length === 0) return [];
 
     const times = reminderTimes(schedule);
     // Getting ready before midnight for a session after it: the reminder falls the day before.

@@ -28,7 +28,7 @@ what was shared. The switch is hidden in Expo Go, which lacks the library.
   - Minus rest: Mifflin-St Jeor from the weight, height, age and sex in Profile; 1 kcal per kg and hour while the sex is not set.
   - The warm-up is stored with each session since migration 0012; before that, the app's 10-minute countdown is assumed.
   - Null without a saved profile. A rough estimate, not a measurement.
-- Discomfort is not shared (Alberto, 2026-12-22): Pollo y Arroz has no use for it.
+- Discomfort is not shared (the owner's choice, 2026-12-22): Pollo y Arroz has no use for it.
 - The rows are as fresh as the last time EarnBurn was open.
 
 ## Adding more data

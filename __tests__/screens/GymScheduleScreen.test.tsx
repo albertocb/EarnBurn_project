@@ -25,15 +25,34 @@ describe('GymScheduleScreen', () => {
         mockRequestPermission.mockReset();
     });
 
-    it('shows when to get ready and leave, and follows the trip and the start time', () => {
+    it('asks for the start time before it says anything, and the first press goes to noon', () => {
         const screen = render(<GymScheduleScreen />);
-        expect(screen.getByTestId('gym-preview')).toHaveTextContent('Prepárate a las 11:50 · Sal a las 12:10');
+        expect(screen.getByTestId('gym-start-value')).toHaveTextContent('00:00');
+        expect(screen.getByTestId('gym-preview')).toHaveTextContent('Elige a qué hora empiezas para recibir los avisos');
+
+        fireEvent.press(screen.getByTestId('gym-start-increase'));
+        expect(screen.getByTestId('gym-start-value')).toHaveTextContent('12:00');
+    });
+
+    it('steps over 00:00, which means not chosen', () => {
+        useGymScheduleStore.setState({ sessionStart: 23 * 60 + 45 });
+        const screen = render(<GymScheduleScreen />);
+        fireEvent.press(screen.getByTestId('gym-start-increase'));
+        expect(screen.getByTestId('gym-start-value')).toHaveTextContent('00:15');
+        fireEvent.press(screen.getByTestId('gym-start-decrease'));
+        expect(screen.getByTestId('gym-start-value')).toHaveTextContent('23:45');
+    });
+
+    it('shows when to get ready and leave, and follows the trip and the start time', () => {
+        useGymScheduleStore.setState({ sessionStart: 10 * 60 });
+        const screen = render(<GymScheduleScreen />);
+        expect(screen.getByTestId('gym-preview')).toHaveTextContent('Prepárate a las 09:30 · Sal a las 09:45');
 
         fireEvent.press(screen.getByTestId('gym-travel-increase'));
-        expect(screen.getByTestId('gym-travel-value')).toHaveTextContent('25 min');
+        expect(screen.getByTestId('gym-travel-value')).toHaveTextContent('20 min');
         fireEvent.press(screen.getByTestId('gym-start-decrease'));
-        expect(screen.getByTestId('gym-start-value')).toHaveTextContent('12:15');
-        expect(screen.getByTestId('gym-preview')).toHaveTextContent('Prepárate a las 11:30 · Sal a las 11:50');
+        expect(screen.getByTestId('gym-start-value')).toHaveTextContent('09:45');
+        expect(screen.getByTestId('gym-preview')).toHaveTextContent('Prepárate a las 09:10 · Sal a las 09:25');
     });
 
     it('toggles gym days', () => {

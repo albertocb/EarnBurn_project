@@ -17,7 +17,7 @@ jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({
 jest.mock('expo-haptics', () => ({ impactAsync: jest.fn(), ImpactFeedbackStyle: {} }));
 jest.mock('expo-linear-gradient', () => ({ LinearGradient: ({ children }: { children?: React.ReactNode }) => children ?? null }));
 jest.mock('../../src/store/userStore', () => ({
-    useUserStore: (select: (s: unknown) => unknown) => select({ profile: { name: 'Alberto', units: 'kg' } }),
+    useUserStore: (select: (s: unknown) => unknown) => select({ profile: { name: 'Alex', units: 'kg' } }),
 }));
 jest.mock('../../src/components/UpdateNotice', () => ({ UpdateBanner: () => null }));
 jest.mock('../../src/components/NutritionCard', () => ({ NutritionCard: () => null }));

@@ -115,10 +115,10 @@ test('sets read as one weight and the reps, or each set when the weight changed'
 
 test('the report is written in the language picked, with notes escaped', () => {
   const data = buildDiscomfortReport({ reports, sets, catalogByName, now: NOW, weeks: 8 });
-  const es = discomfortReportHtml(data, { language: 'es', units: 'metric', athleteName: 'Alberto' });
+  const es = discomfortReportHtml(data, { language: 'es', units: 'metric', athleteName: 'Alex' });
   assert.ok(es.includes('Informe de molestias'));
   assert.ok(es.includes('Rodilla derecha'));
-  assert.ok(es.includes('Deportista: Alberto'));
+  assert.ok(es.includes('Deportista: Alex'));
   assert.ok(es.includes('Bajando &lt;profundo&gt;'));
   assert.ok(!es.includes('<profundo>'));
   assert.ok(es.includes('4–5/10'));

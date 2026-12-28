@@ -10,7 +10,7 @@ import { useT } from '../src/i18n/useT';
 import { openExactAlarmSettings, requestGymReminderPermission } from '../src/services/gymReminderService';
 import { showDialog } from '../src/store/dialogStore';
 import { useGymScheduleStore } from '../src/store/gymScheduleStore';
-import { formatClock, reminderTimes } from '../src/training/gymReminders';
+import { formatClock, hasStartTime, NO_START_TIME, reminderTimes } from '../src/training/gymReminders';
 import { borderRadius, colors, spacing, typography } from '../src/theme/theme';
 
 /** Monday first, as the week is read in Spain. Values are `Date.getDay()`. */
@@ -19,6 +19,8 @@ const MINUTES_PER_DAY = 24 * 60;
 const TIME_STEP = 15;
 const DURATION_STEP = 5;
 const MAX_DURATION = 180;
+/** Where the first press of the start time lands: far from 00:00 by 15-minute steps otherwise. */
+const FIRST_START = 12 * 60;
 
 /** "L", "M"… for a day of the week, in the app's language. */
 function weekdayLabel(weekday: number, language: Language): string {
@@ -100,8 +102,16 @@ export default function GymScheduleScreen() {
         update({ weekdays, daysChosen: true });
     };
 
-    const shiftStart = (delta: number) =>
-        update({ sessionStart: (schedule.sessionStart + delta + MINUTES_PER_DAY) % MINUTES_PER_DAY });
+    const wrapDay = (minutes: number) => (minutes + MINUTES_PER_DAY) % MINUTES_PER_DAY;
+    const shiftStart = (delta: number) => {
+        if (!hasStartTime(schedule)) {
+            update({ sessionStart: FIRST_START });
+            return;
+        }
+        const next = wrapDay(schedule.sessionStart + delta);
+        // 00:00 means "not chosen", so stepping past midnight skips it.
+        update({ sessionStart: next === NO_START_TIME ? wrapDay(next + delta) : next });
+    };
     const clampDuration = (minutes: number) => Math.max(0, Math.min(MAX_DURATION, minutes));
 
     return (
@@ -192,7 +202,9 @@ export default function GymScheduleScreen() {
                 <Ionicons name="alarm-outline" size={22} color={colors.primary} />
                 <View style={styles.flex}>
                     <Text style={styles.previewText} testID="gym-preview">
-                        {t('gym.preview', { prepare: formatClock(times.prepare), leave: formatClock(times.leave) })}
+                        {hasStartTime(schedule)
+                            ? t('gym.preview', { prepare: formatClock(times.prepare), leave: formatClock(times.leave) })
+                            : t('gym.preview.noStart')}
                     </Text>
                     <Text style={styles.settingHint}>{t('gym.previewHint')}</Text>
                 </View>

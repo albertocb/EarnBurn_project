@@ -8,7 +8,7 @@ import { WorkoutDayStatusData, workoutDayStatusRepository } from '../repositorie
 import { useGymScheduleStore } from '../store/gymScheduleStore';
 import { useProgramStore } from '../store/programStore';
 import { colors, spacing, typography } from '../theme/theme';
-import { formatClock, todaySession, trainedOn, upcomingSessions } from '../training/gymReminders';
+import { formatClock, hasStartTime, todaySession, trainedOn, upcomingSessions } from '../training/gymReminders';
 import { toLocalDayKey } from '../utils/date';
 import { Card } from './common/Card';
 
@@ -75,7 +75,9 @@ export const TodaySessionCard = () => {
         ? t('plan.today.skipped')
         : day ? t('plan.today.title', { day }) : t('plan.today.titleNoPlan');
     const detail = !skipped
-        ? t('plan.today.start', { start: formatClock(schedule.sessionStart) })
+        ? hasStartTime(schedule)
+            ? t('plan.today.start', { start: formatClock(schedule.sessionStart) })
+            : t('plan.today.noStart')
         : day ? t('plan.today.moved', { day, weekday }) : t('plan.today.movedNoPlan', { weekday });
 
     return (

@@ -9,9 +9,9 @@ function block(id, overrides = {}) {
   return { id, weeks: 1, splitStrategy: 'Full Body', sessionsPerWeek: 3, ...overrides };
 }
 
-// Monday, Wednesday and Friday at 12:30.
+// Monday, Wednesday and Friday at 10:00.
 const schedule = {
-  enabled: true, daysChosen: true, weekdays: [1, 3, 5], sessionStart: 750, travelMinutes: 20, prepMinutes: 20, skippedDay: null,
+  enabled: true, daysChosen: true, weekdays: [1, 3, 5], sessionStart: 10 * 60, travelMinutes: 15, prepMinutes: 15, skippedDay: null,
 };
 const off = { ...schedule, enabled: false, daysChosen: false };
 

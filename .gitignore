@@ -53,3 +53,6 @@ TreeStructureofProject.txt
 
 # tests 
 .tmp-test/
+
+# local notes, not published
+/docs/ideas.md

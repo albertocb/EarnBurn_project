@@ -13,7 +13,8 @@
 # Regla: una compilación, dos emuladores, y un solo emulador mientras se compila.
 # Hay dos huecos: un emulador ocupa uno; una compilación ocupa uno y además el candado de
 # compilar. Son candados del sistema (flock), y se sueltan solos si el proceso muere.
-# Además espera a que haya memoria disponible: 6 GB para compilar y 5 para un emulador.
+# Además espera a que haya memoria disponible: 6 GB para compilar y 5 para un emulador, sin
+# contar la que aún va a ocupar lo que ya tiene turno.
 # Nunca cierra ni para nada de otra app: solo espera.
 #
 # No pares este script con kill -9: soltaría el turno sin parar lo que lanzó. Con un kill
@@ -31,8 +32,10 @@ RECHECK="${TURNO_CADA:-15}"  # segundos entre miradas a lo que no avisa cuando c
 WAIT_MIN=60
 BUSY_PCT=15                  # por debajo, un daemon de Gradle está en reposo y no cuenta
 NO_TURN=75
+ASKED="$(date +%s)"
 # Megas disponibles para poder empezar. Medido: un emulador ocupa 4,6 GB y una compilación, 5 a 6,7.
 declare -A NEED_MB=([compilar]=6144 [emulador]=5120)
+SETTLE=120                   # segundos en los que un emulador recién abierto ocupa la suya
 
 say() { echo "turno: $*" >&2; }
 usage() { sed -n '2,/^set /{/^set /d;s/^# \{0,1\}//;p}' "$0" >&2; exit 2; }
@@ -41,29 +44,43 @@ usage() { sed -n '2,/^set /{/^set /d;s/^# \{0,1\}//;p}' "$0" >&2; exit 2; }
 
 # Read from the kernel's list, because trying the lock would get in the way of who is waiting.
 # Only the inode is compared: on btrfs, `stat` and the kernel give different device numbers.
+# The list comes in pieces and can skip a lock if others change meanwhile: look three times.
 held() {
     local inode
     inode="$(stat -c '%i' "$1" 2>/dev/null)" || return 1
-    awk -v inode="$inode" \
-        '$2 == "FLOCK" { split($6, id, ":"); if (id[3] == inode) found = 1 } END { exit !found }' /proc/locks
+    for _ in 1 2 3; do
+        awk -v inode="$inode" \
+            '$2 == "FLOCK" { split($6, id, ":"); if (id[3] == inode) found = 1 } END { exit !found }' \
+            /proc/locks && return
+    done
+    return 1
 }
 
 # Each slot has a note: "app|compilar or emulador|since|pid|state". The state is "en marcha"
 # once the turn is granted. A note can outlive a crash, so it only counts while its lock is
-# held and its process is alive.
+# held and its process is alive. While waiting, it is "espera", or "espera memoria|SECONDS" once
+# it has waited long enough to go before those who asked after that time.
 read_note() {
     held "$1" || return 1
     IFS='|' read -r n_app n_what n_since n_pid n_state <"$1" || return 1
     [[ "$n_pid" =~ ^[0-9]+$ ]] && kill -0 "$n_pid" 2>/dev/null
 }
-write_note() { echo "$APP|$action|$(date +%H:%M)|$$|$1" >"$slot_file"; }
+write_note() {
+    local since="$ASKED"
+    [[ "$1" == "en marcha" ]] && since="$(date +%s)"
+    echo "$APP|$action|$(date -d "@$since" +%H:%M)|$$|$1" >"$slot_file"
+}
 
 holders() {
-    local file n_app n_what n_since n_pid n_state
+    local file build=false n_app n_what n_since n_pid n_state
     for file in "$SLOT1" "$SLOT2"; do
         read_note "$file" || continue
+        [[ "$n_what" == compilar ]] && build=true
         echo "  - $n_app: $n_what, desde las $n_since$([[ "$n_state" == "en marcha" ]] || echo ' (esperando a que quepa)')"
     done
+    if [[ "$action" != compilar && "$build" == false ]] && held "$BUILD"; then
+        echo "  - $(<"$BUILD"): compilar (esperando memoria o un hueco)"
+    fi
 }
 
 # ── Qué hay en marcha, se haya pedido turno o no ────────────────────────────
@@ -91,11 +108,56 @@ turn_of() {
     echo $((pid > 1 ? pid : 0))
 }
 
+# Every process under this one, one per line: "pid kilobytes". Parents go first: told to stop
+# after its child, a parent would have time to start its next command, which is not in the list.
+descendants() {
+    ps -eo pid=,ppid=,rss= | awk -v root="$1" '
+        { parent[$1] = $2; kb[$1] = $3 }
+        END { for (pid in parent) {
+            up = parent[pid]
+            for (depth = 0; up != root && up in parent && depth < 100; depth++) up = parent[up]
+            if (up == root) print depth, pid, kb[pid]
+        } }' | sort -n | cut -d' ' -f2-
+}
+
 available_mb() { awk '/^MemAvailable:/ { print int($2 / 1024) }' /proc/meminfo; }
 gb() { echo "$(($1 / 1024)),$(($1 % 1024 * 10 / 1024)) GB"; }
-memory_for() { (($(available_mb) >= NEED_MB[$1])); }
+
+# What others will still take: the turns already granted, and who has the next one for memory.
+# An emulator takes its memory as it opens and keeps it; what a build uses goes up and down
+# until it ends. The note is written when the turn is granted, so its date tells since when.
+promised_mb() {
+    local file age used asked total=0 n_app n_what n_since n_pid n_state
+    for file in "$SLOT1" "$SLOT2"; do
+        read_note "$file" && [[ "$n_pid" != "$$" ]] || continue
+        case "$n_what|$n_state" in
+            "compilar|en marcha") ;;
+            "emulador|en marcha")
+                age=$(($(date +%s) - $(stat -c %Y "$file")))
+                ((age >= 0 && age < SETTLE)) || continue  # negative if the clock was put back
+                ;;
+            *"|espera memoria|"*)
+                asked="${n_state##*|}"
+                ((asked < ASKED || (asked == ASKED && n_pid < $$))) || continue
+                ;;
+            *) continue ;;
+        esac
+        used="$(descendants "$n_pid" | awk '{ kb += $2 } END { print int(kb / 1024) }')"
+        ((used < NEED_MB[$n_what])) && total=$((total + NEED_MB[$n_what] - used))
+    done
+    echo "$total"
+}
+# In this order: what an emulator takes between the two readings is then subtracted twice, and
+# not left out, which would give a turn with memory that is gone.
+memory_for() {
+    local promised
+    promised="$(promised_mb)"
+    (($(available_mb) - promised >= NEED_MB[$1]))
+}
 memory() {
-    echo "hay $(gb "$(available_mb)") de memoria disponible y para ${1/#emulador/un emulador} hacen falta $(gb "${NEED_MB[$1]}")"
+    local promised
+    promised="$(promised_mb)"
+    echo "hay $(gb "$(available_mb)") de memoria disponible$( ((promised)) && echo " ($(gb "$promised") ya tienen destino)") y para ${1/#emulador/un emulador} hacen falta $(gb "${NEED_MB[$1]}")"
 }
 
 short_since=""
@@ -152,7 +214,7 @@ scan() {
         done
     fi
     ((${#builds[@]})) && build_on=true
-    if [[ "$action" == compilar && "$build_on" == false ]] && ! memory_for compilar; then
+    if [[ "$action" == compilar && "$build_on" == false ]] && (($(available_mb) < NEED_MB[compilar])); then
         short_since="${short_since:-$SECONDS}"
     else
         short_since=""
@@ -237,7 +299,7 @@ wait_build() {
 
 wait_slot() {
     local one two
-    for slot in 8 9; do flock -n "$slot" && return; done
+    for slot in 8 9; do flock -n "$slot" && { note_slot; return; }; done
     scan; refuse_if_own_emulator
     say "los dos huecos están ocupados. Espero a que se libere uno:"
     holders >&2
@@ -250,45 +312,75 @@ wait_slot() {
     kill "$one" "$two" 2>/dev/null
     wait "$one" "$two" 2>/dev/null
     flock -u $((17 - slot))
+    note_slot
+}
+note_slot() {
+    [[ "$slot" == 8 ]] && slot_file="$SLOT1" || slot_file="$SLOT2"
+    write_note "espera"
+}
+# The note goes before the lock, so nobody reads an old one.
+drop_slot() {
+    [[ -n "$slot_file" ]] || return 0
+    : >"$slot_file"
+    slot_file=""
+    flock -u "$slot"
 }
 
 # Having a slot is enough among those who ask for a turn. Emulators and builds started without
 # one hold no lock, so they are looked up. Looking and granting go together, one app at a time:
 # otherwise two could see the same room and both take it.
+#
+# Whoever waits for memory leaves the slot free, for someone who needs less. Only for the first
+# half of the wait: with one emulator after another, a build would never get its turn. From then
+# on it keeps the slot, and the memory is for it before those who asked later. A build keeps the
+# build lock all along, because another build would need the same memory.
 take_turn() {
     local why told=""
     while :; do
-        flock -w "$(left)" 6 7>&- 8>&- 9>&- &
-        await $! || give_up
-        scan
         why=""
-        if ! fits "$action"; then why=cabe; elif ! memory_for "$action"; then why=memoria; fi
-        if [[ -z "$why" ]]; then
-            write_note "en marcha"
-            flock -u 6
-            return
+        if [[ -z "$slot_file" ]] && gives_way; then
+            scan
+            refuse_if_own_emulator
+            memory_for "$action" || why=memoria
         fi
-        flock -u 6
-        refuse_if_own_emulator
+        if [[ -z "$why" ]]; then
+            [[ -n "$slot_file" ]] || wait_slot
+            flock -w "$(left)" 6 7>&- 8>&- 9>&- &
+            await $! || give_up
+            scan
+            if ! fits "$action"; then why=cabe; elif ! memory_for "$action"; then why=memoria; fi
+            if [[ -z "$why" ]]; then
+                write_note "en marcha"
+                flock -u 6
+                return
+            fi
+            flock -u 6
+            refuse_if_own_emulator
+            if [[ "$why" == cabe ]]; then
+                write_note "espera"
+            elif gives_way; then
+                drop_slot
+            else
+                write_note "espera memoria|$ASKED"
+            fi
+        fi
         if [[ "$told" != "$why" ]]; then
             case "$why" in
                 cabe) say "tengo hueco, pero hay algo abierto con lo que no cabe. Miro cada $RECHECK segundos:" ;;
-                memoria) say "tengo hueco, pero $(memory "$action"). Miro cada $RECHECK segundos. En marcha:" ;;
+                memoria) say "$(memory "$action"). Miro cada $RECHECK segundos. En marcha:" ;;
             esac
             running >&2
             told="$why"
         fi
-        (($(left) > RECHECK)) || give_up
-        sleep "$RECHECK" 6>&- 7>&- 8>&- 9>&- & waiting=($!)
-        wait "${waiting[0]}"
-        waiting=()
+        pause
     done
 }
-
-# shellcheck disable=SC2329  # used by the trap at the end
-descendants() {
-    local child
-    for child in $(pgrep -P "$1"); do descendants "$child"; echo "$child"; done
+gives_way() { (($(left) > WAIT_MIN * 30)); }
+pause() {
+    (($(left) > RECHECK)) || give_up
+    sleep "$RECHECK" 6>&- 7>&- 8>&- 9>&- & waiting=($!)
+    wait "${waiting[0]}"
+    waiting=()
 }
 
 # ── Órdenes ─────────────────────────────────────────────────────────────────
@@ -345,11 +437,8 @@ if [[ "$action" == compilar ]]; then
     wait_build
     echo "$APP" >"$BUILD"
 fi
-slot=""
-wait_slot
-[[ "$slot" == 8 ]] && slot_file="$SLOT1" || slot_file="$SLOT2"
-write_note "espera"
-trap ': >"$slot_file"' EXIT  # before the lock goes, so nobody reads an old note
+slot="" slot_file=""
+trap drop_slot EXIT
 take_turn
 
 say "turno para $action ($APP)."
@@ -360,7 +449,7 @@ if [[ "$action" == compilar ]]; then export TURNO_COMPILA=$$; else export TURNO_
 child=$!
 # Told to stop, it stops what it started, and only that, before giving the turn back.
 # shellcheck disable=SC2046  # one pid per word
-trap 'kill $(descendants "$child") "$child" 2>/dev/null' TERM HUP INT
+trap 'kill "$child" $(descendants "$child" | cut -d" " -f1) 2>/dev/null' TERM HUP INT
 wait "$child"; code=$?
 while kill -0 "$child" 2>/dev/null; do wait "$child"; code=$?; done
 exit "$code"
